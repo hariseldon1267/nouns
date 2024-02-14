@@ -396,7 +396,7 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
 
   res.json({ onlineUsers: users })
 })
-
+//sdfsdf
 /*
 app.options('/api/resetGrid', (req: Request, res: Response) => {
   res.sendStatus(200); // Respond with a successful status code for the OPTIONS request
