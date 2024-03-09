@@ -34,6 +34,29 @@ async function isNoun(word) {
   return await wordpos.isNoun(word)
 }
 
+async function getRandomWord() {
+  try {
+    // Assuming you have a field to indicate the word's length or you can calculate it on the fly
+    // and another field or way to ensure the word is a noun.
+    // This example directly filters 5-letter words assuming 'word' field exists and uses length.
+    // Adjust the query as necessary if you have a specific field for word length or noun indication.
+    const result = await Word.aggregate([
+      { $match: { $expr: { $eq: [{ $strLenCP: "$word" }, 5] } } }, // Filter for 5-letter words
+      { $sample: { size: 1 } } // Randomly select one document
+    ])
+
+    if (result.length > 0) {
+      // Assuming the aggregation returns an array with one document
+      return result[0].word
+    } else {
+      throw new Error("No word found")
+    }
+  } catch (error) {
+    console.error("Error fetching random word:", error)
+    throw error // Rethrow or handle as needed
+  }
+}
+
 // ============ WEBSOCKET ============ //
 
 // -----
@@ -68,6 +91,8 @@ io.on("connection", (socket) => {
       return null
     }
   }
+
+  //====================== PRE-GAME SOCKETS ======================//
 
   socket.on("user-connected", (userId) => {
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
@@ -133,6 +158,15 @@ io.on("connection", (socket) => {
       if (inviterDetails && inviteeDetails) {
         const gameId = `game-${Date.now()}`
 
+        // Fetch a random 5-letter word from the database
+        const startingWord = await getRandomWord()
+
+        // Initialize game state with the starting word in the middle row
+        const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
+        // Assuming the starting word is always 5 letters and the grid is 5x5,
+        // this places the word in the middle row
+        gameGrid[2] = startingWord.split("")
+
         // Initialize game state
         games[gameId] = {
           player1: {
@@ -147,10 +181,11 @@ io.on("connection", (socket) => {
             selectedCells: [],
             words: []
           },
-          gameGrid: Array.from({ length: 5 }, () => Array(5).fill("")),
+          gameGrid: gameGrid,
           turn: data.fromUserId,
           status: "inProgress"
         }
+        console.log("GAMEGRID " + gameGrid)
 
         // Notify the inviter that the invite was accepted
         io.to(inviterSocketId).emit("pre-game", {
@@ -279,16 +314,60 @@ io.on("connection", (socket) => {
   //====================== GAME LOGIC SOCKETS ======================//
 
   socket.on("submit-word", async (data) => {
-    // Validate the word and update the game state
-    // ...
+    const { gameId, word, gameGrid } = data
+    const game = games[gameId]
 
-    // Notify both players of the updated game state
-    io.to(data.player1Id).emit("game-updated", {
-      /* updated game data */
-    })
-    io.to(data.player2Id).emit("game-updated", {
-      /* updated game data */
-    })
+    const turnSocketId = onlineUsers.get(game.turn)
+
+    console.log(`Received submit-word for game ${gameId}. Current turn: ${turnSocketId}, Socket ID: ${socket.id}`)
+
+    // Validate it's the player's turn
+    if (socket.id !== turnSocketId) {
+      socket.emit("action-failed", "It's not your turn")
+      return
+    }
+
+    // Check if the word exists in the database
+    try {
+      const wordExists = await Word.findOne({ word: word.toLowerCase() })
+      if (!wordExists) {
+        socket.emit("action-failed", "Invalid word")
+        return
+      }
+
+      // Check if the word has already been used in the game
+      if (game.player1.words.includes(word) || game.player2.words.includes(word)) {
+        socket.emit("action-failed", "Word already used")
+        return
+      }
+
+      // Update the game state
+      game.gameGrid = gameGrid
+      const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
+      currentPlayer.words.push(word)
+      currentPlayer.score += word.length
+      // Switch turns
+      game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
+
+      // Get socket IDs for both players
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
+
+      // Check if both socket IDs are available
+      if (player1SocketId && player2SocketId) {
+        // Broadcast updated game state to both players using their socket IDs
+        io.to(player1SocketId).emit("game-state-update", game)
+        io.to(player2SocketId).emit("game-state-update", game)
+        console.log(
+          `Broadcasting game-state-update to Player 1 (Socket ID: ${player1SocketId}) and Player 2 (Socket ID: ${player2SocketId})`
+        )
+      } else {
+        console.error("One or both players' socket IDs not found.")
+      }
+    } catch (error) {
+      console.error("Error processing word submission:", error)
+      socket.emit("action-failed", "Error processing your action")
+    }
   })
 })
 
@@ -397,88 +476,42 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   res.json({ onlineUsers: users })
 })
 //sdfsdf
-/*
-app.options('/api/resetGrid', (req: Request, res: Response) => {
-  res.sendStatus(200); // Respond with a successful status code for the OPTIONS request
-});
 
-app.post('/api/resetGrid', async (req: Request, res: Response) => {
-  const { gameId: oldGameId } = req.body; // Get the old gameId from the request body
+app.options("/api/resetGrid", (req: Request, res: Response) => {
+  res.sendStatus(200) // Respond with a successful status code for the OPTIONS request
+})
+
+app.post("/api/resetGrid", async (req: Request, res: Response) => {
+  const { gameId: oldGameId } = req.body // Get the old gameId from the request body
 
   // Delete the current game from the games object
   if (oldGameId && games[oldGameId]) {
-    delete games[oldGameId];
+    delete games[oldGameId]
   }
 
-  const startingWord = 'BLOCK';
+  const startingWord = "BLOCK"
 
   // Generate a unique game ID. In a real application, you would probably want to use a more robust method of generating unique IDs.
-  const gameId = Date.now().toString();
+  const gameId = Date.now().toString()
 
   // Create a new game object.
   const game = {
     gameId,
     player1Words: [],
     player2Words: [],
-    gameGrid: Array.from({ length: 5 }, () => Array(5).fill('')),
-    gameStatus: 'in progress',
-    currentTurn: 'player1',
-  };
+    gameGrid: Array.from({ length: 5 }, () => Array(5).fill("")),
+    gameStatus: "in progress",
+    currentTurn: "player1"
+  }
 
   // Place the starting word in the 3rd row of the game grid.
-  game.gameGrid[2] = [...startingWord];
+  game.gameGrid[2] = [...startingWord]
 
   // Save the game object in the games object.
-  games[gameId] = game;
+  games[gameId] = game
 
-  res.json({ game });
-});
-
-*/
-
-// app.post("/api/startGame", isAuthenticated, (req: Request, res: Response) => {
-//   const { player1Id, player2Id } = req.body
-//   onlineUsers.set(player1Id, "playing")
-//   onlineUsers.set(player2Id, "playing")
-//   // ... rest of the game start logic
-// })
-
-// app.post("/api/endGame", isAuthenticated, (req: Request, res: Response) => {
-//   const { player1Id, player2Id } = req.body
-//   onlineUsers.set(player1Id, "online")
-//   onlineUsers.set(player2Id, "online")
-//   // ... rest of the game end logic
-// })
-
-// app.post("/api/submitWord", isAuthenticated, async (req: Request, res: Response) => {
-//   const { gameId, word, gameGrid } = req.body
-
-//   // Check if the word exists in the database
-//   const wordExists = await Word.findOne({ word: word.toLowerCase() })
-
-//   if (!wordExists) {
-//     return res.status(400).json({ error: "Invalid word", errorCode: "INVALID_WORD" })
-//   }
-
-//   const game = games[gameId]
-
-//   // Check if the word has already been used in the game
-//   if (game.player1Words.includes(word) || game.player2Words.includes(word)) {
-//     return res.status(400).json({ error: "Word already used" })
-//   }
-
-//   game.gameGrid = gameGrid
-
-//   if (game.currentTurn === "player1") {
-//     game.player1Words.push(word)
-//     game.currentTurn = "player2"
-//   } else {
-//     game.player2Words.push(word)
-//     game.currentTurn = "player1"
-//   }
-
-//   res.json({ game })
-// })
+  res.json({ game })
+})
 
 // DEBUGGING
 app.get("/api/debug/games", (req: Request, res: Response) => {
@@ -488,9 +521,3 @@ app.get("/api/debug/games", (req: Request, res: Response) => {
 httpServer.listen(port, () => {
   console.log(`Server is running on port ${port}`)
 })
-
-/*
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
-});
-*/

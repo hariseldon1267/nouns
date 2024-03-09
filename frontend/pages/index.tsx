@@ -114,12 +114,18 @@ const HomePage: FunctionComponent = () => {
         setGameGrid(data.gameData.gameGrid) // Set the initial game grid
       })
 
+      newSocket.on("game-state-update", (game) => {
+        setGameGrid(game.gameGrid)
+        console.log("Updated Game State:", game)
+      })
+
       // Clean up the socket connection when the component is unmounted
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
         newSocket.off("opponent-ready")
         newSocket.off("game-start")
+        newSocket.off("game-state-update")
         newSocket.close()
       }
     }
@@ -163,6 +169,44 @@ const HomePage: FunctionComponent = () => {
     socket?.emit("player-ready", { gameId, playerId: currentUserId })
   } //sdfsf
 
+  const handleSubmit = () => {
+    if (!socket) {
+      console.error("Socket not initialized")
+      return
+    }
+    // Validate the word formed by the selected cells
+    const isValidWord = validateWord(selectedCells)
+
+    if (isValidWord) {
+      // Generate the updated game grid
+      const updatedGameGrid = [...gameGrid] // Start with a copy of the current game grid
+
+      // For each selected cell, replace the corresponding cell in the updated game grid with the corresponding letter from the word
+      selectedCells.forEach((selectedCell, i) => {
+        updatedGameGrid[selectedCell.row][selectedCell.column] = word[i]
+      })
+
+      // Send the selectedCells, word, and gameId to the backend
+      const payload = {
+        gameId,
+        selectedCells,
+        word,
+        gameGrid: updatedGameGrid
+      }
+
+      // Emit the submit-word event to the server with the payload
+      socket.emit("submit-word", payload)
+
+      // Reset the selectedCells and word after submission
+      setSelectedCells([])
+      setWord("")
+      setPopulatedCell(null)
+    } else {
+      // Display an error message or handle invalid word
+      console.log("Invalid word!")
+    }
+  }
+
   ///////////
 
   useEffect(() => {
@@ -198,6 +242,8 @@ const HomePage: FunctionComponent = () => {
       })
       .catch((error) => console.error("Failed to fetch online users:", error))
   }, [])
+
+  // NON SOCKET
 
   const handleCellClick = (row: number, column: number) => {
     const clickedCell = { row, column }
@@ -314,72 +360,6 @@ const HomePage: FunctionComponent = () => {
     return selectedWord === word
   }
 
-  const handleSubmit = () => {
-    // Validate the word formed by the selected cells
-    const isValidWord = validateWord(selectedCells)
-
-    if (isValidWord) {
-      // Generate the updated game grid
-      const updatedGameGrid = [...gameGrid] // Start with a copy of the current game grid
-
-      // For each selected cell, replace the corresponding cell in the updated game grid with the corresponding letter from the word
-      selectedCells.forEach((selectedCell, i) => {
-        updatedGameGrid[selectedCell.row][selectedCell.column] = word[i]
-      })
-
-      // Send the selectedCells, word, and gameId to the backend
-      const payload = {
-        gameId, // Include the gameId in the payload
-        selectedCells,
-        word,
-        gameGrid: updatedGameGrid
-      }
-
-      // Remove the last letter from the word before sending the request
-      const newWord = word.slice(0, -1)
-      setWord(newWord)
-
-      // Send the submit request to the backend
-      fetch(`${baseUrl}/api/submitWord`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(payload),
-        credentials: "include"
-      })
-        .then((response) => {
-          if (response.status === 400) {
-            // The word was invalid. Remove the last letter from the game grid.
-            if (populatedCell) {
-              const updatedGameGrid = [...gameGrid]
-              updatedGameGrid[populatedCell.row][populatedCell.column] = ""
-              setGameGrid(updatedGameGrid)
-            }
-          } else {
-            return response.json()
-          }
-        })
-        .then((data) => {
-          // Handle the response from the backend
-          // Update the UI or perform any necessary actions
-
-          // Reset the selectedCells and word
-          setSelectedCells([])
-          setWord("")
-          setPopulatedCell(null)
-        })
-        .catch((error) => {
-          // Handle any errors that occurred during the request
-          console.error(error)
-        })
-    } else {
-      // Display an error message or handle invalid word
-      console.log("Invalid word!")
-    }
-    // setCellPopulated(false);
-  }
-  //sdfdfdfddfdf
   const handleLogout = () => {
     fetch(`${baseUrl}/logout`, {
       method: "GET",
@@ -429,7 +409,7 @@ const HomePage: FunctionComponent = () => {
                 populatedCell={populatedCell}
               />
               <ScoreBoard player1Score={player1Score} player2Score={player2Score} />
-              {/* <ButtonContainer handleSubmit={handleSubmit} resetGrid={resetGrid} /> */}
+              {<ButtonContainer handleSubmit={handleSubmit} />}
             </div>
           )}
         </>
