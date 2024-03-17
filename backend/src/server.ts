@@ -158,7 +158,7 @@ io.on("connection", (socket) => {
       if (inviterDetails && inviteeDetails) {
         const gameId = `game-${Date.now()}`
 
-        const startingWord = await getRandomWord()
+        const startingWord = (await getRandomWord()).toUpperCase()
         const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
         gameGrid[2] = startingWord.split("")
 

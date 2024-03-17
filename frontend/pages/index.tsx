@@ -299,6 +299,17 @@ const HomePage: FunctionComponent = () => {
     }
   }
 
+  const handleResetSelection = () => {
+    if (populatedCell) {
+      const updatedGameGrid = [...gameGrid]
+      updatedGameGrid[populatedCell.row][populatedCell.column] = "" // Clear the cell
+      setGameGrid(updatedGameGrid) // Update the game grid state
+    }
+    setSelectedCells([])
+    setPopulatedCell(null)
+    setWord("")
+  }
+
   // const resetGrid = () => {
   //   // Send the gameId along with the reset request to the backend
   //   const payload = {
@@ -414,10 +425,10 @@ const HomePage: FunctionComponent = () => {
           {gamePhase === "preGame" && <PreGame onReady={handleReady} opponentReady={opponentReady} />}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
-              <h1 className="text-2xl font-bold mb-4 text-white">My Game</h1>
               <button onClick={handleLogout} className="mb-4 text-white">
                 Logout
               </button>
+              <ScoreBoard player1Score={player1Score} player2Score={player2Score} />
               <GameGrid
                 gridArray={gameGrid}
                 selectedCells={selectedCells}
@@ -426,8 +437,7 @@ const HomePage: FunctionComponent = () => {
                 populatedCell={populatedCell}
                 isMyTurn={isMyTurn}
               />
-              <ScoreBoard player1Score={player1Score} player2Score={player2Score} />
-              {<ButtonContainer handleSubmit={handleSubmit} />}
+              {<ButtonContainer handleSubmit={handleSubmit} handleResetSelection={handleResetSelection} />}
             </div>
           )}
         </>
