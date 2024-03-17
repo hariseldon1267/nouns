@@ -25,12 +25,16 @@ const HomePage: FunctionComponent = () => {
   const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame'
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
   const [gameId, setGameId] = useState("")
+  const [isMyTurn, setIsMyTurn] = useState(false)
+
   const [selectedCells, setSelectedCells] = useState<{ row: number; column: number }[]>([])
+  const [populatedCell, setPopulatedCell] = useState<{ row: number; column: number } | null>(null)
   const [word, setWord] = useState("")
   const [gameGrid, setGameGrid] = useState(gridArray)
+  const [submissionStatus, setSubmissionStatus] = useState("idle") // 'idle', 'pending', 'success', 'failed'
+
   const [player1Score, setPlayer1Score] = useState(0)
   const [player2Score, setPlayer2Score] = useState(0)
-  const [populatedCell, setPopulatedCell] = useState<{ row: number; column: number } | null>(null)
 
   useEffect(() => {
     // Fetch the user's ID from the API
@@ -45,23 +49,6 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch user ID:", error))
   }, [])
 
-  // ============ SOCKET EVENT LISTENERS ============= //
-  // useEffect(() => {
-  //   const newSocket = io(baseUrl, { autoConnect: true })
-  //   setSocket(newSocket)
-
-  //   // Log all events
-  //   const logAllEvents = (event: string, data: any) => {
-  //     console.log(`Event: ${event}`, data)
-  //   }
-
-  //   newSocket.onAny(logAllEvents)
-
-  //   return () => {
-  //     newSocket.offAny(logAllEvents)
-  //     newSocket.close()
-  //   }
-  // }, [])
   useEffect(() => {
     if (typeof window !== "undefined") {
       localStorage.setItem("debug", "socket.io-client:socket")
@@ -112,20 +99,35 @@ const HomePage: FunctionComponent = () => {
         console.log(`Game starting with ID: ${data.gameId} on socket: ${newSocket.id}`)
         setGamePhase("inGame") // Update the game phase to inGame
         setGameGrid(data.gameData.gameGrid) // Set the initial game grid
+        setIsMyTurn(data.gameData.turn === currentUserId)
+        console.log("Is it my turn?", isMyTurn)
+        console.log("current turn from BE ", data.gameData.turn)
+        console.log("current turn from FE ", currentUserId)
       })
 
       newSocket.on("game-state-update", (game) => {
         setGameGrid(game.gameGrid)
+        setPopulatedCell(null)
+        setSelectedCells([])
+        setIsMyTurn(game.turn === currentUserId)
         console.log("Updated Game State:", game)
       })
 
-      // Clean up the socket connection when the component is unmounted
+      newSocket.on("submit-word-success", (data) => {
+        // Handle successful submission
+        setSelectedCells([])
+        setWord("")
+        setPopulatedCell(null) // Now it's safe to reset
+        setSubmissionStatus("success")
+      })
+
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
         newSocket.off("opponent-ready")
         newSocket.off("game-start")
         newSocket.off("game-state-update")
+        newSocket.off("action-failed")
         newSocket.close()
       }
     }
@@ -167,7 +169,7 @@ const HomePage: FunctionComponent = () => {
       return
     }
     socket?.emit("player-ready", { gameId, playerId: currentUserId })
-  } //sdfsf
+  }
 
   const handleSubmit = () => {
     if (!socket) {
@@ -178,7 +180,7 @@ const HomePage: FunctionComponent = () => {
     const isValidWord = validateWord(selectedCells)
 
     if (isValidWord) {
-      // Generate the updated game grid
+      setSubmissionStatus("pending")
       const updatedGameGrid = [...gameGrid] // Start with a copy of the current game grid
 
       // For each selected cell, replace the corresponding cell in the updated game grid with the corresponding letter from the word
@@ -196,11 +198,6 @@ const HomePage: FunctionComponent = () => {
 
       // Emit the submit-word event to the server with the payload
       socket.emit("submit-word", payload)
-
-      // Reset the selectedCells and word after submission
-      setSelectedCells([])
-      setWord("")
-      setPopulatedCell(null)
     } else {
       // Display an error message or handle invalid word
       console.log("Invalid word!")
@@ -208,6 +205,26 @@ const HomePage: FunctionComponent = () => {
   }
 
   ///////////
+
+  useEffect(() => {
+    // Declare timeoutId with a specific type
+    let timeoutId: ReturnType<typeof setTimeout> | null = null
+
+    if (submissionStatus === "failed") {
+      // Set a timeout to reset the submission status to "idle" after 2 seconds
+      timeoutId = setTimeout(() => {
+        setSubmissionStatus("idle")
+      }, 2000) // Adjust the delay as needed
+    }
+
+    // Cleanup function to clear the timeout if the component unmounts
+    // or if the submissionStatus changes before the timeout completes
+    return () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId)
+      }
+    }
+  }, [submissionStatus])
 
   useEffect(() => {
     if (word.length === 0) {
@@ -407,6 +424,7 @@ const HomePage: FunctionComponent = () => {
                 handleCellClick={handleCellClick}
                 handleInputChange={handleInputChange}
                 populatedCell={populatedCell}
+                isMyTurn={isMyTurn}
               />
               <ScoreBoard player1Score={player1Score} player2Score={player2Score} />
               {<ButtonContainer handleSubmit={handleSubmit} />}

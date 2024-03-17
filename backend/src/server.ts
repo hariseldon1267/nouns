@@ -158,13 +158,8 @@ io.on("connection", (socket) => {
       if (inviterDetails && inviteeDetails) {
         const gameId = `game-${Date.now()}`
 
-        // Fetch a random 5-letter word from the database
         const startingWord = await getRandomWord()
-
-        // Initialize game state with the starting word in the middle row
         const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
-        // Assuming the starting word is always 5 letters and the grid is 5x5,
-        // this places the word in the middle row
         gameGrid[2] = startingWord.split("")
 
         // Initialize game state
@@ -323,7 +318,8 @@ io.on("connection", (socket) => {
 
     // Validate it's the player's turn
     if (socket.id !== turnSocketId) {
-      socket.emit("action-failed", "It's not your turn")
+      // socket.emit("submit-word-failure", "It's not your turn")
+      socket.emit("game-state-update", game)
       return
     }
 
@@ -331,13 +327,13 @@ io.on("connection", (socket) => {
     try {
       const wordExists = await Word.findOne({ word: word.toLowerCase() })
       if (!wordExists) {
-        socket.emit("action-failed", "Invalid word")
+        socket.emit("game-state-update", game)
         return
       }
 
       // Check if the word has already been used in the game
       if (game.player1.words.includes(word) || game.player2.words.includes(word)) {
-        socket.emit("action-failed", "Word already used")
+        socket.emit("submit-word-failure", "Word already used")
         return
       }
 
@@ -346,6 +342,7 @@ io.on("connection", (socket) => {
       const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
       currentPlayer.words.push(word)
       currentPlayer.score += word.length
+
       // Switch turns
       game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
 
@@ -366,7 +363,7 @@ io.on("connection", (socket) => {
       }
     } catch (error) {
       console.error("Error processing word submission:", error)
-      socket.emit("action-failed", "Error processing your action")
+      socket.emit("submit-word-failure", "Error processing your action")
     }
   })
 })
@@ -477,41 +474,41 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
 })
 //sdfsdf
 
-app.options("/api/resetGrid", (req: Request, res: Response) => {
-  res.sendStatus(200) // Respond with a successful status code for the OPTIONS request
-})
+// app.options("/api/resetGrid", (req: Request, res: Response) => {
+//   res.sendStatus(200) // Respond with a successful status code for the OPTIONS request
+// })
 
-app.post("/api/resetGrid", async (req: Request, res: Response) => {
-  const { gameId: oldGameId } = req.body // Get the old gameId from the request body
+// app.post("/api/resetGrid", async (req: Request, res: Response) => {
+//   const { gameId: oldGameId } = req.body // Get the old gameId from the request body
 
-  // Delete the current game from the games object
-  if (oldGameId && games[oldGameId]) {
-    delete games[oldGameId]
-  }
+//   // Delete the current game from the games object
+//   if (oldGameId && games[oldGameId]) {
+//     delete games[oldGameId]
+//   }
 
-  const startingWord = "BLOCK"
+//   const startingWord = "BLOCK"
 
-  // Generate a unique game ID. In a real application, you would probably want to use a more robust method of generating unique IDs.
-  const gameId = Date.now().toString()
+//   // Generate a unique game ID. In a real application, you would probably want to use a more robust method of generating unique IDs.
+//   const gameId = Date.now().toString()
 
-  // Create a new game object.
-  const game = {
-    gameId,
-    player1Words: [],
-    player2Words: [],
-    gameGrid: Array.from({ length: 5 }, () => Array(5).fill("")),
-    gameStatus: "in progress",
-    currentTurn: "player1"
-  }
+//   // Create a new game object.
+//   const game = {
+//     gameId,
+//     player1Words: [],
+//     player2Words: [],
+//     gameGrid: Array.from({ length: 5 }, () => Array(5).fill("")),
+//     gameStatus: "in progress",
+//     currentTurn: "player1"
+//   }
 
-  // Place the starting word in the 3rd row of the game grid.
-  game.gameGrid[2] = [...startingWord]
+//   // Place the starting word in the 3rd row of the game grid.
+//   game.gameGrid[2] = [...startingWord]
 
-  // Save the game object in the games object.
-  games[gameId] = game
+//   // Save the game object in the games object.
+//   games[gameId] = game
 
-  res.json({ game })
-})
+//   res.json({ game })
+// })
 
 // DEBUGGING
 app.get("/api/debug/games", (req: Request, res: Response) => {
