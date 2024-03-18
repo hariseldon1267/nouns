@@ -178,7 +178,8 @@ io.on("connection", (socket) => {
           },
           gameGrid: gameGrid,
           turn: data.fromUserId,
-          status: "inProgress"
+          status: "inProgress",
+          startingWord: startingWord
         }
         console.log("GAMEGRID " + gameGrid)
 
@@ -334,6 +335,14 @@ io.on("connection", (socket) => {
       // Check if the word has already been used in the game
       if (game.player1.words.includes(word) || game.player2.words.includes(word)) {
         socket.emit("submit-word-failure", "Word already used")
+        socket.emit("game-state-update", game)
+        return
+      }
+
+      // Check if the word is same as starting word
+      if (word.toLowerCase() === game.startingWord.toLowerCase()) {
+        socket.emit("submit-word-failure", "Can't use starting word")
+        socket.emit("game-state-update", game)
         return
       }
 
@@ -472,43 +481,6 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
 
   res.json({ onlineUsers: users })
 })
-//sdfsdf
-
-// app.options("/api/resetGrid", (req: Request, res: Response) => {
-//   res.sendStatus(200) // Respond with a successful status code for the OPTIONS request
-// })
-
-// app.post("/api/resetGrid", async (req: Request, res: Response) => {
-//   const { gameId: oldGameId } = req.body // Get the old gameId from the request body
-
-//   // Delete the current game from the games object
-//   if (oldGameId && games[oldGameId]) {
-//     delete games[oldGameId]
-//   }
-
-//   const startingWord = "BLOCK"
-
-//   // Generate a unique game ID. In a real application, you would probably want to use a more robust method of generating unique IDs.
-//   const gameId = Date.now().toString()
-
-//   // Create a new game object.
-//   const game = {
-//     gameId,
-//     player1Words: [],
-//     player2Words: [],
-//     gameGrid: Array.from({ length: 5 }, () => Array(5).fill("")),
-//     gameStatus: "in progress",
-//     currentTurn: "player1"
-//   }
-
-//   // Place the starting word in the 3rd row of the game grid.
-//   game.gameGrid[2] = [...startingWord]
-
-//   // Save the game object in the games object.
-//   games[gameId] = game
-
-//   res.json({ game })
-// })
 
 // DEBUGGING
 app.get("/api/debug/games", (req: Request, res: Response) => {

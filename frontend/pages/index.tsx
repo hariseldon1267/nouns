@@ -206,31 +206,31 @@ const HomePage: FunctionComponent = () => {
 
   ///////////
 
-  useEffect(() => {
-    // Declare timeoutId with a specific type
-    let timeoutId: ReturnType<typeof setTimeout> | null = null
+  // useEffect(() => {
+  //   // Declare timeoutId with a specific type
+  //   let timeoutId: ReturnType<typeof setTimeout> | null = null
 
-    if (submissionStatus === "failed") {
-      // Set a timeout to reset the submission status to "idle" after 2 seconds
-      timeoutId = setTimeout(() => {
-        setSubmissionStatus("idle")
-      }, 2000) // Adjust the delay as needed
-    }
+  //   if (submissionStatus === "failed") {
+  //     // Set a timeout to reset the submission status to "idle" after 2 seconds
+  //     timeoutId = setTimeout(() => {
+  //       setSubmissionStatus("idle")
+  //     }, 2000) // Adjust the delay as needed
+  //   }
 
-    // Cleanup function to clear the timeout if the component unmounts
-    // or if the submissionStatus changes before the timeout completes
-    return () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId)
-      }
-    }
-  }, [submissionStatus])
+  //   // Cleanup function to clear the timeout if the component unmounts
+  //   // or if the submissionStatus changes before the timeout completes
+  //   return () => {
+  //     if (timeoutId) {
+  //       clearTimeout(timeoutId)
+  //     }
+  //   }
+  // }, [submissionStatus])
 
-  useEffect(() => {
-    if (word.length === 0) {
-      console.error("Invalid word")
-    }
-  }, [word])
+  // useEffect(() => {
+  //   if (word.length === 0) {
+  //     console.error("Invalid word")
+  //   }
+  // }, [word])
 
   useEffect(() => {
     fetch(`${baseUrl}/api/isAuthenticated`, {
