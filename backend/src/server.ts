@@ -104,13 +104,6 @@ io.on("connection", (socket) => {
       })
     }
 
-    // Check for accepted invites
-    const accepted = acceptedInvites.get(userId)
-    if (accepted) {
-      // Emit an event to proceed to the pregame phase
-      socket.emit("proceed-to-pregame", accepted)
-    }
-
     // Clear the disconnect timeout if it exists
     if (disconnectTimeouts.has(userId)) {
       clearTimeout(disconnectTimeouts.get(userId))
