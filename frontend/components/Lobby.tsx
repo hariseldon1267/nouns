@@ -14,7 +14,7 @@ const Lobby: React.FC<LobbyProps> = ({
   onInvite,
   waitingForResponse,
   receivedInvites,
-  onAcceptInvite //dfdfdf
+  onAcceptInvite
 }) => {
   return (
     <div>
