@@ -22,6 +22,7 @@ const HomePage: FunctionComponent = () => {
 
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null)
   const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame'
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
   const [gameId, setGameId] = useState("")
@@ -31,20 +32,22 @@ const HomePage: FunctionComponent = () => {
   const [populatedCell, setPopulatedCell] = useState<{ row: number; column: number } | null>(null)
   const [word, setWord] = useState("")
   const [gameGrid, setGameGrid] = useState(gridArray)
-  const [submissionStatus, setSubmissionStatus] = useState("idle") // 'idle', 'pending', 'success', 'failed'
 
   const [player1Score, setPlayer1Score] = useState(0)
   const [player2Score, setPlayer2Score] = useState(0)
+  const [player1Email, setPlayer1Email] = useState("")
+  const [player2Email, setPlayer2Email] = useState("")
 
   useEffect(() => {
     // Fetch the user's ID from the API
-    fetch(`${baseUrl}/api/getCurrentUserId`, {
+    fetch(`${baseUrl}/api/currentUserData`, {
       method: "GET",
       credentials: "include"
     })
       .then((res) => res.json())
       .then((data) => {
         setCurrentUserId(data.userId)
+        setCurrentUserEmail(data.email)
       })
       .catch((error) => console.error("Failed to fetch user ID:", error))
   }, [])
@@ -66,7 +69,7 @@ const HomePage: FunctionComponent = () => {
           console.log(`Emitted 'user-connected' for user ID: ${currentUserId}`)
 
           // Fetch the current user's email
-          fetch(`${baseUrl}/api/currentUser`, {
+          fetch(`${baseUrl}/api/currentUserData`, {
             method: "GET",
             credentials: "include"
           })
@@ -85,8 +88,11 @@ const HomePage: FunctionComponent = () => {
 
       newSocket.on("pre-game", (data) => {
         console.log(`Pre game with ${data.opponentUserName}`)
+        console.log(data)
         setGameId(data.gameId)
         setGamePhase("preGame")
+        setPlayer1Email(data.player1.email)
+        setPlayer2Email(data.player2.email)
         console.log(data)
         console.log(currentUserId)
       })
@@ -110,6 +116,8 @@ const HomePage: FunctionComponent = () => {
         setPopulatedCell(null)
         setSelectedCells([])
         setIsMyTurn(game.turn === currentUserId)
+        setPlayer1Score(game.player1.score)
+        setPlayer2Score(game.player2.score)
         console.log("Updated Game State:", game)
       })
 
@@ -118,7 +126,6 @@ const HomePage: FunctionComponent = () => {
         setSelectedCells([])
         setWord("")
         setPopulatedCell(null) // Now it's safe to reset
-        setSubmissionStatus("success")
       })
 
       return () => {
@@ -141,7 +148,9 @@ const HomePage: FunctionComponent = () => {
     if (socket && currentUserId) {
       socket.emit("send-invite", {
         toUserId: userId,
+        //toUserEmail:
         fromUserId: currentUserId
+        // fromUserEmail:
       })
     }
   }
@@ -180,7 +189,6 @@ const HomePage: FunctionComponent = () => {
     const isValidWord = validateWord(selectedCells)
 
     if (isValidWord) {
-      setSubmissionStatus("pending")
       const updatedGameGrid = [...gameGrid] // Start with a copy of the current game grid
 
       // For each selected cell, replace the corresponding cell in the updated game grid with the corresponding letter from the word
@@ -203,34 +211,6 @@ const HomePage: FunctionComponent = () => {
       console.log("Invalid word!")
     }
   }
-
-  ///////////
-
-  // useEffect(() => {
-  //   // Declare timeoutId with a specific type
-  //   let timeoutId: ReturnType<typeof setTimeout> | null = null
-
-  //   if (submissionStatus === "failed") {
-  //     // Set a timeout to reset the submission status to "idle" after 2 seconds
-  //     timeoutId = setTimeout(() => {
-  //       setSubmissionStatus("idle")
-  //     }, 2000) // Adjust the delay as needed
-  //   }
-
-  //   // Cleanup function to clear the timeout if the component unmounts
-  //   // or if the submissionStatus changes before the timeout completes
-  //   return () => {
-  //     if (timeoutId) {
-  //       clearTimeout(timeoutId)
-  //     }
-  //   }
-  // }, [submissionStatus])
-
-  // useEffect(() => {
-  //   if (word.length === 0) {
-  //     console.error("Invalid word")
-  //   }
-  // }, [word])
 
   useEffect(() => {
     fetch(`${baseUrl}/api/isAuthenticated`, {
@@ -309,39 +289,6 @@ const HomePage: FunctionComponent = () => {
     setPopulatedCell(null)
     setWord("")
   }
-
-  // const resetGrid = () => {
-  //   // Send the gameId along with the reset request to the backend
-  //   const payload = {
-  //     gameId // Include the gameId in the payload
-  //   }
-  //   // Send the reset request to the backend
-  //   fetch(`${baseUrl}/api/resetGrid`, {
-  //     method: "POST",
-  //     headers: {
-  //       "Content-Type": "application/json"
-  //     },
-  //     body: JSON.stringify(payload),
-  //     credentials: "include"
-  //   })
-  //     .then((response) => response.json())
-  //     .then((data) => {
-  //       const gameId = data.game.gameId // Get the gameId from the response
-  //       setGameId(gameId) // Store the gameId in the state
-  //       console.log(data) // Check the response in the browser console
-  //       const initialGridArray = data.game.gameGrid
-  //       setGameGrid(initialGridArray)
-  //     })
-  //     .catch((error) => {
-  //       // Handle any errors that occurred during the request
-  //     })
-
-  //   setSelectedCells([])
-  //   setWord("")
-  //   setPlayer1Score(0)
-  //   setPlayer2Score(0)
-  //   //setCellPopulated(false);
-  // }
 
   const validateWord = (selectedCells: { row: number; column: number }[]) => {
     // Check if the word is 2 letters or longer
@@ -428,7 +375,12 @@ const HomePage: FunctionComponent = () => {
               <button onClick={handleLogout} className="mb-4 text-white">
                 Logout
               </button>
-              <ScoreBoard player1Score={player1Score} player2Score={player2Score} />
+              <ScoreBoard
+                player1Score={player1Score}
+                player2Score={player2Score}
+                player1Email={player1Email}
+                player2Email={player2Email}
+              />
               <GameGrid
                 gridArray={gameGrid}
                 selectedCells={selectedCells}

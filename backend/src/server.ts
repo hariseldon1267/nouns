@@ -36,10 +36,6 @@ async function isNoun(word) {
 
 async function getRandomWord() {
   try {
-    // Assuming you have a field to indicate the word's length or you can calculate it on the fly
-    // and another field or way to ensure the word is a noun.
-    // This example directly filters 5-letter words assuming 'word' field exists and uses length.
-    // Adjust the query as necessary if you have a specific field for word length or noun indication.
     const result = await Word.aggregate([
       { $match: { $expr: { $eq: [{ $strLenCP: "$word" }, 5] } } }, // Filter for 5-letter words
       { $sample: { size: 1 } } // Randomly select one document
@@ -79,9 +75,12 @@ io.on("connection", (socket) => {
   console.log(onlineUsers)
   async function getUserDetails(userId) {
     try {
-      const user = await User.findById(userId, "email")
+      const user = await User.findById(userId, "email _id").lean()
       if (user) {
-        return user
+        return {
+          id: user._id,
+          email: user.email
+        }
       } else {
         console.error(`User with ID ${userId} not found.`)
         return null
@@ -155,6 +154,8 @@ io.on("connection", (socket) => {
       const inviterDetails = await getUserDetails(data.fromUserId)
       const inviteeDetails = await getUserDetails(data.toUserId)
 
+      console.log(`Invitee ${inviteeDetails}`)
+      console.log(`Inviter ${inviterDetails}`)
       if (inviterDetails && inviteeDetails) {
         const gameId = `game-${Date.now()}`
 
@@ -166,12 +167,14 @@ io.on("connection", (socket) => {
         games[gameId] = {
           player1: {
             id: data.fromUserId,
+            email: inviterDetails.email,
             score: 0,
             selectedCells: [],
             words: []
           },
           player2: {
             id: data.toUserId,
+            email: inviteeDetails.email,
             score: 0,
             selectedCells: [],
             words: []
@@ -186,15 +189,29 @@ io.on("connection", (socket) => {
         // Notify the inviter that the invite was accepted
         io.to(inviterSocketId).emit("pre-game", {
           gameId,
-          opponentUserId: socket.id,
-          opponentUserName: inviteeDetails.email
+          player1: {
+            id: data.fromUserId,
+            email: inviterDetails.email
+          },
+          player2: {
+            id: data.toUserId,
+            email: inviteeDetails.email
+          },
+          opponentUserName: inviteeDetails.email // This remains for compatibility
         })
 
         // Notify the invitee as well
         socket.emit("pre-game", {
           gameId,
-          opponentUserId: data.fromUserId,
-          opponentUserName: inviterDetails.email
+          player1: {
+            id: data.fromUserId,
+            email: inviterDetails.email
+          },
+          player2: {
+            id: data.toUserId,
+            email: inviteeDetails.email
+          },
+          opponentUserName: inviterDetails.email // Adjust as needed for compatibility
         })
 
         // Manage invites
@@ -454,17 +471,21 @@ app.get("/api/isAuthenticated", (req, res) => {
   }
 })
 
-app.get("/api/getCurrentUserId", isAuthenticated, (req: Request, res: Response) => {
-  if (req.user && req.user._id) {
-    res.json({ userId: req.user._id })
-  } else {
-    res.status(400).send({ error: "User not found" })
-  }
-})
+// app.get("/api/getCurrentUserId", isAuthenticated, (req: Request, res: Response) => {
+//   if (req.user && req.user._id) {
+//     res.json({ userId: req.user._id })
+//   } else {
+//     res.status(400).send({ error: "User not found" })
+//   }
+// })
 
-app.get("/api/currentUser", isAuthenticated, (req, res) => {
-  if (req.user) {
-    res.json({ email: req.user.email })
+app.get("/api/currentUserData", isAuthenticated, (req: Request, res: Response) => {
+  if (req.user && req.user._id) {
+    res.json({
+      userId: req.user._id,
+      email: req.user.email
+      // Add more fields as needed
+    })
   } else {
     res.status(404).send({ error: "User not found" })
   }
