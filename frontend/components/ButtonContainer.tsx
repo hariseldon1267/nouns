@@ -5,21 +5,24 @@ import React, { FunctionComponent } from "react"
 interface ButtonContainerProps {
   handleSubmit: () => void
   handleResetSelection: () => void
-  // resetGrid: () => void
+  currentWord: string
 }
 
-const ButtonContainer: FunctionComponent<ButtonContainerProps> = ({ handleSubmit, handleResetSelection }) => {
+const ButtonContainer: FunctionComponent<ButtonContainerProps> = ({
+  handleSubmit,
+  handleResetSelection,
+  currentWord // Add this line
+}) => {
   return (
-    <div id="button-container" className="border-2 border-white p-2">
-      <button onClick={handleResetSelection} className="reset-button">
-        Reset
+    <div id="button-container" className="flex justify-between items-center border-2 border-white p-2 w-80 mx-auto">
+      <button onClick={handleResetSelection} className="reset-button bg-red-500 text-white px-4 py-2">
+        X
       </button>
-      <button className="bg-gray-300 text-black px-4 py-2" onClick={handleSubmit}>
-        Submit
+      <span className="current-word text-white flex-1 text-center">{currentWord}</span>{" "}
+      {/* Display the current word here */}
+      <button className="submit-button bg-green-500 text-white px-4 py-2" onClick={handleSubmit}>
+        V
       </button>
-      {/* <button className="bg-gray-300 text-black px-4 py-2" onClick={resetGrid}>
-        Reset
-      </button> */}
     </div>
   )
 }

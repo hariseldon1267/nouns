@@ -53,10 +53,40 @@ const HomePage: FunctionComponent = () => {
   }, [])
 
   useEffect(() => {
+    fetch(`${baseUrl}/api/isAuthenticated`, {
+      method: "GET",
+      credentials: "include"
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.isAuthenticated) {
+          setIsAuthenticated(true)
+        } else {
+          router.push("/login")
+        }
+      })
+      .catch((error) => console.error("Failed to fetch authentication status:", error))
+  }, [])
+
+  useEffect(() => {
+    fetch(`${baseUrl}/api/getOnlineUsers`, {
+      method: "GET",
+      credentials: "include"
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        setOnlineUsers(data.onlineUsers)
+      })
+      .catch((error) => console.error("Failed to fetch online users:", error))
+  }, [])
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
       localStorage.setItem("debug", "socket.io-client:socket")
     }
   }, [])
+
+  // ========== SOCKET LISTENERS ========== //
   useEffect(() => {
     if (isAuthenticated) {
       const newSocket = io(baseUrl)
@@ -118,6 +148,7 @@ const HomePage: FunctionComponent = () => {
         setIsMyTurn(game.turn === currentUserId)
         setPlayer1Score(game.player1.score)
         setPlayer2Score(game.player2.score)
+        setWord("")
         console.log("Updated Game State:", game)
       })
 
@@ -141,7 +172,6 @@ const HomePage: FunctionComponent = () => {
   }, [isAuthenticated, currentUserId])
 
   // ========== SOCKET EMITTERS ========== //
-
   const handleInvite = (userId: string) => {
     console.log("Emitting send-invite event with data:", { toUserId: userId, fromUserId: currentUserId })
     setWaitingForResponse((prev) => ({ ...prev, [userId]: true }))
@@ -211,34 +241,6 @@ const HomePage: FunctionComponent = () => {
       console.log("Invalid word!")
     }
   }
-
-  useEffect(() => {
-    fetch(`${baseUrl}/api/isAuthenticated`, {
-      method: "GET",
-      credentials: "include"
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.isAuthenticated) {
-          setIsAuthenticated(true)
-        } else {
-          router.push("/login")
-        }
-      })
-      .catch((error) => console.error("Failed to fetch authentication status:", error))
-  }, [])
-
-  useEffect(() => {
-    fetch(`${baseUrl}/api/getOnlineUsers`, {
-      method: "GET",
-      credentials: "include"
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        setOnlineUsers(data.onlineUsers)
-      })
-      .catch((error) => console.error("Failed to fetch online users:", error))
-  }, [])
 
   // NON SOCKET
 
@@ -389,7 +391,13 @@ const HomePage: FunctionComponent = () => {
                 populatedCell={populatedCell}
                 isMyTurn={isMyTurn}
               />
-              {<ButtonContainer handleSubmit={handleSubmit} handleResetSelection={handleResetSelection} />}
+              {
+                <ButtonContainer
+                  handleSubmit={handleSubmit}
+                  handleResetSelection={handleResetSelection}
+                  currentWord={word}
+                />
+              }
             </div>
           )}
         </>
