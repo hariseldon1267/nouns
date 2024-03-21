@@ -44,20 +44,7 @@ const HomePage: FunctionComponent = () => {
   const [player1Words, setPlayer1Words] = useState<string[]>([])
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
-  useEffect(() => {
-    // Fetch the user's ID from the API
-    fetch(`${baseUrl}/api/currentUserData`, {
-      method: "GET",
-      credentials: "include"
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        setCurrentUserId(data.userId)
-        setCurrentUserEmail(data.email)
-      })
-      .catch((error) => console.error("Failed to fetch user ID:", error))
-  }, [])
-
+  // Authentication
   useEffect(() => {
     fetch(`${baseUrl}/api/isAuthenticated`, {
       method: "GET",
@@ -74,6 +61,22 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch authentication status:", error))
   }, [])
 
+  // Get current user
+  useEffect(() => {
+    // Fetch the user's ID from the API
+    fetch(`${baseUrl}/api/currentUserData`, {
+      method: "GET",
+      credentials: "include"
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        setCurrentUserId(data.userId)
+        setCurrentUserEmail(data.email)
+      })
+      .catch((error) => console.error("Failed to fetch user ID:", error))
+  }, [])
+
+  // Get online users
   useEffect(() => {
     fetch(`${baseUrl}/api/getOnlineUsers`, {
       method: "GET",
@@ -86,11 +89,26 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch online users:", error))
   }, [])
 
+  // IDK what this is
   useEffect(() => {
     if (typeof window !== "undefined") {
       localStorage.setItem("debug", "socket.io-client:socket")
     }
   }, [])
+
+  // Game end listener
+  useEffect(() => {
+    if (socket) {
+      socket.on("game-ended", () => {
+        // Redirect to the main menu
+        setGamePhase("lobby")
+      })
+
+      return () => {
+        socket.off("game-ended")
+      }
+    }
+  }, [socket, router])
 
   // ========== SOCKET LISTENERS ========== //
   useEffect(() => {
@@ -244,6 +262,12 @@ const HomePage: FunctionComponent = () => {
     }
   }
 
+  const handleQuitGame = () => {
+    if (socket) {
+      socket.emit("quit-game", { gameId })
+    }
+  }
+
   // NON SOCKET
 
   const handleCellClick = (row: number, column: number) => {
@@ -364,6 +388,9 @@ const HomePage: FunctionComponent = () => {
         <>
           {gamePhase === "lobby" && (
             <div>
+              <button onClick={handleLogout} className="mb-4 text-white">
+                Logout
+              </button>
               <Lobby
                 onlineUsers={onlineUsers}
                 onInvite={handleInvite}
@@ -376,8 +403,8 @@ const HomePage: FunctionComponent = () => {
           {gamePhase === "preGame" && <PreGame onReady={handleReady} opponentReady={opponentReady} />}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
-              <button onClick={handleLogout} className="mb-4 text-white">
-                Logout
+              <button onClick={handleQuitGame} className="quit-game-button">
+                Quit Game
               </button>
               <ScoreBoard
                 player1Score={player1Score}

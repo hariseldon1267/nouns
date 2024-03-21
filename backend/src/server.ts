@@ -279,6 +279,8 @@ io.on("connection", (socket) => {
     }
   })
 
+  //====================== END-GAME SOCKETS ======================//
+
   socket.on("disconnect", () => {
     console.log(`User disconnected with socket ID ${socket.id}`)
 
@@ -305,18 +307,37 @@ io.on("connection", (socket) => {
     }
   })
 
-  socket.on("end-game", (data) => {
-    // Determine the winner and finalize the game state
-    // ...
+  socket.on("quit-game", ({ gameId }) => {
+    const game = games[gameId]
+    if (game) {
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
 
-    // Notify both players that the game has ended
-    io.to(data.player1Id).emit("game-ended", {
-      /* final game data */
-    })
-    io.to(data.player2Id).emit("game-ended", {
-      /* final game data */
-    })
+      // Notify both players to return to the main menu
+      if (player1SocketId) {
+        io.to(player1SocketId).emit("game-ended")
+      }
+      if (player2SocketId) {
+        io.to(player2SocketId).emit("game-ended")
+      }
+
+      // Perform cleanup
+      delete games[gameId]
+    }
   })
+
+  // socket.on("end-game", (data) => {
+  //   // Determine the winner and finalize the game state
+  //   // ...
+
+  //   // Notify both players that the game has ended
+  //   io.to(data.player1Id).emit("game-ended", {
+  //     /* final game data */
+  //   })
+  //   io.to(data.player2Id).emit("game-ended", {
+  //     /* final game data */
+  //   })
+  // })
 
   //====================== GAME LOGIC SOCKETS ======================//
 
