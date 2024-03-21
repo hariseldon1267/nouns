@@ -174,6 +174,7 @@ io.on("connection", (socket) => {
           },
           gameGrid: gameGrid,
           turn: data.fromUserId,
+          lastSubmittedWord: "",
           status: "inProgress",
           startingWord: startingWord
         }
@@ -361,6 +362,7 @@ io.on("connection", (socket) => {
       const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
       currentPlayer.words.push(word)
       currentPlayer.score += word.length
+      game.lastSubmittedWord = word
 
       // Switch turns
       game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id

@@ -30,8 +30,10 @@ const HomePage: FunctionComponent = () => {
 
   const [selectedCells, setSelectedCells] = useState<{ row: number; column: number }[]>([])
   const [populatedCell, setPopulatedCell] = useState<{ row: number; column: number } | null>(null)
-  const [word, setWord] = useState("")
+
   const [gameGrid, setGameGrid] = useState(gridArray)
+  const [word, setWord] = useState("")
+  const [lastSubmittedWord, setLastSubmittedWord] = useState("")
 
   const [player1Score, setPlayer1Score] = useState(0)
   const [player2Score, setPlayer2Score] = useState(0)
@@ -149,14 +151,8 @@ const HomePage: FunctionComponent = () => {
         setPlayer1Score(game.player1.score)
         setPlayer2Score(game.player2.score)
         setWord("")
+        setLastSubmittedWord(game.lastSubmittedWord || "")
         console.log("Updated Game State:", game)
-      })
-
-      newSocket.on("submit-word-success", (data) => {
-        // Handle successful submission
-        setSelectedCells([])
-        setWord("")
-        setPopulatedCell(null) // Now it's safe to reset
       })
 
       return () => {
@@ -396,6 +392,7 @@ const HomePage: FunctionComponent = () => {
                   handleSubmit={handleSubmit}
                   handleResetSelection={handleResetSelection}
                   currentWord={word}
+                  lastSubmittedWord={lastSubmittedWord}
                 />
               }
             </div>
