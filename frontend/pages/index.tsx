@@ -4,6 +4,7 @@ import PreGame from "../components/PreGame"
 import GameGrid from "../components/GameGrid"
 import ScoreBoard from "../components/ScoreBoard"
 import ButtonContainer from "../components/ButtonContainer"
+import SubmittedWords from "../components/SubmittedWords"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
@@ -39,6 +40,9 @@ const HomePage: FunctionComponent = () => {
   const [player2Score, setPlayer2Score] = useState(0)
   const [player1Email, setPlayer1Email] = useState("")
   const [player2Email, setPlayer2Email] = useState("")
+
+  const [player1Words, setPlayer1Words] = useState<string[]>([])
+  const [player2Words, setPlayer2Words] = useState<string[]>([])
 
   useEffect(() => {
     // Fetch the user's ID from the API
@@ -152,6 +156,8 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Score(game.player2.score)
         setWord("")
         setLastSubmittedWord(game.lastSubmittedWord || "")
+        setPlayer1Words(game.player1.words) // Update player1's submitted words
+        setPlayer2Words(game.player2.words) // Update player2's submitted words
         console.log("Updated Game State:", game)
       })
 
@@ -395,6 +401,12 @@ const HomePage: FunctionComponent = () => {
                   lastSubmittedWord={lastSubmittedWord}
                 />
               }
+              <SubmittedWords
+                player1Words={player1Words}
+                player2Words={player2Words}
+                player1Email={player1Email}
+                player2Email={player2Email}
+              />
             </div>
           )}
         </>
