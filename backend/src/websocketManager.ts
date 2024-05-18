@@ -1,0 +1,378 @@
+import { Server as SocketIOServer, Socket } from "socket.io"
+import { Server as HTTPServer } from "http"
+import User from "../models/User" // Adjust the import path according to your project structure
+import Word from "../models/Word" // Adjust the import path according to your project structure
+import { onlineUsers, games } from "./state"
+import { getRandomWord } from "./utils" // Assuming these functions are in utils.ts
+
+interface Game {
+  player1: Player
+  player2: Player
+  gameGrid: string[][]
+  turn: string
+  lastSubmittedWord: string
+  status: string
+  startingWord: string
+}
+
+interface Player {
+  id: string
+  email: string
+  score: number
+  selectedCells: any[]
+  words: string[]
+  isReady?: boolean
+}
+
+class WebSocketManager {
+  private io: SocketIOServer
+  private games: { [key: string]: Game }
+  private pendingInvites: Map<string, any[]>
+  private acceptedInvites: Map<string, any>
+  private disconnectTimeouts: Map<string, NodeJS.Timeout>
+
+  constructor(httpServer: HTTPServer) {
+    this.io = new SocketIOServer(httpServer, {
+      cors: {
+        origin: "http://localhost:3000",
+        methods: ["GET", "POST"]
+      }
+    })
+    this.pendingInvites = new Map()
+    this.acceptedInvites = new Map()
+    this.disconnectTimeouts = new Map()
+    this.setupEvents()
+  }
+
+  private setupEvents(): void {
+    this.io.on("connection", (socket: Socket) => {
+      console.log("User connected:", socket.id)
+      socket.on("user-connected", (userId: string) => this.handleUserConnected(socket, userId))
+      socket.on("send-invite", (data: any) => this.handleSendInvite(socket, data))
+      socket.on("accept-invite", (data: any) => this.handleAcceptInvite(socket, data))
+      socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
+      socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
+      socket.on("disconnect", () => this.handleDisconnect(socket))
+      socket.on("quit-game", (data: any) => this.handleQuitGame(data))
+    })
+  }
+
+  private async getUserDetails(userId: string) {
+    try {
+      const user = await User.findById(userId, "email _id").lean()
+      if (user) {
+        return {
+          id: user._id,
+          email: user.email
+        }
+      } else {
+        console.error(`User with ID ${userId} not found.`)
+        return null
+      }
+    } catch (error) {
+      console.error("Error fetching user details:", error)
+      return null
+    }
+  }
+
+  private handleUserConnected(socket: Socket, userId: string): void {
+    console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
+    onlineUsers.set(userId, socket.id)
+
+    const invites = this.pendingInvites.get(userId)
+    if (invites) {
+      invites.forEach((invite) => {
+        socket.emit("receive-invite", invite)
+      })
+    }
+
+    // Clear the disconnect timeout if it exists
+    if (this.disconnectTimeouts.has(userId)) {
+      clearTimeout(this.disconnectTimeouts.get(userId))
+      this.disconnectTimeouts.delete(userId)
+      console.log(`Cleared disconnect timeout for user ID ${userId}`)
+    }
+  }
+
+  private async handleSendInvite(socket: Socket, data: any): Promise<void> {
+    console.log("Received send-invite event with data:", data)
+    const recipientSocketId = onlineUsers.get(data.toUserId)
+    console.log(`Recipient socket ID for user ${data.toUserId}: ${recipientSocketId}`)
+
+    if (recipientSocketId) {
+      const fromUser = await this.getUserDetails(data.fromUserId)
+      console.log(`Retrieved fromUser details:`, fromUser)
+      if (fromUser) {
+        console.log(`Emitting 'receive-invite' to ${recipientSocketId} with data:`, {
+          fromUserId: data.fromUserId,
+          fromUserName: fromUser.email
+        })
+        this.io.to(recipientSocketId).emit("receive-invite", {
+          fromUserId: data.fromUserId,
+          fromUserName: fromUser.email
+        })
+
+        // Store the invite
+        let invites = this.pendingInvites.get(data.toUserId) || []
+        invites.push({
+          fromUserId: data.fromUserId,
+          fromUserName: fromUser.email
+        })
+        this.pendingInvites.set(data.toUserId, invites)
+      }
+    }
+  }
+
+  private async handleAcceptInvite(socket: Socket, data: any): Promise<void> {
+    const inviterSocketId = onlineUsers.get(data.fromUserId)
+    if (inviterSocketId) {
+      const inviterDetails = await this.getUserDetails(data.fromUserId)
+      const inviteeDetails = await this.getUserDetails(data.toUserId)
+
+      console.log(`Invitee ${inviteeDetails}`)
+      console.log(`Inviter ${inviterDetails}`)
+      if (inviterDetails && inviteeDetails) {
+        const gameId = `game-${Date.now()}`
+
+        const startingWord = (await getRandomWord()).toUpperCase()
+        const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
+        gameGrid[2] = startingWord.split("")
+
+        // Initialize game state
+        games[gameId] = {
+          player1: {
+            id: data.fromUserId,
+            email: inviterDetails.email,
+            score: 0,
+            selectedCells: [],
+            words: []
+          },
+          player2: {
+            id: data.toUserId,
+            email: inviteeDetails.email,
+            score: 0,
+            selectedCells: [],
+            words: []
+          },
+          gameGrid: gameGrid,
+          turn: data.fromUserId,
+          lastSubmittedWord: "",
+          status: "inProgress",
+          startingWord: startingWord
+        }
+        console.log("GAMEGRID " + gameGrid)
+
+        // Notify the inviter that the invite was accepted
+        this.io.to(inviterSocketId).emit("pre-game", {
+          gameId,
+          player1: {
+            id: data.fromUserId,
+            email: inviterDetails.email
+          },
+          player2: {
+            id: data.toUserId,
+            email: inviteeDetails.email
+          },
+          opponentUserName: inviteeDetails.email // This remains for compatibility
+        })
+
+        // Notify the invitee as well
+        socket.emit("pre-game", {
+          gameId,
+          player1: {
+            id: data.fromUserId,
+            email: inviterDetails.email
+          },
+          player2: {
+            id: data.toUserId,
+            email: inviteeDetails.email
+          },
+          opponentUserName: inviterDetails.email // Adjust as needed for compatibility
+        })
+
+        // Manage invites
+        this.pendingInvites.delete(data.fromUserId)
+        this.acceptedInvites.set(data.fromUserId, {
+          opponentUserId: socket.id,
+          opponentUserName: inviteeDetails.email
+        })
+
+        this.acceptedInvites.set(socket.id, {
+          opponentUserId: data.fromUserId,
+          opponentUserName: inviterDetails.email
+        })
+      }
+    }
+    this.pendingInvites.delete(data.toUserId)
+  }
+
+  private handlePlayerReady(socket: Socket, data: any): void {
+    const { gameId, playerId } = data
+    const game = games[gameId]
+
+    console.log(`player-ready emitted from FE - data is ${JSON.stringify(data)})`)
+    console.log(`player-ready emitted from FE - game is ${JSON.stringify(game)})`)
+
+    if (!game) {
+      console.error(`Game with ID ${gameId} not found.`)
+      return
+    }
+
+    if (!game.player1 || !game.player2) {
+      console.error(`Player information is missing in game with ID ${gameId}.`)
+      return
+    }
+
+    // Update the player's readiness
+    if (game.player1.id === playerId) {
+      game.player1.isReady = true
+      console.log(`Player 1 (ID: ${playerId}) is ready.`)
+    }
+    if (game.player2.id === playerId) {
+      game.player2.isReady = true
+      console.log(`Player 2 (ID: ${playerId}) is ready.`)
+    }
+
+    // Notify the other player that this player is ready
+    const otherPlayerId = game.player1.id === playerId ? game.player2.id : game.player1.id
+    const otherPlayerSocketId = onlineUsers.get(otherPlayerId)
+    if (otherPlayerSocketId) {
+      this.io.to(otherPlayerSocketId).emit("opponent-ready")
+    }
+
+    // Check if both players are ready
+    if (game.player1.isReady && game.player2.isReady) {
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
+
+      if (player1SocketId && player2SocketId) {
+        // Emit an event to both players to start the game using their socket IDs
+        this.io.to(player1SocketId).emit("game-start", { gameId, gameData: game })
+        this.io.to(player2SocketId).emit("game-start", { gameId, gameData: game })
+
+        console.log(
+          `Emitting 'game-start' to Player 1 (ID: ${game.player1.id}, Socket ID: ${player1SocketId}) and Player 2 (ID: ${game.player2.id}, Socket ID: ${player2SocketId}) with Game ID: ${gameId}`
+        )
+      } else {
+        console.error("One or both players' socket IDs not found.")
+      }
+    } else {
+      console.log(`Waiting for both players to be ready. Game ID: ${gameId}`)
+    }
+  }
+
+  private async handleSubmitWord(socket: Socket, data: any): Promise<void> {
+    const { gameId, word, gameGrid } = data
+    const game = games[gameId]
+
+    const turnSocketId = onlineUsers.get(game.turn)
+
+    console.log(`Received submit-word for game ${gameId}. Current turn: ${turnSocketId}, Socket ID: ${socket.id}`)
+
+    // Validate it's the player's turn
+    if (socket.id !== turnSocketId) {
+      // socket.emit("submit-word-failure", "It's not your turn");
+      socket.emit("game-state-update", game)
+      return
+    }
+
+    // Check if the word exists in the database
+    try {
+      const wordExists = await Word.findOne({ word: word.toLowerCase() })
+      if (!wordExists) {
+        socket.emit("game-state-update", game)
+        return
+      }
+
+      // Check if the word has already been used in the game
+      if (game.player1.words.includes(word) || game.player2.words.includes(word)) {
+        socket.emit("submit-word-failure", "Word already used")
+        socket.emit("game-state-update", game)
+        return
+      }
+
+      // Check if the word is the same as the starting word
+      if (word.toLowerCase() === game.startingWord.toLowerCase()) {
+        socket.emit("submit-word-failure", "Can't use starting word")
+        socket.emit("game-state-update", game)
+        return
+      }
+
+      // Update the game state
+      game.gameGrid = gameGrid
+      const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
+      currentPlayer.words.push(word)
+      currentPlayer.score += word.length
+      game.lastSubmittedWord = word
+
+      // Switch turns
+      game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
+
+      // Get socket IDs for both players
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
+
+      // Check if both socket IDs are available
+      if (player1SocketId && player2SocketId) {
+        // Broadcast updated game state to both players using their socket IDs
+        this.io.to(player1SocketId).emit("game-state-update", game)
+        this.io.to(player2SocketId).emit("game-state-update", game)
+        console.log(
+          `Broadcasting game-state-update to Player 1 (Socket ID: ${player1SocketId}) and Player 2 (Socket ID: ${player2SocketId})`
+        )
+      } else {
+        console.error("One or both players' socket IDs not found.")
+      }
+    } catch (error) {
+      console.error("Error processing word submission:", error)
+      socket.emit("submit-word-failure", "Error processing your action")
+    }
+  }
+
+  private handleDisconnect(socket: Socket): void {
+    console.log(`User disconnected with socket ID ${socket.id}`)
+
+    // Find the user ID associated with the disconnected socket ID
+    let userIdToDisconnect: string | undefined
+    for (let [userId, socketId] of onlineUsers.entries()) {
+      if (socketId === socket.id) {
+        userIdToDisconnect = userId
+        break
+      }
+    }
+
+    // If the user was found, start a timeout before actually removing them
+    if (userIdToDisconnect) {
+      const timeout = setTimeout(() => {
+        // Remove the user from the online users list after the timeout
+        onlineUsers.delete(userIdToDisconnect)
+        this.disconnectTimeouts.delete(userIdToDisconnect)
+        console.log(`User with ID ${userIdToDisconnect} removed from online users after timeout.`)
+      }, 10000) // Set the timeout as desired, here it's 10 seconds
+
+      // Store the timeout in the map, so it can be cleared if the user reconnects
+      this.disconnectTimeouts.set(userIdToDisconnect, timeout)
+    }
+  }
+
+  private handleQuitGame(data: any): void {
+    const game = games[data.gameId]
+    if (game) {
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
+
+      // Notify both players to return to the main menu
+      if (player1SocketId) {
+        this.io.to(player1SocketId).emit("game-ended")
+      }
+      if (player2SocketId) {
+        this.io.to(player2SocketId).emit("game-ended")
+      }
+
+      // Perform cleanup
+      delete games[data.gameId]
+    }
+  }
+}
+
+export default WebSocketManager
