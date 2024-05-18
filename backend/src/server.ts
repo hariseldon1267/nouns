@@ -4,7 +4,7 @@ import mongoose, { ConnectOptions } from "mongoose"
 import User from "../models/User"
 import Word from "../models/Word"
 import Game from "../models/Game"
-import { onlineUsers } from "./state"
+import { onlineUsers, games } from "./state"
 import express, { Request, Response, NextFunction } from "express"
 import cors from "cors"
 import http from "http"
@@ -145,7 +145,6 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
 })
 
 // WEBSOCKETS
-const games: { [key: string]: any } = {}
 const wsManager = new WebSocketManager(httpServer)
 
 // DEBUGGING
