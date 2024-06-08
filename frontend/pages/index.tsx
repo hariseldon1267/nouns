@@ -22,6 +22,9 @@ const HomePage: FunctionComponent = () => {
 
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [player1Id, setPlayer1Id] = useState<string | null>(null)
+  const [player2Id, setPlayer2Id] = useState<string | null>(null)
+
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null)
   const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame'
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
@@ -95,7 +98,6 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch online users:", error))
   }, [])
 
-  // Get current game state on load
   useEffect(() => {
     if (isAuthenticated) {
       console.log("Fetching current game state...")
@@ -125,6 +127,8 @@ const HomePage: FunctionComponent = () => {
             setPlayer2Score(game.player2.score)
             setPlayer1Words(game.player1.words)
             setPlayer2Words(game.player2.words)
+            setPlayer1Id(game.player1.id) // Set player1Id
+            setPlayer2Id(game.player2.id) // Set player2Id
           } else {
             console.error("No game found in response:", data)
           }
@@ -491,6 +495,9 @@ const HomePage: FunctionComponent = () => {
                 player2Score={player2Score}
                 player1Email={player1Email}
                 player2Email={player2Email}
+                currentTurnPlayerId={isMyTurn ? currentUserId : currentUserId === player1Id ? player2Id : player1Id} // Pass the current turn player ID
+                player1Id={player1Id}
+                player2Id={player2Id}
               />
             </div>
           )}
