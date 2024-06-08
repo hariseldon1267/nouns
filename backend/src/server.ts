@@ -144,6 +144,33 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   res.json({ onlineUsers: users })
 })
 
+// GAME STATE
+app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: Response) => {
+  console.log("Received request for /api/getCurrentGameState")
+
+  if (!req.user || !req.user._id) {
+    console.log("No user ID found in request")
+    return res.status(401).send({ error: "Unauthorized" })
+  }
+
+  const userId = req.user._id.toString()
+  console.log(`User ID: ${userId}`)
+
+  console.log("Current games:", JSON.stringify(games, null, 2))
+
+  const gameEntry = Object.entries(games).find(
+    ([, game]) => game.player1.id.toString() === userId || game.player2.id.toString() === userId
+  )
+  console.log("Found game entry:", gameEntry)
+
+  if (gameEntry) {
+    const [gameId, game] = gameEntry
+    res.json({ game: { ...game, gameId } }) // Include gameId in the response
+  } else {
+    res.status(404).send({ error: "No active game found for this user." })
+  }
+})
+
 // WEBSOCKETS
 const wsManager = new WebSocketManager(httpServer)
 
