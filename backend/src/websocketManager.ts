@@ -124,86 +124,92 @@ class WebSocketManager {
   }
 
   private async handleAcceptInvite(socket: Socket, data: any): Promise<void> {
-    const inviterSocketId = onlineUsers.get(data.fromUserId)
-    if (inviterSocketId) {
-      const inviterDetails = await this.getUserDetails(data.fromUserId)
-      const inviteeDetails = await this.getUserDetails(data.toUserId)
+    try {
+      const inviterSocketId = onlineUsers.get(data.fromUserId)
+      if (inviterSocketId) {
+        const inviterDetails = await this.getUserDetails(data.fromUserId)
+        const inviteeDetails = await this.getUserDetails(data.toUserId)
 
-      console.log(`Invitee ${inviteeDetails}`)
-      console.log(`Inviter ${inviterDetails}`)
-      if (inviterDetails && inviteeDetails) {
-        const gameId = `game-${Date.now()}`
+        console.log(`Invitee ${JSON.stringify(inviteeDetails)}`)
+        console.log(`Inviter ${JSON.stringify(inviterDetails)}`)
+        if (inviterDetails && inviteeDetails) {
+          const gameId = `game-${Date.now()}`
 
-        const startingWord = (await getRandomWord()).toUpperCase()
-        const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
-        gameGrid[2] = startingWord.split("")
+          const startingWord = (await getRandomWord()).toUpperCase()
+          const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
+          gameGrid[2] = startingWord.split("")
 
-        // Initialize game state
-        games[gameId] = {
-          player1: {
-            id: data.fromUserId,
-            email: inviterDetails.email,
-            score: 0,
-            selectedCells: [],
-            words: []
-          },
-          player2: {
-            id: data.toUserId,
-            email: inviteeDetails.email,
-            score: 0,
-            selectedCells: [],
-            words: []
-          },
-          gameGrid: gameGrid,
-          turn: data.fromUserId,
-          lastSubmittedWord: "",
-          status: "inProgress",
-          startingWord: startingWord
+          // Initialize game state
+          games[gameId] = {
+            player1: {
+              id: data.fromUserId,
+              email: inviterDetails.email,
+              score: 0,
+              selectedCells: [],
+              words: []
+            },
+            player2: {
+              id: data.toUserId,
+              email: inviteeDetails.email,
+              score: 0,
+              selectedCells: [],
+              words: []
+            },
+            gameGrid: gameGrid,
+            turn: data.fromUserId,
+            lastSubmittedWord: "",
+            status: "inProgress",
+            startingWord: startingWord
+          }
+          console.log("Created new game:", JSON.stringify(games[gameId]))
+          console.log("All games:", JSON.stringify(games))
+
+          // Notify the inviter that the invite was accepted
+          this.io.to(inviterSocketId).emit("pre-game", {
+            gameId,
+            player1: {
+              id: data.fromUserId,
+              email: inviterDetails.email
+            },
+            player2: {
+              id: data.toUserId,
+              email: inviteeDetails.email
+            },
+            opponentUserName: inviteeDetails.email // This remains for compatibility
+          })
+
+          // Notify the invitee as well
+          socket.emit("pre-game", {
+            gameId,
+            player1: {
+              id: data.fromUserId,
+              email: inviterDetails.email
+            },
+            player2: {
+              id: data.toUserId,
+              email: inviteeDetails.email
+            },
+            opponentUserName: inviterDetails.email // Adjust as needed for compatibility
+          })
+
+          // Manage invites
+          this.pendingInvites.delete(data.fromUserId)
+          this.acceptedInvites.set(data.fromUserId, {
+            opponentUserId: socket.id,
+            opponentUserName: inviteeDetails.email
+          })
+
+          this.acceptedInvites.set(socket.id, {
+            opponentUserId: data.fromUserId,
+            opponentUserName: inviterDetails.email
+          })
         }
-        console.log("GAMEGRID " + gameGrid)
-
-        // Notify the inviter that the invite was accepted
-        this.io.to(inviterSocketId).emit("pre-game", {
-          gameId,
-          player1: {
-            id: data.fromUserId,
-            email: inviterDetails.email
-          },
-          player2: {
-            id: data.toUserId,
-            email: inviteeDetails.email
-          },
-          opponentUserName: inviteeDetails.email // This remains for compatibility
-        })
-
-        // Notify the invitee as well
-        socket.emit("pre-game", {
-          gameId,
-          player1: {
-            id: data.fromUserId,
-            email: inviterDetails.email
-          },
-          player2: {
-            id: data.toUserId,
-            email: inviteeDetails.email
-          },
-          opponentUserName: inviterDetails.email // Adjust as needed for compatibility
-        })
-
-        // Manage invites
-        this.pendingInvites.delete(data.fromUserId)
-        this.acceptedInvites.set(data.fromUserId, {
-          opponentUserId: socket.id,
-          opponentUserName: inviteeDetails.email
-        })
-
-        this.acceptedInvites.set(socket.id, {
-          opponentUserId: data.fromUserId,
-          opponentUserName: inviterDetails.email
-        })
       }
+      this.pendingInvites.delete(data.toUserId)
+    } catch (error) {
+      console.error("Error in handleAcceptInvite:", error)
+      socket.emit("accept-invite-failure", "An error occurred while processing the invite.")
     }
-    this.pendingInvites.delete(data.toUserId)
   }
 
   private handlePlayerReady(socket: Socket, data: any): void {
@@ -262,22 +268,33 @@ class WebSocketManager {
   }
 
   private async handleSubmitWord(socket: Socket, data: any): Promise<void> {
-    const { gameId, word, gameGrid } = data
-    const game = games[gameId]
-
-    const turnSocketId = onlineUsers.get(game.turn)
-
-    console.log(`Received submit-word for game ${gameId}. Current turn: ${turnSocketId}, Socket ID: ${socket.id}`)
-
-    // Validate it's the player's turn
-    if (socket.id !== turnSocketId) {
-      // socket.emit("submit-word-failure", "It's not your turn");
-      socket.emit("game-state-update", game)
-      return
-    }
-
-    // Check if the word exists in the database
     try {
+      const { gameId, word, gameGrid } = data
+
+      if (!gameId) {
+        console.error("Game ID is undefined")
+        socket.emit("submit-word-failure", "Game ID is missing")
+        return
+      }
+
+      const game = games[gameId]
+
+      if (!game) {
+        console.error(`Game with ID ${gameId} not found.`)
+        socket.emit("submit-word-failure", "Game not found")
+        return
+      }
+
+      const turnSocketId = onlineUsers.get(game.turn)
+      console.log(`Received submit-word for game ${gameId}. Current turn: ${turnSocketId}, Socket ID: ${socket.id}`)
+
+      // Validate it's the player's turn
+      if (socket.id !== turnSocketId) {
+        socket.emit("game-state-update", game)
+        return
+      }
+
+      // Check if the word exists in the database
       const wordExists = await Word.findOne({ word: word.toLowerCase() })
       if (!wordExists) {
         socket.emit("game-state-update", game)

@@ -50,8 +50,12 @@ const HomePage: FunctionComponent = () => {
       method: "GET",
       credentials: "include"
     })
-      .then((res) => res.json())
+      .then((res) => {
+        console.log("Response from /api/isAuthenticated:", res) // Add this line
+        return res.json()
+      })
       .then((data) => {
+        console.log("Data from /api/isAuthenticated:", data) // Add this line
         if (data.isAuthenticated) {
           setIsAuthenticated(true)
         } else {
@@ -63,13 +67,16 @@ const HomePage: FunctionComponent = () => {
 
   // Get current user
   useEffect(() => {
-    // Fetch the user's ID from the API
     fetch(`${baseUrl}/api/currentUserData`, {
       method: "GET",
       credentials: "include"
     })
-      .then((res) => res.json())
+      .then((res) => {
+        console.log("Response from /api/currentUserData:", res) // Add this line
+        return res.json()
+      })
       .then((data) => {
+        console.log("Data from /api/currentUserData:", data) // Add this line
         setCurrentUserId(data.userId)
         setCurrentUserEmail(data.email)
       })
@@ -88,6 +95,44 @@ const HomePage: FunctionComponent = () => {
       })
       .catch((error) => console.error("Failed to fetch online users:", error))
   }, [])
+
+  // Get current game state on load
+  useEffect(() => {
+    if (isAuthenticated) {
+      console.log("Fetching current game state...")
+
+      fetch(`${baseUrl}/api/getCurrentGameState`, {
+        method: "GET",
+        credentials: "include"
+      })
+        .then((res) => {
+          console.log("Received response from /api/getCurrentGameState:", res)
+          return res.json()
+        })
+        .then((data) => {
+          console.log("Parsed JSON data from /api/getCurrentGameState:", data)
+
+          if (data.game) {
+            const game = data.game
+            setGameId(game.gameId)
+            console.log("Game ID set to:", game.gameId) // Log gameId
+
+            setGamePhase("inGame") // Assume the game is in progress
+            setGameGrid(game.gameGrid)
+            setIsMyTurn(game.turn === currentUserId)
+            setPlayer1Email(game.player1.email)
+            setPlayer2Email(game.player2.email)
+            setPlayer1Score(game.player1.score)
+            setPlayer2Score(game.player2.score)
+            setPlayer1Words(game.player1.words)
+            setPlayer2Words(game.player2.words)
+          } else {
+            console.error("No game found in response:", data)
+          }
+        })
+        .catch((error) => console.error("Failed to fetch current game state:", error))
+    }
+  }, [isAuthenticated, currentUserId])
 
   // IDK what this is
   useEffect(() => {
@@ -149,6 +194,7 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Email(data.player2.email)
         console.log(data)
         console.log(currentUserId)
+        console.log("Game ID on pre-game: ", data.gameId)
       })
 
       newSocket.on("opponent-ready", () => {
@@ -157,12 +203,15 @@ const HomePage: FunctionComponent = () => {
 
       newSocket.on("game-start", (data) => {
         console.log(`Game starting with ID: ${data.gameId} on socket: ${newSocket.id}`)
+        setGameId(data.gameId) // Set the game ID here
+        console.log("Game İd on game-start: ", gameId)
         setGamePhase("inGame") // Update the game phase to inGame
         setGameGrid(data.gameData.gameGrid) // Set the initial game grid
         setIsMyTurn(data.gameData.turn === currentUserId)
         console.log("Is it my turn?", isMyTurn)
         console.log("current turn from BE ", data.gameData.turn)
         console.log("current turn from FE ", currentUserId)
+        console.log("Game ID on game-start: ", data.gameId)
       })
 
       newSocket.on("game-state-update", (game) => {
@@ -190,6 +239,10 @@ const HomePage: FunctionComponent = () => {
       }
     }
   }, [isAuthenticated, currentUserId])
+
+  useEffect(() => {
+    console.log("Game ID updated: ", gameId)
+  }, [gameId])
 
   // ========== SOCKET EMITTERS ========== //
   const handleInvite = (userId: string) => {
@@ -235,6 +288,13 @@ const HomePage: FunctionComponent = () => {
       console.error("Socket not initialized")
       return
     }
+
+    // Check if gameId is set
+    if (!gameId) {
+      console.error("Game ID is not set") // Existing log
+      return
+    }
+
     // Validate the word formed by the selected cells
     const isValidWord = validateWord(selectedCells)
 
@@ -253,6 +313,9 @@ const HomePage: FunctionComponent = () => {
         word,
         gameGrid: updatedGameGrid
       }
+
+      // Add logging to verify gameId
+      console.log("Submitting word with payload:", payload) // Existing log
 
       // Emit the submit-word event to the server with the payload
       socket.emit("submit-word", payload)
