@@ -2,7 +2,6 @@ import React, { FunctionComponent, useState, useEffect } from "react"
 import Lobby from "../components/Lobby"
 import PreGame from "../components/PreGame"
 import GameGrid from "../components/GameGrid"
-import ScoreBoard from "../components/ScoreBoard"
 import ButtonContainer from "../components/ButtonContainer"
 import SubmittedWords from "../components/SubmittedWords"
 import { useRouter } from "next/router"
@@ -291,7 +290,7 @@ const HomePage: FunctionComponent = () => {
 
     // Check if gameId is set
     if (!gameId) {
-      console.error("Game ID is not set") // Existing log
+      console.error("Game ID is not set")
       return
     }
 
@@ -469,12 +468,6 @@ const HomePage: FunctionComponent = () => {
               <button onClick={handleQuitGame} className="quit-game-button">
                 Quit Game
               </button>
-              <ScoreBoard
-                player1Score={player1Score}
-                player2Score={player2Score}
-                player1Email={player1Email}
-                player2Email={player2Email}
-              />
               <GameGrid
                 gridArray={gameGrid}
                 selectedCells={selectedCells}
@@ -494,6 +487,8 @@ const HomePage: FunctionComponent = () => {
               <SubmittedWords
                 player1Words={player1Words}
                 player2Words={player2Words}
+                player1Score={player1Score}
+                player2Score={player2Score}
                 player1Email={player1Email}
                 player2Email={player2Email}
               />
