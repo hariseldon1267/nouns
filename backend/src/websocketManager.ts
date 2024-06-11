@@ -1,9 +1,9 @@
 import { Server as SocketIOServer, Socket } from "socket.io"
 import { Server as HTTPServer } from "http"
-import User from "../models/User" // Adjust the import path according to your project structure
-import Word from "../models/Word" // Adjust the import path according to your project structure
+import User from "../models/User"
+import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
-import { getRandomWord } from "./utils" // Assuming these functions are in utils.ts
+import { getRandomWord } from "./utils"
 
 interface Game {
   player1: Player

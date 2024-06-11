@@ -144,19 +144,34 @@ const HomePage: FunctionComponent = () => {
     }
   }, [])
 
-  // Game end listener
+  // Game end
   useEffect(() => {
     if (socket) {
       socket.on("game-ended", () => {
-        // Redirect to the main menu
+        // Reset all relevant states to initial values
         setGamePhase("lobby")
+        setGameId("")
+        setIsMyTurn(false)
+        setGameGrid(gridArray)
+        setSelectedCells([])
+        setPopulatedCell(null)
+        setWord("")
+        setLastSubmittedWord("")
+        setPlayer1Score(0)
+        setPlayer2Score(0)
+        setPlayer1Words([])
+        setPlayer2Words([])
+        setPlayer1Email("")
+        setPlayer2Email("")
+        setPlayer1Id(null)
+        setPlayer2Id(null)
       })
 
       return () => {
         socket.off("game-ended")
       }
     }
-  }, [socket, router])
+  }, [socket])
 
   // ========== SOCKET LISTENERS ========== //
   useEffect(() => {
@@ -207,7 +222,6 @@ const HomePage: FunctionComponent = () => {
       newSocket.on("game-start", (data) => {
         console.log(`Game starting with ID: ${data.gameId} on socket: ${newSocket.id}`)
         setGameId(data.gameId) // Set the game ID here
-        console.log("Game İd on game-start: ", gameId)
         setGamePhase("inGame") // Update the game phase to inGame
         setGameGrid(data.gameData.gameGrid) // Set the initial game grid
         setIsMyTurn(data.gameData.turn === currentUserId)
@@ -228,6 +242,8 @@ const HomePage: FunctionComponent = () => {
         setLastSubmittedWord(game.lastSubmittedWord || "")
         setPlayer1Words(game.player1.words) // Update player1's submitted words
         setPlayer2Words(game.player2.words) // Update player2's submitted words
+        setPlayer1Id(game.player1.id) // Ensure player1Id is set
+        setPlayer2Id(game.player2.id) // Ens
         console.log("Updated Game State:", game)
       })
 
@@ -331,6 +347,24 @@ const HomePage: FunctionComponent = () => {
   const handleQuitGame = () => {
     if (socket) {
       socket.emit("quit-game", { gameId })
+
+      // Reset all relevant states to initial values
+      setGamePhase("lobby")
+      setGameId("")
+      setIsMyTurn(false)
+      setGameGrid(gridArray)
+      setSelectedCells([])
+      setPopulatedCell(null)
+      setWord("")
+      setLastSubmittedWord("")
+      setPlayer1Score(0)
+      setPlayer2Score(0)
+      setPlayer1Words([])
+      setPlayer2Words([])
+      setPlayer1Email("")
+      setPlayer2Email("")
+      setPlayer1Id(null)
+      setPlayer2Id(null)
     }
   }
 

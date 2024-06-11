@@ -1,5 +1,3 @@
-// components/SubmittedWords.tsx
-
 import React, { FunctionComponent } from "react"
 
 interface SubmittedWordsProps {
