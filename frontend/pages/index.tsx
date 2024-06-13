@@ -236,6 +236,7 @@ const HomePage: FunctionComponent = () => {
         setPopulatedCell(null)
         setSelectedCells([])
         setIsMyTurn(game.turn === currentUserId)
+        console.log("Is it my turn?", isMyTurn)
         setPlayer1Score(game.player1.score)
         setPlayer2Score(game.player2.score)
         setWord("")

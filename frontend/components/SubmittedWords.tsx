@@ -30,22 +30,30 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
   return (
     <div className="flex justify-between items-start w-3/4 mx-auto">
       <div className="w-1/2 px-4">
-        <h3 className={`text-center ${getTextColor(player1Id)}`}>
-          {player1Email} {player1Score}
-        </h3>
+        <div className={`text-center ${getTextColor(player1Id)} flex justify-between`}>
+          <span>{player1Email}</span>
+          <span>{player1Score}</span>
+        </div>
         <ul>
           {player1Words.map((word, index) => (
-            <li key={index}>{word}</li>
+            <li key={index} className="flex justify-between">
+              <span>{word}</span>
+              <span>{word.length}</span>
+            </li>
           ))}
         </ul>
       </div>
       <div className="w-1/2 px-4">
-        <h3 className={`text-center ${getTextColor(player2Id)}`}>
-          {player2Email} {player2Score}
-        </h3>
+        <div className={`text-center ${getTextColor(player2Id)} flex justify-between`}>
+          <span>{player2Email}</span>
+          <span>{player2Score}</span>
+        </div>
         <ul>
           {player2Words.map((word, index) => (
-            <li key={index}>{word}</li>
+            <li key={index} className="flex justify-between">
+              <span>{word}</span>
+              <span>{word.length}</span>
+            </li>
           ))}
         </ul>
       </div>
