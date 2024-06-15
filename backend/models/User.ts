@@ -1,10 +1,12 @@
-import mongoose, { Document, Schema } from "mongoose";
-import bcrypt from "bcrypt";
+import mongoose, { Document, Schema } from "mongoose"
+import bcrypt from "bcrypt"
 
 interface IUser extends Document {
-  email: string;
-  password: string;
-  // You can add more fields as needed for your application
+  email: string
+  password: string
+  wins: number
+  draws: number
+  losses: number
 }
 
 const userSchema = new Schema<IUser>({
@@ -16,18 +18,29 @@ const userSchema = new Schema<IUser>({
   password: {
     type: String,
     required: true
+  },
+  wins: {
+    type: Number,
+    default: 0
+  },
+  draws: {
+    type: Number,
+    default: 0
+  },
+  losses: {
+    type: Number,
+    default: 0
   }
-  // You can add more fields as needed for your application
-});
+})
 
 // Hash the password before saving the user
 userSchema.pre("save", async function (next) {
   if (this.isModified("password")) {
-    this.password = await bcrypt.hash(this.password, 10);
+    this.password = await bcrypt.hash(this.password, 10)
   }
-  next();
-});
+  next()
+})
 
-const User = mongoose.model<IUser>("User", userSchema);
+const User = mongoose.model<IUser>("User", userSchema)
 
-export default User;
+export default User

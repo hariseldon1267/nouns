@@ -38,11 +38,18 @@ class WebSocketManager {
         methods: ["GET", "POST"]
       }
     })
+    this.games = games
     this.pendingInvites = new Map()
     this.acceptedInvites = new Map()
     this.disconnectTimeouts = new Map()
     this.setupEvents()
   }
+
+  // FOR TESTS //
+  getIoInstance(): SocketIOServer {
+    return this.io
+  }
+  // FOR TESTS //
 
   private setupEvents(): void {
     this.io.on("connection", (socket: Socket) => {
@@ -340,6 +347,7 @@ class WebSocketManager {
       } else {
         console.error("One or both players' socket IDs not found.")
       }
+      await this.checkGameEnd(gameId)
     } catch (error) {
       console.error("Error processing word submission:", error)
       socket.emit("submit-word-failure", "Error processing your action")
@@ -388,6 +396,69 @@ class WebSocketManager {
 
       // Perform cleanup
       delete games[data.gameId]
+    }
+  }
+
+  private async checkGameEnd(gameId: string): Promise<void> {
+    const game = this.games[gameId]
+    const isBoardFull = game.gameGrid.every((row) => row.every((cell) => cell !== ""))
+
+    if (isBoardFull) {
+      // Determine the result
+      let result: "draw" | "player1Wins" | "player2Wins" = "draw"
+      if (game.player1.score > game.player2.score) {
+        result = "player1Wins"
+      } else if (game.player2.score > game.player1.score) {
+        result = "player2Wins"
+      }
+
+      // Update user stats
+      await this.updateUserStats(game.player1.id, game.player2.id, result)
+
+      // Notify players
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
+      if (player1SocketId) {
+        this.io.to(player1SocketId).emit("game-ended", { result })
+      }
+      if (player2SocketId) {
+        this.io.to(player2SocketId).emit("game-ended", { result })
+      }
+
+      // Perform cleanup
+      delete this.games[gameId]
+    }
+  }
+
+  private async updateUserStats(
+    player1Id: string,
+    player2Id: string,
+    result: "draw" | "player1Wins" | "player2Wins"
+  ): Promise<void> {
+    try {
+      const player1 = await User.findById(player1Id)
+      const player2 = await User.findById(player2Id)
+
+      if (!player1 || !player2) {
+        console.error("One or both players not found for updating stats.")
+        return
+      }
+
+      if (result === "player1Wins") {
+        player1.wins += 1
+        player2.losses += 1
+      } else if (result === "player2Wins") {
+        player1.losses += 1
+        player2.wins += 1
+      } else {
+        player1.draws += 1
+        player2.draws += 1
+      }
+
+      await player1.save()
+      await player2.save()
+    } catch (error) {
+      console.error("Error updating user stats:", error)
     }
   }
 }

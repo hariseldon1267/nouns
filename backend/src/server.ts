@@ -8,7 +8,7 @@ import { onlineUsers, games } from "./state"
 import express, { Request, Response, NextFunction } from "express"
 import cors from "cors"
 import http from "http"
-import { Server } from "socket.io"
+import { Server as SocketIOServer, Socket } from "socket.io"
 import WebSocketManager from "./WebSocketManager"
 
 const passport = require("passport")
@@ -171,8 +171,39 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
   }
 })
 
+app.post("/api/test/updateGameState", async (req: Request, res: Response) => {
+  const { gameId, gameState } = req.body
+
+  if (!gameId || !gameState) {
+    return res.status(400).send({ error: "Game ID and game state are required" })
+  }
+
+  // Ensure the game exists
+  const game = games[gameId]
+  if (!game) {
+    return res.status(404).send({ error: "Game not found" })
+  }
+
+  // Update the game state
+  Object.assign(game, gameState)
+
+  // Notify players about the updated game state
+  const player1SocketId = onlineUsers.get(game.player1.id)
+  const player2SocketId = onlineUsers.get(game.player2.id)
+
+  if (player1SocketId) {
+    io.to(player1SocketId).emit("game-state-update", game)
+  }
+  if (player2SocketId) {
+    io.to(player2SocketId).emit("game-state-update", game)
+  }
+
+  res.send({ message: "Game state updated", game })
+})
+
 // WEBSOCKETS
 const wsManager = new WebSocketManager(httpServer)
+const io = wsManager.getIoInstance()
 
 // DEBUGGING
 app.get("/api/debug/games", (req: Request, res: Response) => {
