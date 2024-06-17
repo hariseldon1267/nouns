@@ -388,10 +388,10 @@ class WebSocketManager {
 
       // Notify both players to return to the main menu
       if (player1SocketId) {
-        this.io.to(player1SocketId).emit("game-ended")
+        this.io.to(player1SocketId).emit("game-quit")
       }
       if (player2SocketId) {
-        this.io.to(player2SocketId).emit("game-ended")
+        this.io.to(player2SocketId).emit("game-quit")
       }
 
       // Perform cleanup
@@ -415,14 +415,18 @@ class WebSocketManager {
       // Update user stats
       await this.updateUserStats(game.player1.id, game.player2.id, result)
 
-      // Notify players
+      // Notify players separately
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
       if (player1SocketId) {
-        this.io.to(player1SocketId).emit("game-ended", { result })
+        this.io
+          .to(player1SocketId)
+          .emit("game-ended", { result: result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw" })
       }
       if (player2SocketId) {
-        this.io.to(player2SocketId).emit("game-ended", { result })
+        this.io
+          .to(player2SocketId)
+          .emit("game-ended", { result: result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw" })
       }
 
       // Perform cleanup

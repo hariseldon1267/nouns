@@ -4,6 +4,7 @@ import PreGame from "../components/PreGame"
 import GameGrid from "../components/GameGrid"
 import ButtonContainer from "../components/ButtonContainer"
 import SubmittedWords from "../components/SubmittedWords"
+import GameEndModal from "../components/GameEndModal"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
@@ -40,11 +41,14 @@ const HomePage: FunctionComponent = () => {
 
   const [player1Score, setPlayer1Score] = useState(0)
   const [player2Score, setPlayer2Score] = useState(0)
+
   const [player1Email, setPlayer1Email] = useState("")
   const [player2Email, setPlayer2Email] = useState("")
 
   const [player1Words, setPlayer1Words] = useState<string[]>([])
   const [player2Words, setPlayer2Words] = useState<string[]>([])
+
+  const [gameResult, setGameResult] = useState<string | null>(null)
 
   // Authentication
   useEffect(() => {
@@ -53,11 +57,11 @@ const HomePage: FunctionComponent = () => {
       credentials: "include"
     })
       .then((res) => {
-        console.log("Response from /api/isAuthenticated:", res) // Add this line
+        console.log("Response from /api/isAuthenticated:", res)
         return res.json()
       })
       .then((data) => {
-        console.log("Data from /api/isAuthenticated:", data) // Add this line
+        console.log("Data from /api/isAuthenticated:", data)
         if (data.isAuthenticated) {
           setIsAuthenticated(true)
         } else {
@@ -98,6 +102,7 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch online users:", error))
   }, [])
 
+  // Get current game state
   useEffect(() => {
     if (isAuthenticated) {
       console.log("Fetching current game state...")
@@ -147,24 +152,8 @@ const HomePage: FunctionComponent = () => {
   // Game end
   useEffect(() => {
     if (socket) {
-      socket.on("game-ended", () => {
-        // Reset all relevant states to initial values
-        setGamePhase("lobby")
-        setGameId("")
-        setIsMyTurn(false)
-        setGameGrid(gridArray)
-        setSelectedCells([])
-        setPopulatedCell(null)
-        setWord("")
-        setLastSubmittedWord("")
-        setPlayer1Score(0)
-        setPlayer2Score(0)
-        setPlayer1Words([])
-        setPlayer2Words([])
-        setPlayer1Email("")
-        setPlayer2Email("")
-        setPlayer1Id(null)
-        setPlayer2Id(null)
+      socket.on("game-ended", (data) => {
+        setGameResult(data.result)
       })
 
       return () => {
@@ -369,6 +358,26 @@ const HomePage: FunctionComponent = () => {
     }
   }
 
+  const handleModalClose = () => {
+    setGamePhase("lobby")
+    setGameId("")
+    setIsMyTurn(false)
+    setGameGrid(gridArray)
+    setSelectedCells([])
+    setPopulatedCell(null)
+    setWord("")
+    setLastSubmittedWord("")
+    setPlayer1Score(0)
+    setPlayer2Score(0)
+    setPlayer1Words([])
+    setPlayer2Words([])
+    setPlayer1Email("")
+    setPlayer2Email("")
+    setPlayer1Id(null)
+    setPlayer2Id(null)
+    setGameResult(null)
+  }
+
   // NON SOCKET
 
   const handleCellClick = (row: number, column: number) => {
@@ -538,6 +547,14 @@ const HomePage: FunctionComponent = () => {
           )}
         </>
       ) : null}
+      {gameResult && (
+        <div className="modal">
+          <div className="modal-content">
+            <h2>{gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}</h2>
+            <button onClick={handleModalClose}>OK</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
