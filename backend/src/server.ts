@@ -165,11 +165,22 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 
   if (gameEntry) {
     const [gameId, game] = gameEntry
-    res.json({ game: { ...game, gameId } }) // Include gameId in the response
+    const sanitizedGame = sanitizeGame(game)
+    console.log("Sanitized game state:", JSON.stringify(sanitizedGame, null, 2)) // Add this log
+    res.json({ game: { ...sanitizedGame, gameId } }) // Include gameId in the response
   } else {
     res.status(404).send({ error: "No active game found for this user." })
   }
 })
+
+// Helper function to remove circular references before emitting
+function sanitizeGame(game: any): any {
+  console.log("Sanitizing game state:", game) // Log before sanitization
+  const sanitizedGame = { ...game }
+  delete sanitizedGame.turnTimer // Remove the turnTimer to avoid circular reference issues
+  console.log("Sanitized game state:", sanitizedGame) // Log after sanitization
+  return sanitizedGame
+}
 
 app.post("/api/test/updateGameState", async (req: Request, res: Response) => {
   const { gameId, gameState } = req.body

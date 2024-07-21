@@ -1,9 +1,12 @@
+// backend/src/WebSocketManager.ts
+
 import { Server as SocketIOServer, Socket } from "socket.io"
 import { Server as HTTPServer } from "http"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
 import { getRandomWord } from "./utils"
+import TimerManager from "./TimerManager"
 
 interface Game {
   player1: Player
@@ -30,6 +33,8 @@ class WebSocketManager {
   private pendingInvites: Map<string, any[]>
   private acceptedInvites: Map<string, any>
   private disconnectTimeouts: Map<string, NodeJS.Timeout>
+  private timerManager: TimerManager
+  private timerDuration: number = 90000 // 90 seconds in milliseconds
 
   constructor(httpServer: HTTPServer) {
     this.io = new SocketIOServer(httpServer, {
@@ -42,6 +47,7 @@ class WebSocketManager {
     this.pendingInvites = new Map()
     this.acceptedInvites = new Map()
     this.disconnectTimeouts = new Map()
+    this.timerManager = new TimerManager()
     this.setupEvents()
   }
 
@@ -182,7 +188,7 @@ class WebSocketManager {
               id: data.toUserId,
               email: inviteeDetails.email
             },
-            opponentUserName: inviteeDetails.email // This remains for compatibility
+            opponentUserName: inviteeDetails.email
           })
 
           // Notify the invitee as well
@@ -196,7 +202,7 @@ class WebSocketManager {
               id: data.toUserId,
               email: inviteeDetails.email
             },
-            opponentUserName: inviterDetails.email // Adjust as needed for compatibility
+            opponentUserName: inviterDetails.email
           })
 
           // Manage invites
@@ -223,8 +229,8 @@ class WebSocketManager {
     const { gameId, playerId } = data
     const game = games[gameId]
 
-    console.log(`player-ready emitted from FE - data is ${JSON.stringify(data)})`)
-    console.log(`player-ready emitted from FE - game is ${JSON.stringify(game)})`)
+    console.log(`player-ready emitted from FE - data is ${JSON.stringify(data)}`)
+    console.log(`player-ready emitted from FE - game is ${JSON.stringify(game)}`)
 
     if (!game) {
       console.error(`Game with ID ${gameId} not found.`)
@@ -266,6 +272,12 @@ class WebSocketManager {
         console.log(
           `Emitting 'game-start' to Player 1 (ID: ${game.player1.id}, Socket ID: ${player1SocketId}) and Player 2 (ID: ${game.player2.id}, Socket ID: ${player2SocketId}) with Game ID: ${gameId}`
         )
+
+        this.timerManager.startTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
+
+        console.log(`Starting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
+        this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
+        this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
       } else {
         console.error("One or both players' socket IDs not found.")
       }
@@ -284,7 +296,8 @@ class WebSocketManager {
         return
       }
 
-      const game = games[gameId]
+      const game = this.games[gameId]
+      console.log("Game fetched:", game)
 
       if (!game) {
         console.error(`Game with ID ${gameId} not found.`)
@@ -297,33 +310,42 @@ class WebSocketManager {
 
       // Validate it's the player's turn
       if (socket.id !== turnSocketId) {
-        socket.emit("game-state-update", game)
+        console.error("Not player's turn.")
+        socket.emit("game-state-update", this.sanitizeGame(game))
         return
       }
 
+      console.log("Valid turn. Checking word existence.")
+
       // Check if the word exists in the database
       const wordExists = await Word.findOne({ word: word.toLowerCase() })
+      console.log("Word exists:", wordExists)
+
       if (!wordExists) {
-        socket.emit("game-state-update", game)
+        console.error("Word not found.")
+        socket.emit("submit-word-failure", "Word not found")
+        socket.emit("game-state-update", this.sanitizeGame(game))
         return
       }
 
       // Check if the word has already been used in the game
       if (game.player1.words.includes(word) || game.player2.words.includes(word)) {
+        console.error("Word already used.")
         socket.emit("submit-word-failure", "Word already used")
-        socket.emit("game-state-update", game)
+        socket.emit("game-state-update", this.sanitizeGame(game))
         return
       }
 
       // Check if the word is the same as the starting word
       if (word.toLowerCase() === game.startingWord.toLowerCase()) {
+        console.error("Cannot use starting word.")
         socket.emit("submit-word-failure", "Can't use starting word")
-        socket.emit("game-state-update", game)
+        socket.emit("game-state-update", this.sanitizeGame(game))
         return
       }
 
       // Update the game state
-      game.gameGrid = gameGrid
+      game.gameGrid = JSON.parse(JSON.stringify(gameGrid))
       const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
       currentPlayer.words.push(word)
       currentPlayer.score += word.length
@@ -332,26 +354,40 @@ class WebSocketManager {
       // Switch turns
       game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
 
+      // Reset the turn timer
+      this.timerManager.resetTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
+
       // Get socket IDs for both players
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
 
-      // Check if both socket IDs are available
-      if (player1SocketId && player2SocketId) {
-        // Broadcast updated game state to both players using their socket IDs
-        this.io.to(player1SocketId).emit("game-state-update", game)
-        this.io.to(player2SocketId).emit("game-state-update", game)
-        console.log(
-          `Broadcasting game-state-update to Player 1 (Socket ID: ${player1SocketId}) and Player 2 (Socket ID: ${player2SocketId})`
-        )
-      } else {
-        console.error("One or both players' socket IDs not found.")
+      // Log the game state before broadcasting
+      console.log("Updated game state:", this.sanitizeGame(game))
+
+      // Broadcast updated game state to both players
+      if (player1SocketId) {
+        this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
+        this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
       }
+      if (player2SocketId) {
+        this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
+        this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
+      }
+
+      console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
+      console.log("Game state broadcasted successfully.")
+
       await this.checkGameEnd(gameId)
     } catch (error) {
       console.error("Error processing word submission:", error)
       socket.emit("submit-word-failure", "Error processing your action")
     }
+  }
+
+  // Helper function to remove circular references before emitting
+  private sanitizeGame(game: any): any {
+    const sanitizedGame = { ...game }
+    return sanitizedGame
   }
 
   private handleDisconnect(socket: Socket): void {
@@ -464,6 +500,34 @@ class WebSocketManager {
     } catch (error) {
       console.error("Error updating user stats:", error)
     }
+  }
+
+  private handleTurnExpiry(gameId: string): void {
+    const game = this.games[gameId]
+    if (!game) return
+
+    // Logic to switch turns
+    game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
+
+    // Notify players of turn change
+    this.io.to(onlineUsers.get(game.player1.id)).emit("turn-expired", { turn: game.turn })
+    this.io.to(onlineUsers.get(game.player2.id)).emit("turn-expired", { turn: game.turn })
+
+    console.log(`Turn expired for game ${gameId}. New turn: ${game.turn}`)
+
+    this.timerManager.resetTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId)) // Restart the timer for the next turn
+
+    // Emit timer-start event to both players
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
+    }
+
+    console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
   }
 }
 
