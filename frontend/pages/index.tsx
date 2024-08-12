@@ -223,11 +223,6 @@ const HomePage: FunctionComponent = () => {
         console.log("Game ID on game-start: ", data.gameId)
       })
 
-      newSocket.on("timer-update", (data) => {
-        console.log("Timer update received:", data.remainingTime)
-        setRemainingTime(data.remainingTime / 1000) // Convert milliseconds to seconds
-      })
-
       newSocket.on("game-state-update", (game) => {
         console.log("Game state update received:", game)
         setGameGrid(game.gameGrid)
@@ -249,26 +244,24 @@ const HomePage: FunctionComponent = () => {
       // Timer events
       newSocket.on("timer-start", (data: { duration: number }) => {
         console.log(`Timer started with duration: ${data.duration}ms`) // Log event receipt
-        console.log("Setting remaining time:", data.duration / 1000) // Log remaining time setting
 
-        setRemainingTime(data.duration / 1000) // Convert to seconds
+        // Convert milliseconds to seconds and set initial remaining time
+        setRemainingTime(data.duration / 1000)
 
-        if (timerInterval.current) {
-          console.log("Clearing existing timer interval") // Log interval clearing
-          clearInterval(timerInterval.current)
+        // Clear any existing timer interval if it exists
+        if (timerInterval.current !== null) {
+          clearInterval(timerInterval.current) // No type assertion needed here
         }
 
-        console.log("Setting new timer interval") // Log new interval setting
+        // Start a new timer interval
         timerInterval.current = setInterval(() => {
-          setRemainingTime((prev: number) => {
+          setRemainingTime((prev) => {
             if (prev <= 1) {
-              if (timerInterval.current) {
-                console.log("Timer reached zero, clearing interval") // Log timer reaching zero
-                clearInterval(timerInterval.current)
+              if (timerInterval.current !== null) {
+                clearInterval(timerInterval.current) // No type assertion needed here
               }
               return 0
             }
-            console.log(`Decrementing timer, new value: ${prev - 1}`) // Log decrementing timer
             return prev - 1
           })
         }, 1000)

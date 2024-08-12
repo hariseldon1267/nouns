@@ -68,24 +68,15 @@ class WebSocketManager {
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
     })
-    // Emit remaining time at regular intervals to all clients
-    setInterval(() => {
-      Object.keys(this.games).forEach((gameId) => {
-        const game = this.games[gameId]
-        if (game) {
-          const remainingTime = this.timerManager.getRemainingTime(gameId)
-          const player1SocketId = onlineUsers.get(game.player1.id)
-          const player2SocketId = onlineUsers.get(game.player2.id)
+  }
 
-          if (player1SocketId) {
-            this.io.to(player1SocketId).emit("timer-update", { remainingTime })
-          }
-          if (player2SocketId) {
-            this.io.to(player2SocketId).emit("timer-update", { remainingTime })
-          }
-        }
-      })
-    }, 1000)
+  private getGameIdByUserId(userId: string): string | null {
+    for (const [gameId, game] of Object.entries(this.games)) {
+      if (game.player1.id === userId || game.player2.id === userId) {
+        return gameId
+      }
+    }
+    return null
   }
 
   private async getUserDetails(userId: string) {
