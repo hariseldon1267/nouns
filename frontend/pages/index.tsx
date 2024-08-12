@@ -223,6 +223,11 @@ const HomePage: FunctionComponent = () => {
         console.log("Game ID on game-start: ", data.gameId)
       })
 
+      newSocket.on("timer-update", (data) => {
+        console.log("Timer update received:", data.remainingTime)
+        setRemainingTime(data.remainingTime / 1000) // Convert milliseconds to seconds
+      })
+
       newSocket.on("game-state-update", (game) => {
         console.log("Game state update received:", game)
         setGameGrid(game.gameGrid)
@@ -269,6 +274,7 @@ const HomePage: FunctionComponent = () => {
         }, 1000)
       })
 
+      // Handling turn expiry
       newSocket.on("turn-expired", (data) => {
         console.log(`Turn expired. Current turn: ${data.turn}`)
         setIsMyTurn(data.turn === currentUserId)
@@ -282,6 +288,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("game-state-update")
         newSocket.off("timer-start")
         newSocket.off("turn-expired")
+        newSocket.off("timer-update")
         newSocket.close()
         if (timerInterval.current) {
           clearInterval(timerInterval.current)

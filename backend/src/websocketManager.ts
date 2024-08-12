@@ -68,6 +68,24 @@ class WebSocketManager {
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
     })
+    // Emit remaining time at regular intervals to all clients
+    setInterval(() => {
+      Object.keys(this.games).forEach((gameId) => {
+        const game = this.games[gameId]
+        if (game) {
+          const remainingTime = this.timerManager.getRemainingTime(gameId)
+          const player1SocketId = onlineUsers.get(game.player1.id)
+          const player2SocketId = onlineUsers.get(game.player2.id)
+
+          if (player1SocketId) {
+            this.io.to(player1SocketId).emit("timer-update", { remainingTime })
+          }
+          if (player2SocketId) {
+            this.io.to(player2SocketId).emit("timer-update", { remainingTime })
+          }
+        }
+      })
+    }, 1000)
   }
 
   private async getUserDetails(userId: string) {
@@ -510,20 +528,29 @@ class WebSocketManager {
     game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
 
     // Notify players of turn change
-    this.io.to(onlineUsers.get(game.player1.id)).emit("turn-expired", { turn: game.turn })
-    this.io.to(onlineUsers.get(game.player2.id)).emit("turn-expired", { turn: game.turn })
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("turn-expired", { turn: game.turn })
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("turn-expired", { turn: game.turn })
+    }
 
     console.log(`Turn expired for game ${gameId}. New turn: ${game.turn}`)
 
-    this.timerManager.resetTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId)) // Restart the timer for the next turn
+    // Restart the timer for the next turn
+    console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
+    this.timerManager.resetTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
 
     // Emit timer-start event to both players
-    const player1SocketId = onlineUsers.get(game.player1.id)
-    const player2SocketId = onlineUsers.get(game.player2.id)
     if (player1SocketId) {
+      console.log(`Sending timer-start to player1: ${this.timerDuration}`)
       this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
     }
     if (player2SocketId) {
+      console.log(`Sending timer-start to player2: ${this.timerDuration}`)
       this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
     }
 
