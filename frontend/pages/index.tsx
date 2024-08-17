@@ -1,4 +1,4 @@
-import React, { FunctionComponent, useState, useEffect } from "react"
+import React, { FunctionComponent, useState, useEffect, useRef } from "react"
 import Lobby from "../components/Lobby"
 import PreGame from "../components/PreGame"
 import GameGrid from "../components/GameGrid"
@@ -8,6 +8,7 @@ import GameEndModal from "../components/GameEndModal"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
+// const TimerWorker = require("/workers/timerWorker.worker.js").default
 
 const baseUrl = "http://localhost:4000"
 
@@ -49,6 +50,9 @@ const HomePage: FunctionComponent = () => {
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
   const [gameResult, setGameResult] = useState<string | null>(null)
+
+  const [remainingTime, setRemainingTime] = useState(0)
+  const timerWorkerRef = useRef<Worker | null>(null)
 
   // Authentication
   useEffect(() => {
@@ -162,6 +166,24 @@ const HomePage: FunctionComponent = () => {
     }
   }, [socket])
 
+  // Timer Worker
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      // Load the worker from the public directory
+      timerWorkerRef.current = new Worker("/timerWorker.worker.js")
+
+      timerWorkerRef.current.onmessage = (event) => {
+        setRemainingTime(event.data / 1000) // Convert milliseconds to seconds
+      }
+    }
+
+    return () => {
+      if (timerWorkerRef.current) {
+        timerWorkerRef.current.terminate()
+      }
+    }
+  }, [])
+
   // ========== SOCKET LISTENERS ========== //
   useEffect(() => {
     if (isAuthenticated) {
@@ -221,6 +243,7 @@ const HomePage: FunctionComponent = () => {
       })
 
       newSocket.on("game-state-update", (game) => {
+        console.log("Game state update received:", game)
         setGameGrid(game.gameGrid)
         setPopulatedCell(null)
         setSelectedCells([])
@@ -233,8 +256,35 @@ const HomePage: FunctionComponent = () => {
         setPlayer1Words(game.player1.words) // Update player1's submitted words
         setPlayer2Words(game.player2.words) // Update player2's submitted words
         setPlayer1Id(game.player1.id) // Ensure player1Id is set
-        setPlayer2Id(game.player2.id) // Ens
+        setPlayer2Id(game.player2.id) // Ensure player2Id is set
         console.log("Updated Game State:", game)
+      })
+
+      const startTimer = (duration: number) => {
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "start", duration })
+        }
+      }
+      // Timer events
+      newSocket.on("timer-start", (data: { duration: number }) => {
+        console.log(`Timer started with duration: ${data.duration}ms`)
+
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "stop" }) // Stop any previous timers
+          timerWorkerRef.current.postMessage({ type: "start", duration: data.duration }) // Start new timer
+        }
+
+        startTimer(data.duration)
+      })
+
+      // Handling turn expiry
+      newSocket.on("turn-expired", (data) => {
+        console.log(`Turn expired. Current turn: ${data.turn}`)
+        setIsMyTurn(data.turn === currentUserId)
+
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "stop" })
+        }
       })
 
       return () => {
@@ -243,13 +293,19 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("opponent-ready")
         newSocket.off("game-start")
         newSocket.off("game-state-update")
-        newSocket.off("action-failed")
+        newSocket.off("timer-start")
+        newSocket.off("turn-expired")
+        newSocket.off("timer-update")
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "stop" })
+        }
         newSocket.close()
       }
     }
   }, [isAuthenticated, currentUserId])
 
   useEffect(() => {
+    console.log("Remaining time updated:", remainingTime)
     console.log("Game ID updated: ", gameId)
   }, [gameId])
 
@@ -298,24 +354,19 @@ const HomePage: FunctionComponent = () => {
       return
     }
 
-    // Check if gameId is set
     if (!gameId) {
       console.error("Game ID is not set")
       return
     }
 
-    // Validate the word formed by the selected cells
     const isValidWord = validateWord(selectedCells)
 
     if (isValidWord) {
-      const updatedGameGrid = [...gameGrid] // Start with a copy of the current game grid
-
-      // For each selected cell, replace the corresponding cell in the updated game grid with the corresponding letter from the word
+      const updatedGameGrid = [...gameGrid]
       selectedCells.forEach((selectedCell, i) => {
         updatedGameGrid[selectedCell.row][selectedCell.column] = word[i]
       })
 
-      // Send the selectedCells, word, and gameId to the backend
       const payload = {
         gameId,
         selectedCells,
@@ -323,13 +374,10 @@ const HomePage: FunctionComponent = () => {
         gameGrid: updatedGameGrid
       }
 
-      // Add logging to verify gameId
-      console.log("Submitting word with payload:", payload) // Existing log
-
-      // Emit the submit-word event to the server with the payload
+      console.log("Submitting word with payload:", payload)
       socket.emit("submit-word", payload)
+      console.log("Expecting timer to reset after word submission")
     } else {
-      // Display an error message or handle invalid word
       console.log("Invalid word!")
     }
   }
@@ -492,6 +540,13 @@ const HomePage: FunctionComponent = () => {
   console.log("isAuthenticated:", isAuthenticated)
   console.log("gamePhase:", gamePhase)
 
+  const formatTime = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60)
+    const remainingSeconds = seconds % 60
+    const formattedTime = `${minutes}:${remainingSeconds < 10 ? "0" : ""}${remainingSeconds}`
+    return formattedTime
+  }
+
   return (
     <div>
       {isAuthenticated ? (
@@ -516,6 +571,7 @@ const HomePage: FunctionComponent = () => {
               <button onClick={handleQuitGame} className="quit-game-button">
                 Quit Game
               </button>
+              <div className="timer-display">{formatTime(remainingTime)}</div>
               <GameGrid
                 gridArray={gameGrid}
                 selectedCells={selectedCells}
