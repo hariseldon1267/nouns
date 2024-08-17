@@ -14,7 +14,7 @@ class TimerManager {
 
     const timer = setInterval(() => {
       const remainingTime = this.remainingTimes.get(gameId) || 0
-      console.log(`Timer for game ${gameId}: remainingTime = ${remainingTime}`)
+      // console.log(`Timer for game ${gameId}: remainingTime = ${remainingTime}`)
 
       if (remainingTime <= 1000) {
         clearInterval(timer)

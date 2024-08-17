@@ -8,6 +8,7 @@ import GameEndModal from "../components/GameEndModal"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
+// const TimerWorker = require("/workers/timerWorker.worker.js").default
 
 const baseUrl = "http://localhost:4000"
 
@@ -51,7 +52,7 @@ const HomePage: FunctionComponent = () => {
   const [gameResult, setGameResult] = useState<string | null>(null)
 
   const [remainingTime, setRemainingTime] = useState(0)
-  const timerInterval = useRef<NodeJS.Timeout | null>(null) // Explicitly type the useRef
+  const timerWorkerRef = useRef<Worker | null>(null)
 
   // Authentication
   useEffect(() => {
@@ -165,6 +166,24 @@ const HomePage: FunctionComponent = () => {
     }
   }, [socket])
 
+  // Timer Worker
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      // Load the worker from the public directory
+      timerWorkerRef.current = new Worker("/timerWorker.worker.js")
+
+      timerWorkerRef.current.onmessage = (event) => {
+        setRemainingTime(event.data / 1000) // Convert milliseconds to seconds
+      }
+    }
+
+    return () => {
+      if (timerWorkerRef.current) {
+        timerWorkerRef.current.terminate()
+      }
+    }
+  }, [])
+
   // ========== SOCKET LISTENERS ========== //
   useEffect(() => {
     if (isAuthenticated) {
@@ -241,36 +260,31 @@ const HomePage: FunctionComponent = () => {
         console.log("Updated Game State:", game)
       })
 
+      const startTimer = (duration: number) => {
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "start", duration })
+        }
+      }
       // Timer events
       newSocket.on("timer-start", (data: { duration: number }) => {
-        console.log(`Timer started with duration: ${data.duration}ms`) // Log event receipt
+        console.log(`Timer started with duration: ${data.duration}ms`)
 
-        // Convert milliseconds to seconds and set initial remaining time
-        setRemainingTime(data.duration / 1000)
-
-        // Clear any existing timer interval if it exists
-        if (timerInterval.current !== null) {
-          clearInterval(timerInterval.current) // No type assertion needed here
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "stop" }) // Stop any previous timers
+          timerWorkerRef.current.postMessage({ type: "start", duration: data.duration }) // Start new timer
         }
 
-        // Start a new timer interval
-        timerInterval.current = setInterval(() => {
-          setRemainingTime((prev) => {
-            if (prev <= 1) {
-              if (timerInterval.current !== null) {
-                clearInterval(timerInterval.current) // No type assertion needed here
-              }
-              return 0
-            }
-            return prev - 1
-          })
-        }, 1000)
+        startTimer(data.duration)
       })
 
       // Handling turn expiry
       newSocket.on("turn-expired", (data) => {
         console.log(`Turn expired. Current turn: ${data.turn}`)
         setIsMyTurn(data.turn === currentUserId)
+
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "stop" })
+        }
       })
 
       return () => {
@@ -282,10 +296,10 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("timer-start")
         newSocket.off("turn-expired")
         newSocket.off("timer-update")
-        newSocket.close()
-        if (timerInterval.current) {
-          clearInterval(timerInterval.current)
+        if (timerWorkerRef.current) {
+          timerWorkerRef.current.postMessage({ type: "stop" })
         }
+        newSocket.close()
       }
     }
   }, [isAuthenticated, currentUserId])
