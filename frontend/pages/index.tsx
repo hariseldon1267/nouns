@@ -260,12 +260,35 @@ const HomePage: FunctionComponent = () => {
         console.log("Updated Game State:", game)
       })
 
+      newSocket.on("game-quit", () => {
+        console.log("Opponent has quit the game")
+
+        // Reset all relevant states to initial values
+        setGamePhase("lobby")
+        setGameId("")
+        setIsMyTurn(false)
+        setGameGrid(gridArray)
+        setSelectedCells([])
+        setPopulatedCell(null)
+        setWord("")
+        setLastSubmittedWord("")
+        setPlayer1Score(0)
+        setPlayer2Score(0)
+        setPlayer1Words([])
+        setPlayer2Words([])
+        setPlayer1Email("")
+        setPlayer2Email("")
+        setPlayer1Id(null)
+        setPlayer2Id(null)
+      })
+
+      // Timer events
       const startTimer = (duration: number) => {
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "start", duration })
         }
       }
-      // Timer events
+
       newSocket.on("timer-start", (data: { duration: number }) => {
         console.log(`Timer started with duration: ${data.duration}ms`)
 
@@ -277,7 +300,6 @@ const HomePage: FunctionComponent = () => {
         startTimer(data.duration)
       })
 
-      // Handling turn expiry
       newSocket.on("turn-expired", (data) => {
         console.log(`Turn expired. Current turn: ${data.turn}`)
         setIsMyTurn(data.turn === currentUserId)
@@ -296,6 +318,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("timer-start")
         newSocket.off("turn-expired")
         newSocket.off("timer-update")
+        newSocket.off("quit-game")
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
         }
