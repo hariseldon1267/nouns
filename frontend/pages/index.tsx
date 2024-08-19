@@ -280,6 +280,7 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Email("")
         setPlayer1Id(null)
         setPlayer2Id(null)
+        setWaitingForResponse({})
       })
 
       // Timer events
