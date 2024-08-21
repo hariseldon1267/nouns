@@ -1,4 +1,12 @@
 {
+  "name": "your-project-name",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "concurrently \"yarn --cwd backend start\" \"yarn --cwd frontend start\""
+  },
+  "dependencies": {
+    "concurrently": "^6.2.1"
+  },
   "devDependencies": {
     "prettier": "^3.0.3"
   }
