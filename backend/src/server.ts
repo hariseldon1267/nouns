@@ -9,7 +9,7 @@ import express, { Request, Response, NextFunction } from "express"
 import cors from "cors"
 import http from "http"
 import { Server as SocketIOServer, Socket } from "socket.io"
-import WebSocketManager from "./WebSocketManager"
+import WebSocketManager from "./webSocketManager"
 
 const passport = require("passport")
 const session = require("express-session")
