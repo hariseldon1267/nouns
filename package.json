@@ -1,5 +1,5 @@
 {
-  "name": "your-project-name",
+  "name": "nouns-game",
   "version": "1.0.0",
   "scripts": {
     "start": "concurrently \"yarn --cwd backend start\" \"yarn --cwd frontend start\""
