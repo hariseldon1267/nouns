@@ -2,8 +2,7 @@
   "name": "nouns-game",
   "version": "1.0.0",
   "scripts": {
-    "build": "yarn install && yarn --cwd backend build && yarn --cwd frontend build",
-    "start": "concurrently \"yarn --cwd backend start\" \"yarn --cwd frontend start\""
+    "start": "yarn install ts-node next && concurrently \"yarn --cwd backend start\" \"yarn --cwd frontend start\""
   },
   "dependencies": {
     "concurrently": "^6.2.1"
