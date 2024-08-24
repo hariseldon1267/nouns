@@ -221,6 +221,7 @@ app.get("/api/debug/games", (req: Request, res: Response) => {
   res.json(games)
 })
 
-httpServer.listen(port, () => {
-  console.log(`Server is running on port ${port}`)
+const PORT = process.env.PORT || 4000
+httpServer.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`)
 })
