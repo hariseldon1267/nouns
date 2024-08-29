@@ -1,5 +1,16 @@
 {
+  "name": "nouns-game",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "yarn add ts-node next && concurrently \"yarn --cwd backend start\" \"yarn --cwd frontend start\""
+  },
+  "dependencies": {
+    "concurrently": "^6.2.1"
+  },
   "devDependencies": {
     "prettier": "^3.0.3"
+  },
+  "engines": {
+    "node": "21.4.0"
   }
 }
