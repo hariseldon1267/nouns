@@ -1,8 +1,5 @@
 [phases.setup]
-engine = "nodejs_21.4.0"
+nixPkgs = ['nodejs-21_x', 'yarn']
 
 [phases.install]
-command = "yarn install --frozen-lockfile"
-
-[phases.start]
-command = "yarn start"
+cmds = ['yarn install --frozen-lockfile']
