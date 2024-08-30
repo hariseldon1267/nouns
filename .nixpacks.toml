@@ -1,2 +1,8 @@
 [phases.setup]
-nixpkgs = ["nodejs_21"]
+engine = "nodejs_21.4.0"
+
+[phases.install]
+command = "yarn install --frozen-lockfile"
+
+[phases.start]
+command = "yarn start"
