@@ -32,6 +32,6 @@
     "@types/socket.io": "^3.0.2"
   },
   "engines": {
-    "node": "21.4.0"
+    "node": "22.0.0"
   }
 }
