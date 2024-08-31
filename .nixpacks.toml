@@ -1,2 +1,2 @@
 [phases.setup]
-NODE_VERSION = "21.4.0"
+NODE_VERSION = "22.0.0"
