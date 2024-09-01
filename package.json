@@ -12,5 +12,10 @@
   },
   "engines": {
     "node": "22.0.0"
-  }
+  },
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "packageManager": "yarn@4.4.1"
 }
