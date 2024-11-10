@@ -166,7 +166,7 @@ const HomePage: FunctionComponent = () => {
     }
   }, [socket])
 
-  // Timer Worker
+  // Timer  Worker
   useEffect(() => {
     if (typeof window !== "undefined") {
       // Load the worker from the public directory
