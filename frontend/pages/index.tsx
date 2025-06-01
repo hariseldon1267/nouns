@@ -32,6 +32,7 @@ const HomePage: FunctionComponent = () => {
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
   const [gameId, setGameId] = useState("")
   const [isMyTurn, setIsMyTurn] = useState(false)
+  const [turnPlayerId, setTurnPlayerId] = useState<string | null>(null)
 
   const [selectedCells, setSelectedCells] = useState<{ row: number; column: number }[]>([])
   const [populatedCell, setPopulatedCell] = useState<{ row: number; column: number } | null>(null)
@@ -56,10 +57,7 @@ const HomePage: FunctionComponent = () => {
 
   // Authentication
   useEffect(() => {
-    fetch(`${baseUrl}/api/isAuthenticated`, {
-      method: "GET",
-      credentials: "include"
-    })
+    fetch(`${baseUrl}/api/isAuthenticated`, { method: "GET", credentials: "include" })
       .then((res) => {
         console.log("Response from /api/isAuthenticated:", res)
         return res.json()
@@ -77,10 +75,7 @@ const HomePage: FunctionComponent = () => {
 
   // Get current user
   useEffect(() => {
-    fetch(`${baseUrl}/api/currentUserData`, {
-      method: "GET",
-      credentials: "include"
-    })
+    fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
       .then((res) => {
         console.log("Response from /api/currentUserData:", res) // Add this line
         return res.json()
@@ -95,10 +90,7 @@ const HomePage: FunctionComponent = () => {
 
   // Get online users
   useEffect(() => {
-    fetch(`${baseUrl}/api/getOnlineUsers`, {
-      method: "GET",
-      credentials: "include"
-    })
+    fetch(`${baseUrl}/api/getOnlineUsers`, { method: "GET", credentials: "include" })
       .then((res) => res.json())
       .then((data) => {
         setOnlineUsers(data.onlineUsers)
@@ -111,10 +103,7 @@ const HomePage: FunctionComponent = () => {
     if (isAuthenticated) {
       console.log("Fetching current game state...")
 
-      fetch(`${baseUrl}/api/getCurrentGameState`, {
-        method: "GET",
-        credentials: "include"
-      })
+      fetch(`${baseUrl}/api/getCurrentGameState`, { method: "GET", credentials: "include" })
         .then((res) => {
           console.log("Received response from /api/getCurrentGameState:", res)
           return res.json()
@@ -197,10 +186,7 @@ const HomePage: FunctionComponent = () => {
           console.log(`Emitted 'user-connected' for user ID: ${currentUserId}`)
 
           // Fetch the current user's email
-          fetch(`${baseUrl}/api/currentUserData`, {
-            method: "GET",
-            credentials: "include"
-          })
+          fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
             .then((response) => response.json())
             .then((data) => {
               console.log(`Current user's email: ${data.email}`)
@@ -232,10 +218,19 @@ const HomePage: FunctionComponent = () => {
 
       newSocket.on("game-start", (data) => {
         console.log(`Game starting with ID: ${data.gameId} on socket: ${newSocket.id}`)
-        setGameId(data.gameId) // Set the game ID here
-        setGamePhase("inGame") // Update the game phase to inGame
-        setGameGrid(data.gameData.gameGrid) // Set the initial game grid
+        setGameId(data.gameId)
+        setGamePhase("inGame")
+        setGameGrid(data.gameData.gameGrid)
         setIsMyTurn(data.gameData.turn === currentUserId)
+        setTurnPlayerId(data.gameData.turn)
+        setPlayer1Id(data.gameData.player1.id) // GPT: Add this line
+        setPlayer2Id(data.gameData.player2.id) // GPT: Add this line
+        setPlayer1Email(data.gameData.player1.email) // GPT: Add this if not already set
+        setPlayer2Email(data.gameData.player2.email) // GPT: Add this if not already set
+        setPlayer1Score(data.gameData.player1.score) // GPT: Add this if not already set
+        setPlayer2Score(data.gameData.player2.score) // GPT: Add this if not already set
+        setPlayer1Words(data.gameData.player1.words) // GPT: Add this if not already set
+        setPlayer2Words(data.gameData.player2.words) // GPT: Add this if not already set
         console.log("Is it my turn?", isMyTurn)
         console.log("current turn from BE ", data.gameData.turn)
         console.log("current turn from FE ", currentUserId)
@@ -248,6 +243,7 @@ const HomePage: FunctionComponent = () => {
         setPopulatedCell(null)
         setSelectedCells([])
         setIsMyTurn(game.turn === currentUserId)
+        setTurnPlayerId(game.turn)
         console.log("Is it my turn?", isMyTurn)
         setPlayer1Score(game.player1.score)
         setPlayer2Score(game.player2.score)
@@ -353,10 +349,7 @@ const HomePage: FunctionComponent = () => {
 
   const handleAcceptInvite = (userId: string) => {
     if (socket && currentUserId) {
-      socket.emit("accept-invite", {
-        fromUserId: userId,
-        toUserId: currentUserId
-      })
+      socket.emit("accept-invite", { fromUserId: userId, toUserId: currentUserId })
     }
     // Reset the states as necessary
     setWaitingForResponse((prev) => ({ ...prev, [userId]: false }))
@@ -391,12 +384,7 @@ const HomePage: FunctionComponent = () => {
         updatedGameGrid[selectedCell.row][selectedCell.column] = word[i]
       })
 
-      const payload = {
-        gameId,
-        selectedCells,
-        word,
-        gameGrid: updatedGameGrid
-      }
+      const payload = { gameId, selectedCells, word, gameGrid: updatedGameGrid }
 
       console.log("Submitting word with payload:", payload)
       socket.emit("submit-word", payload)
@@ -546,10 +534,7 @@ const HomePage: FunctionComponent = () => {
   }
 
   const handleLogout = () => {
-    fetch(`${baseUrl}/logout`, {
-      method: "GET",
-      credentials: "include"
-    })
+    fetch(`${baseUrl}/logout`, { method: "GET", credentials: "include" })
       .then((response) => response.json())
       .then((data) => {
         if (data.message === "Logged out") {
@@ -619,9 +604,9 @@ const HomePage: FunctionComponent = () => {
                 player2Score={player2Score}
                 player1Email={player1Email}
                 player2Email={player2Email}
-                currentTurnPlayerId={isMyTurn ? currentUserId : currentUserId === player1Id ? player2Id : player1Id} // Pass the current turn player ID
                 player1Id={player1Id}
                 player2Id={player2Id}
+                currentTurnPlayerId={turnPlayerId}
               />
             </div>
           )}

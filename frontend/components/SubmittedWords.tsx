@@ -23,6 +23,7 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
   player1Id,
   player2Id
 }) => {
+  console.log("SubmittedWords:", { player1Id, player2Id, currentTurnPlayerId })
   const getTextColor = (playerId: string | null) => {
     return playerId === currentTurnPlayerId ? "bg-green-500 text-black" : "bg-transparent text-white"
   }
