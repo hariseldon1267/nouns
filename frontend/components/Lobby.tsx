@@ -22,7 +22,7 @@ const Lobby: React.FC<LobbyProps> = ({
       <ul>
         {onlineUsers.map((user) => (
           <li key={user._id}>
-            {user.email}
+            {user.email}{" "}
             {waitingForResponse[user._id] ? (
               <button disabled>Waiting...</button>
             ) : receivedInvites[user._id] ? (
