@@ -125,8 +125,9 @@ const HomePage: FunctionComponent = () => {
             setPlayer2Score(game.player2.score)
             setPlayer1Words(game.player1.words)
             setPlayer2Words(game.player2.words)
-            setPlayer1Id(game.player1.id) // Set player1Id
-            setPlayer2Id(game.player2.id) // Set player2Id
+            setPlayer1Id(game.player1.id)
+            setPlayer2Id(game.player2.id)
+            setTurnPlayerId(game.turn)
           } else {
             console.error("No game found in response:", data)
           }
