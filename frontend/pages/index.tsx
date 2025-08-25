@@ -572,6 +572,7 @@ const HomePage: FunctionComponent = () => {
                 waitingForResponse={waitingForResponse}
                 receivedInvites={receivedInvites}
                 onAcceptInvite={handleAcceptInvite}
+                currentUserId={currentUserId}
               />
             </div>
           )}

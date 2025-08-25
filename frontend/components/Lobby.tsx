@@ -7,6 +7,7 @@ type LobbyProps = {
   waitingForResponse: { [key: string]: boolean }
   receivedInvites: { [key: string]: boolean }
   onAcceptInvite: (userId: string) => void
+  currentUserId: string | null
 }
 
 const Lobby: React.FC<LobbyProps> = ({
@@ -14,14 +15,15 @@ const Lobby: React.FC<LobbyProps> = ({
   onInvite,
   waitingForResponse,
   receivedInvites,
-  onAcceptInvite
+  onAcceptInvite,
+  currentUserId
 }) => {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
       <div className="text-center">
         <h2 className="text-2xl font-bold mb-6">Online Users</h2>
         <ul className="space-y-4">
-          {onlineUsers.map((user) => (
+          {onlineUsers.filter((user) => user._id !== currentUserId).map((user) => (
             <li key={user._id} className="flex items-center justify-between gap-4 p-3 bg-gray-800 rounded-lg min-w-96">
               <span className="text-lg">{user.email}</span>
               {waitingForResponse[user._id] ? (
