@@ -201,6 +201,15 @@ const HomePage: FunctionComponent = () => {
         handleReceiveInvite(data.fromUserId)
       })
 
+      newSocket.on("sent-invites", (data) => {
+        console.log(`Restoring sent invites:`, data)
+        const newWaitingState = {}
+        data.sentInviteUserIds.forEach((userId: string) => {
+          newWaitingState[userId] = true
+        })
+        setWaitingForResponse(newWaitingState)
+      })
+
       newSocket.on("pre-game", (data) => {
         console.log(`Pre game with ${data.opponentUserName}`)
         console.log(data)
@@ -310,6 +319,7 @@ const HomePage: FunctionComponent = () => {
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
+        newSocket.off("sent-invites")
         newSocket.off("opponent-ready")
         newSocket.off("game-start")
         newSocket.off("game-state-update")

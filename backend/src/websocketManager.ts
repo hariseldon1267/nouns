@@ -31,6 +31,7 @@ class WebSocketManager {
   private io: SocketIOServer
   private games: { [key: string]: Game }
   private pendingInvites: Map<string, any[]>
+  private sentInvites: Map<string, string[]>
   private acceptedInvites: Map<string, any>
   private disconnectTimeouts: Map<string, NodeJS.Timeout>
   private timerManager: TimerManager
@@ -45,6 +46,7 @@ class WebSocketManager {
     })
     this.games = games
     this.pendingInvites = new Map()
+    this.sentInvites = new Map()
     this.acceptedInvites = new Map()
     this.disconnectTimeouts = new Map()
     this.timerManager = new TimerManager()
@@ -101,11 +103,16 @@ class WebSocketManager {
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
     onlineUsers.set(userId, socket.id)
 
-    const invites = this.pendingInvites.get(userId)
-    if (invites) {
-      invites.forEach((invite) => {
+    const receivedInvites = this.pendingInvites.get(userId)
+    if (receivedInvites) {
+      receivedInvites.forEach((invite) => {
         socket.emit("receive-invite", invite)
       })
+    }
+
+    const sentInvites = this.sentInvites.get(userId)
+    if (sentInvites) {
+      socket.emit("sent-invites", { sentInviteUserIds: sentInvites })
     }
 
     // Clear the disconnect timeout if it exists
@@ -141,6 +148,11 @@ class WebSocketManager {
           fromUserName: fromUser.email
         })
         this.pendingInvites.set(data.toUserId, invites)
+
+        // Track sent invites
+        let sentInvites = this.sentInvites.get(data.fromUserId) || []
+        sentInvites.push(data.toUserId)
+        this.sentInvites.set(data.fromUserId, sentInvites)
       }
     }
   }
@@ -215,7 +227,17 @@ class WebSocketManager {
           })
 
           // Manage invites
-          this.pendingInvites.delete(data.fromUserId)
+          this.pendingInvites.delete(data.toUserId)
+          
+          // Remove from sent invites
+          let sentInvites = this.sentInvites.get(data.fromUserId) || []
+          sentInvites = sentInvites.filter(userId => userId !== data.toUserId)
+          if (sentInvites.length > 0) {
+            this.sentInvites.set(data.fromUserId, sentInvites)
+          } else {
+            this.sentInvites.delete(data.fromUserId)
+          }
+          
           this.acceptedInvites.set(data.fromUserId, {
             opponentUserId: socket.id,
             opponentUserName: inviteeDetails.email
@@ -227,7 +249,6 @@ class WebSocketManager {
           })
         }
       }
-      this.pendingInvites.delete(data.toUserId)
     } catch (error) {
       console.error("Error in handleAcceptInvite:", error)
       socket.emit("accept-invite-failure", "An error occurred while processing the invite.")
