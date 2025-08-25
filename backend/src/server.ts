@@ -88,18 +88,36 @@ module.exports = router
 
 router.post("/login", passport.authenticate("local"), (req, res) => {
   const { _id, email } = req.user // Destructure the user object to get only the fields you want
-  onlineUsers.set(_id, "online")
+  // Don't set onlineUsers here - it will be set when socket connects
   res.send({ user: { _id, email } }) // Send only the selected fields
 })
 
-app.get("/logout", (req, res) => {
+app.get("/logout", async (req, res) => {
   const { _id } = req.user // Destructure the user object to get the user ID
+  console.log(`Logout called for user ID: ${_id}`)
+  
   onlineUsers.delete(_id) // Set the offline status of the user
+  console.log(`User ${_id} removed from onlineUsers. Current online users:`, Array.from(onlineUsers.keys()))
+  
+  // Broadcast updated online users list to all connected users
+  try {
+    const onlineUserIds = Array.from(onlineUsers.keys())
+    const users = await User.find({ _id: { $in: onlineUserIds } }, "email").lean()
+    console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
+    
+    onlineUsers.forEach((socketId) => {
+      io.to(socketId).emit("online-users-update", { onlineUsers: users })
+    })
+  } catch (error) {
+    console.error("Error broadcasting online users on logout:", error)
+  }
+  
   req.logout((err) => {
     if (err) {
       console.error("Error during logout:", err)
       return res.status(500).send({ error: "Failed to logout" })
     }
+    console.log(`Logout successful for user ${_id}`)
     res.send({ message: "Logged out" })
   })
 })

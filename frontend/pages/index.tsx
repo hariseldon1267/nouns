@@ -203,11 +203,16 @@ const HomePage: FunctionComponent = () => {
 
       newSocket.on("sent-invites", (data) => {
         console.log(`Restoring sent invites:`, data)
-        const newWaitingState = {}
+        const newWaitingState: { [key: string]: boolean } = {}
         data.sentInviteUserIds.forEach((userId: string) => {
           newWaitingState[userId] = true
         })
         setWaitingForResponse(newWaitingState)
+      })
+
+      newSocket.on("online-users-update", (data) => {
+        console.log(`Online users updated:`, data)
+        setOnlineUsers(data.onlineUsers)
       })
 
       newSocket.on("pre-game", (data) => {
@@ -320,6 +325,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
         newSocket.off("sent-invites")
+        newSocket.off("online-users-update")
         newSocket.off("opponent-ready")
         newSocket.off("game-start")
         newSocket.off("game-state-update")
@@ -545,15 +551,23 @@ const HomePage: FunctionComponent = () => {
   }
 
   const handleLogout = () => {
+    // Emit logout event before disconnecting
+    if (socket) {
+      socket.emit("user-logout")
+      socket.disconnect()
+    }
+    
     fetch(`${baseUrl}/logout`, { method: "GET", credentials: "include" })
       .then((response) => response.json())
       .then((data) => {
         if (data.message === "Logged out") {
-          window.location.href = "/auth" // Redirect to the auth page
+          window.location.href = "/login" // Redirect to the login page
         }
       })
       .catch((error) => {
         console.error("Error during logout:", error)
+        // Redirect anyway in case of error
+        window.location.href = "/login"
       })
   }
 

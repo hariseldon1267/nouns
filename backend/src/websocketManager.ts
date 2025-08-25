@@ -67,6 +67,7 @@ class WebSocketManager {
       socket.on("accept-invite", (data: any) => this.handleAcceptInvite(socket, data))
       socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
       socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
+      socket.on("user-logout", () => this.handleUserLogout(socket))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
     })
@@ -99,6 +100,20 @@ class WebSocketManager {
     }
   }
 
+  private async broadcastOnlineUsers(): Promise<void> {
+    try {
+      const onlineUserIds = Array.from(onlineUsers.keys())
+      const users = await User.find({ _id: { $in: onlineUserIds } }, "email").lean()
+      
+      // Broadcast to all connected users
+      onlineUsers.forEach((socketId) => {
+        this.io.to(socketId).emit("online-users-update", { onlineUsers: users })
+      })
+    } catch (error) {
+      console.error("Error broadcasting online users:", error)
+    }
+  }
+
   private handleUserConnected(socket: Socket, userId: string): void {
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
     onlineUsers.set(userId, socket.id)
@@ -121,6 +136,9 @@ class WebSocketManager {
       this.disconnectTimeouts.delete(userId)
       console.log(`Cleared disconnect timeout for user ID ${userId}`)
     }
+
+    // Broadcast updated online users list to all connected users
+    this.broadcastOnlineUsers()
   }
 
   private async handleSendInvite(socket: Socket, data: any): Promise<void> {
@@ -420,6 +438,33 @@ class WebSocketManager {
     return sanitizedGame
   }
 
+  private handleUserLogout(socket: Socket): void {
+    console.log(`User logout event received for socket ${socket.id}`)
+
+    // Find the user ID associated with the socket
+    let userIdToLogout: string | undefined
+    for (let [userId, socketId] of onlineUsers.entries()) {
+      if (socketId === socket.id) {
+        userIdToLogout = userId
+        break
+      }
+    }
+
+    if (userIdToLogout) {
+      console.log(`Immediately removing user ${userIdToLogout} from online users (logout)`)
+      onlineUsers.delete(userIdToLogout)
+      
+      // Clear any pending disconnect timeout
+      if (this.disconnectTimeouts.has(userIdToLogout)) {
+        clearTimeout(this.disconnectTimeouts.get(userIdToLogout))
+        this.disconnectTimeouts.delete(userIdToLogout)
+      }
+      
+      // Immediately broadcast updated online users list
+      this.broadcastOnlineUsers()
+    }
+  }
+
   private handleDisconnect(socket: Socket): void {
     console.log(`User disconnected with socket ID ${socket.id}`)
 
@@ -432,17 +477,27 @@ class WebSocketManager {
       }
     }
 
+    console.log(`Found user ID to disconnect: ${userIdToDisconnect}`)
+
     // If the user was found, start a timeout before actually removing them
     if (userIdToDisconnect) {
+      console.log(`Setting disconnect timeout for user ${userIdToDisconnect}`)
       const timeout = setTimeout(() => {
         // Remove the user from the online users list after the timeout
+        console.log(`Timeout expired, removing user ${userIdToDisconnect} from online users`)
         onlineUsers.delete(userIdToDisconnect)
         this.disconnectTimeouts.delete(userIdToDisconnect)
         console.log(`User with ID ${userIdToDisconnect} removed from online users after timeout.`)
+        console.log(`Current online users after removal:`, Array.from(onlineUsers.keys()))
+        
+        // Broadcast updated online users list
+        this.broadcastOnlineUsers()
       }, 10000) // Set the timeout as desired, here it's 10 seconds
 
       // Store the timeout in the map, so it can be cleared if the user reconnects
       this.disconnectTimeouts.set(userIdToDisconnect, timeout)
+    } else {
+      console.log(`No user ID found for disconnected socket ${socket.id}`)
     }
   }
 
