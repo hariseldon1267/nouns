@@ -17,22 +17,30 @@ const Lobby: React.FC<LobbyProps> = ({
   onAcceptInvite
 }) => {
   return (
-    <div>
-      <h2>Online Users</h2>
-      <ul>
-        {onlineUsers.map((user) => (
-          <li key={user._id}>
-            {user.email}{" "}
-            {waitingForResponse[user._id] ? (
-              <button disabled>Waiting...</button>
-            ) : receivedInvites[user._id] ? (
-              <button onClick={() => onAcceptInvite(user._id)}>Accept</button>
-            ) : (
-              <button onClick={() => onInvite(user._id)}>Invite</button>
-            )}
-          </li>
-        ))}
-      </ul>
+    <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
+      <div className="text-center">
+        <h2 className="text-2xl font-bold mb-6">Online Users</h2>
+        <ul className="space-y-4">
+          {onlineUsers.map((user) => (
+            <li key={user._id} className="flex items-center justify-between gap-4 p-3 bg-gray-800 rounded-lg min-w-96">
+              <span className="text-lg">{user.email}</span>
+              {waitingForResponse[user._id] ? (
+                <button disabled className="px-4 py-2 bg-gray-600 text-gray-400 rounded cursor-not-allowed">
+                  Waiting...
+                </button>
+              ) : receivedInvites[user._id] ? (
+                <button onClick={() => onAcceptInvite(user._id)} className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded">
+                  Accept
+                </button>
+              ) : (
+                <button onClick={() => onInvite(user._id)} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded">
+                  Invite
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }
