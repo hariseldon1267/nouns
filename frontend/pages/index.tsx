@@ -461,6 +461,11 @@ const HomePage: FunctionComponent = () => {
   // NON SOCKET
 
   const handleCellClick = (row: number, column: number) => {
+    // Only allow cell clicks when it's the player's turn
+    if (!isMyTurn) {
+      return
+    }
+
     const clickedCell = { row, column }
 
     // Check if the clicked cell is populated or a neighboring cell of the last selected cell
