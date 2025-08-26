@@ -7,24 +7,34 @@ interface ButtonContainerProps {
   handleResetSelection: () => void
   currentWord: string
   lastSubmittedWord: string
+  isMyTurn: boolean
 }
 
 const ButtonContainer: FunctionComponent<ButtonContainerProps> = ({
   handleSubmit,
   handleResetSelection,
   currentWord,
-  lastSubmittedWord
+  lastSubmittedWord,
+  isMyTurn
 }) => {
   const wordToDisplay = currentWord.length > 0 ? currentWord : lastSubmittedWord
   return (
     <div id="button-container" className="flex justify-between items-center border-2 border-white p-2 w-80 mx-auto">
-      <button onClick={handleResetSelection} className="reset-button bg-red-500 text-white px-4 py-2">
-        X
-      </button>
-      <span className="current-word text-white flex-1 text-center">{wordToDisplay}</span>{" "}
-      <button className="submit-button bg-green-500 text-white px-4 py-2" onClick={handleSubmit}>
-        V
-      </button>
+      {isMyTurn ? (
+        <button onClick={handleResetSelection} className="reset-button bg-red-500 text-white px-4 py-2">
+          X
+        </button>
+      ) : (
+        <div className="px-4 py-2 w-10"></div>
+      )}
+      <span className="current-word text-white flex-1 text-center">{wordToDisplay}</span>
+      {isMyTurn ? (
+        <button className="submit-button bg-green-500 text-white px-4 py-2" onClick={handleSubmit}>
+          V
+        </button>
+      ) : (
+        <div className="px-4 py-2 w-10"></div>
+      )}
     </div>
   )
 }

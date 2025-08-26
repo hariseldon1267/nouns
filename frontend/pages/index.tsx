@@ -621,6 +621,7 @@ const HomePage: FunctionComponent = () => {
                   handleResetSelection={handleResetSelection}
                   currentWord={word}
                   lastSubmittedWord={lastSubmittedWord}
+                  isMyTurn={isMyTurn}
                 />
               }
               <SubmittedWords

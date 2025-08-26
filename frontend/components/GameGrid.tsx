@@ -18,7 +18,7 @@ const GameGrid: FunctionComponent<GameGridProps> = ({
   isMyTurn
 }) => {
   return (
-    <div id="game-grid" className="w-80 grid grid-cols-5">
+    <div id="game-grid" className="w-80 h-80 grid grid-cols-5 grid-rows-5 gap-0">
       {gridArray.map((row, i) =>
         row.map((cell, j) => {
           const isSelected = selectedCells.some((selectedCell) => selectedCell.row === i && selectedCell.column === j)
@@ -29,7 +29,7 @@ const GameGrid: FunctionComponent<GameGridProps> = ({
               <input
                 key={`${i}-${j}`}
                 disabled={isInputDisabled}
-                className={`border-2 border-white flex items-center justify-center h-12 w-12 bg-gray-300`}
+                className={`border border-white flex items-center justify-center bg-gray-300 text-center font-bold text-lg`}
                 onClick={() => handleCellClick(i, j)}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => handleInputChange(i, j, e.target.value.toUpperCase())}
                 maxLength={1}
@@ -40,8 +40,8 @@ const GameGrid: FunctionComponent<GameGridProps> = ({
           return (
             <div
               key={`${i}-${j}`}
-              className={`border-2 border-white flex items-center justify-center h-12 w-12 ${
-                isSelected ? "bg-gray-300" : ""
+              className={`border border-white flex items-center justify-center font-bold text-lg ${
+                isSelected ? "bg-gray-300" : "bg-gray-700"
               }`}
               onClick={() => handleCellClick(i, j)}
             >
