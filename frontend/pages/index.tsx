@@ -238,14 +238,14 @@ const HomePage: FunctionComponent = () => {
         setGameGrid(data.gameData.gameGrid)
         setIsMyTurn(data.gameData.turn === currentUserId)
         setTurnPlayerId(data.gameData.turn)
-        setPlayer1Id(data.gameData.player1.id) // GPT: Add this line
-        setPlayer2Id(data.gameData.player2.id) // GPT: Add this line
-        setPlayer1Email(data.gameData.player1.email) // GPT: Add this if not already set
-        setPlayer2Email(data.gameData.player2.email) // GPT: Add this if not already set
-        setPlayer1Score(data.gameData.player1.score) // GPT: Add this if not already set
-        setPlayer2Score(data.gameData.player2.score) // GPT: Add this if not already set
-        setPlayer1Words(data.gameData.player1.words) // GPT: Add this if not already set
-        setPlayer2Words(data.gameData.player2.words) // GPT: Add this if not already set
+        setPlayer1Id(data.gameData.player1.id)
+        setPlayer2Id(data.gameData.player2.id)
+        setPlayer1Email(data.gameData.player1.email)
+        setPlayer2Email(data.gameData.player2.email)
+        setPlayer1Score(data.gameData.player1.score)
+        setPlayer2Score(data.gameData.player2.score)
+        setPlayer1Words(data.gameData.player1.words)
+        setPlayer2Words(data.gameData.player2.words)
         console.log("Is it my turn?", isMyTurn)
         console.log("current turn from BE ", data.gameData.turn)
         console.log("current turn from FE ", currentUserId)
@@ -559,7 +559,7 @@ const HomePage: FunctionComponent = () => {
       socket.emit("user-logout")
       socket.disconnect()
     }
-    
+
     fetch(`${baseUrl}/logout`, { method: "GET", credentials: "include" })
       .then((response) => response.json())
       .then((data) => {
