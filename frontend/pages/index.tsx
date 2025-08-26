@@ -292,6 +292,7 @@ const HomePage: FunctionComponent = () => {
         setPlayer1Id(null)
         setPlayer2Id(null)
         setWaitingForResponse({})
+        setOpponentReady(false)
       })
 
       // Timer events
@@ -432,6 +433,7 @@ const HomePage: FunctionComponent = () => {
       setPlayer2Email("")
       setPlayer1Id(null)
       setPlayer2Id(null)
+      setOpponentReady(false)
     }
   }
 
@@ -452,6 +454,7 @@ const HomePage: FunctionComponent = () => {
     setPlayer2Email("")
     setPlayer1Id(null)
     setPlayer2Id(null)
+    setOpponentReady(false)
     setGameResult(null)
   }
 
