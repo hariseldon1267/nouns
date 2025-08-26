@@ -455,6 +455,8 @@ const HomePage: FunctionComponent = () => {
     setPlayer1Id(null)
     setPlayer2Id(null)
     setOpponentReady(false)
+    setWaitingForResponse({})
+    setReceivedInvites({})
     setGameResult(null)
   }
 
