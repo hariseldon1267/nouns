@@ -101,6 +101,41 @@ class WebSocketManager {
     }
   }
 
+  private broadcastInviteCleanup(playerId: string): void {
+    // Notify all users to clear any invite states related to this player
+    onlineUsers.forEach((socketId) => {
+      this.io.to(socketId).emit("player-entered-game", { playerId })
+    })
+  }
+
+  private cleanupInvitesForPlayer(playerId: string): void {
+    // Remove all pending invites TO this player
+    this.pendingInvites.delete(playerId)
+    
+    // Remove all sent invites FROM this player
+    this.sentInvites.delete(playerId)
+    
+    // Remove this player from other players' sent invites
+    for (let [userId, sentInvites] of this.sentInvites.entries()) {
+      const filteredInvites = sentInvites.filter(inviteUserId => inviteUserId !== playerId)
+      if (filteredInvites.length === 0) {
+        this.sentInvites.delete(userId)
+      } else {
+        this.sentInvites.set(userId, filteredInvites)
+      }
+    }
+    
+    // Remove this player from other players' pending invites
+    for (let [userId, pendingInvites] of this.pendingInvites.entries()) {
+      const filteredInvites = pendingInvites.filter(invite => invite.fromUserId !== playerId)
+      if (filteredInvites.length === 0) {
+        this.pendingInvites.delete(userId)
+      } else {
+        this.pendingInvites.set(userId, filteredInvites)
+      }
+    }
+  }
+
   private async broadcastOnlineUsers(): Promise<void> {
     try {
       const onlineUserIds = Array.from(onlineUsers.keys())
@@ -276,6 +311,14 @@ class WebSocketManager {
             opponentUserId: data.fromUserId,
             opponentUserName: inviterDetails.email
           })
+
+          // Clean up all invites for both players
+          this.cleanupInvitesForPlayer(data.fromUserId)
+          this.cleanupInvitesForPlayer(data.toUserId)
+          
+          // Notify all players about invite cleanup
+          this.broadcastInviteCleanup(data.fromUserId)
+          this.broadcastInviteCleanup(data.toUserId)
 
           // Update online users list to hide players who are now in pre-game
           this.broadcastOnlineUsers()

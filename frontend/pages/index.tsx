@@ -215,6 +215,21 @@ const HomePage: FunctionComponent = () => {
         setOnlineUsers(data.onlineUsers)
       })
 
+      newSocket.on("player-entered-game", (data) => {
+        console.log(`Player ${data.playerId} entered game, cleaning up invite states`)
+        // Clear any waiting or received invite states for this player
+        setWaitingForResponse((prev) => {
+          const newState = { ...prev }
+          delete newState[data.playerId]
+          return newState
+        })
+        setReceivedInvites((prev) => {
+          const newState = { ...prev }
+          delete newState[data.playerId]
+          return newState
+        })
+      })
+
       newSocket.on("pre-game", (data) => {
         console.log(`Pre game with ${data.opponentUserName}`)
         console.log(data)
@@ -341,6 +356,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("receive-invite")
         newSocket.off("sent-invites")
         newSocket.off("online-users-update")
+        newSocket.off("player-entered-game")
         newSocket.off("opponent-ready")
         newSocket.off("pre-game-cancelled")
         newSocket.off("game-start")
