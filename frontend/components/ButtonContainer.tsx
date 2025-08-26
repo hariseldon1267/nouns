@@ -25,7 +25,7 @@ const ButtonContainer: FunctionComponent<ButtonContainerProps> = ({
           X
         </button>
       ) : (
-        <div className="px-4 py-2 w-10"></div>
+        <div className="px-4 py-2 invisible">X</div>
       )}
       <span className="current-word text-white flex-1 text-center">{wordToDisplay}</span>
       {isMyTurn ? (
@@ -33,7 +33,7 @@ const ButtonContainer: FunctionComponent<ButtonContainerProps> = ({
           V
         </button>
       ) : (
-        <div className="px-4 py-2 w-10"></div>
+        <div className="px-4 py-2 invisible">V</div>
       )}
     </div>
   )
