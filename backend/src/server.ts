@@ -156,8 +156,18 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   // Convert the Map to an array of online user IDs
   const onlineUserIds = Array.from(onlineUsers.keys())
 
-  // Fetch the usernames or emails based on the online user IDs
-  const users = await User.find({ _id: { $in: onlineUserIds } }, "email") // This will fetch only the email field for the online users
+  // Get user IDs that are currently in games
+  const usersInGames = new Set<string>()
+  Object.values(games).forEach(game => {
+    usersInGames.add(game.player1.id)
+    usersInGames.add(game.player2.id)
+  })
+
+  // Filter out users who are currently in games
+  const availableUserIds = onlineUserIds.filter(userId => !usersInGames.has(userId))
+
+  // Fetch the usernames or emails based on the available user IDs
+  const users = await User.find({ _id: { $in: availableUserIds } }, "email") // This will fetch only the email field for the available users
 
   res.json({ onlineUsers: users })
 })

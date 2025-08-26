@@ -104,7 +104,17 @@ class WebSocketManager {
   private async broadcastOnlineUsers(): Promise<void> {
     try {
       const onlineUserIds = Array.from(onlineUsers.keys())
-      const users = await User.find({ _id: { $in: onlineUserIds } }, "email").lean()
+      
+      // Get user IDs that are currently in games
+      const usersInGames = new Set<string>()
+      Object.values(this.games).forEach(game => {
+        usersInGames.add(game.player1.id)
+        usersInGames.add(game.player2.id)
+      })
+
+      // Filter out users who are currently in games
+      const availableUserIds = onlineUserIds.filter(userId => !usersInGames.has(userId))
+      const users = await User.find({ _id: { $in: availableUserIds } }, "email").lean()
       
       // Broadcast to all connected users
       onlineUsers.forEach((socketId) => {
@@ -266,6 +276,9 @@ class WebSocketManager {
             opponentUserId: data.fromUserId,
             opponentUserName: inviterDetails.email
           })
+
+          // Update online users list to hide players who are now in pre-game
+          this.broadcastOnlineUsers()
         }
       }
     } catch (error) {
@@ -321,6 +334,9 @@ class WebSocketManager {
         console.log(
           `Emitting 'game-start' to Player 1 (ID: ${game.player1.id}, Socket ID: ${player1SocketId}) and Player 2 (ID: ${game.player2.id}, Socket ID: ${player2SocketId}) with Game ID: ${gameId}`
         )
+
+        // Update online users list to hide players who are now in game
+        this.broadcastOnlineUsers()
 
         this.timerManager.startTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
 
@@ -458,6 +474,9 @@ class WebSocketManager {
       // Clean up the game
       delete this.games[data.gameId]
       console.log(`Game ${data.gameId} removed due to pre-game cancellation`)
+      
+      // Update online users list to show players as available again
+      this.broadcastOnlineUsers()
     }
   }
 
@@ -540,6 +559,9 @@ class WebSocketManager {
 
       // Perform cleanup
       delete games[data.gameId]
+      
+      // Update online users list to show players as available again
+      this.broadcastOnlineUsers()
     }
   }
 
@@ -575,6 +597,9 @@ class WebSocketManager {
 
       // Perform cleanup
       delete this.games[gameId]
+      
+      // Update online users list to show players as available again
+      this.broadcastOnlineUsers()
     }
   }
 
