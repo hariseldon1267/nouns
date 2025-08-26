@@ -231,6 +231,20 @@ const HomePage: FunctionComponent = () => {
         setOpponentReady(true)
       })
 
+      newSocket.on("pre-game-cancelled", () => {
+        console.log("Opponent has cancelled the pre-game")
+        // Reset to lobby state
+        setGamePhase("lobby")
+        setGameId("")
+        setOpponentReady(false)
+        setPlayer1Email("")
+        setPlayer2Email("")
+        setPlayer1Id(null)
+        setPlayer2Id(null)
+        setWaitingForResponse({})
+        setReceivedInvites({})
+      })
+
       newSocket.on("game-start", (data) => {
         console.log(`Game starting with ID: ${data.gameId} on socket: ${newSocket.id}`)
         setGameId(data.gameId)
@@ -328,6 +342,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("sent-invites")
         newSocket.off("online-users-update")
         newSocket.off("opponent-ready")
+        newSocket.off("pre-game-cancelled")
         newSocket.off("game-start")
         newSocket.off("game-state-update")
         newSocket.off("timer-start")
@@ -381,6 +396,24 @@ const HomePage: FunctionComponent = () => {
       return
     }
     socket?.emit("player-ready", { gameId, playerId: currentUserId })
+  }
+
+  const handleBackToLobby = () => {
+    // Emit cancel pre-game event to notify backend and opponent
+    if (socket && gameId) {
+      socket.emit("cancel-pre-game", { gameId })
+    }
+    
+    // Reset game states and return to lobby
+    setGamePhase("lobby")
+    setGameId("")
+    setOpponentReady(false)
+    setPlayer1Email("")
+    setPlayer2Email("")
+    setPlayer1Id(null)
+    setPlayer2Id(null)
+    setWaitingForResponse({})
+    setReceivedInvites({})
   }
 
   const handleSubmit = () => {
@@ -610,7 +643,7 @@ const HomePage: FunctionComponent = () => {
               />
             </div>
           )}
-          {gamePhase === "preGame" && <PreGame onReady={handleReady} opponentReady={opponentReady} />}
+          {gamePhase === "preGame" && <PreGame onReady={handleReady} onBackToLobby={handleBackToLobby} opponentReady={opponentReady} />}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
               <button onClick={handleQuitGame} className="quit-game-button">

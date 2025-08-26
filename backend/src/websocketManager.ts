@@ -68,6 +68,7 @@ class WebSocketManager {
       socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
       socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
       socket.on("user-logout", () => this.handleUserLogout(socket))
+      socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
     })
@@ -436,6 +437,28 @@ class WebSocketManager {
   private sanitizeGame(game: any): any {
     const sanitizedGame = { ...game }
     return sanitizedGame
+  }
+
+  private handleCancelPreGame(data: any): void {
+    console.log(`Pre-game cancelled for game ID: ${data.gameId}`)
+    
+    const game = this.games[data.gameId]
+    if (game) {
+      const player1SocketId = onlineUsers.get(game.player1.id)
+      const player2SocketId = onlineUsers.get(game.player2.id)
+
+      // Notify both players that pre-game was cancelled
+      if (player1SocketId) {
+        this.io.to(player1SocketId).emit("pre-game-cancelled")
+      }
+      if (player2SocketId) {
+        this.io.to(player2SocketId).emit("pre-game-cancelled")
+      }
+
+      // Clean up the game
+      delete this.games[data.gameId]
+      console.log(`Game ${data.gameId} removed due to pre-game cancellation`)
+    }
   }
 
   private handleUserLogout(socket: Socket): void {
