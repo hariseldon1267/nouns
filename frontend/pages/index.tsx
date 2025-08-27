@@ -219,12 +219,12 @@ const HomePage: FunctionComponent = () => {
         console.log(`Player ${data.playerId} entered game, cleaning up invite states`)
         // Clear any waiting or received invite states for this player
         setWaitingForResponse((prev) => {
-          const newState = { ...prev }
+          const newState: { [key: string]: boolean } = { ...prev }
           delete newState[data.playerId]
           return newState
         })
         setReceivedInvites((prev) => {
-          const newState = { ...prev }
+          const newState: { [key: string]: boolean } = { ...prev }
           delete newState[data.playerId]
           return newState
         })
