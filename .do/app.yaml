@@ -1,0 +1,48 @@
+name: wordy-game
+services:
+- name: backend
+  source_dir: /backend
+  github:
+    repo: your-github-username/your-repo-name
+    branch: main
+  run_command: npm start
+  build_command: npm install && npm run build
+  environment_slug: node-js
+  instance_count: 1
+  instance_size_slug: basic-xxs
+  envs:
+  - key: NODE_ENV
+    value: production
+  - key: PORT
+    value: "8080"
+  - key: FRONTEND_URL
+    value: ${APP_DOMAIN}
+  - key: MONGODB_URI
+    value: ${MONGODB_URI}
+  - key: SESSION_SECRET
+    value: ${SESSION_SECRET}
+  http_port: 8080
+
+- name: frontend
+  source_dir: /frontend
+  github:
+    repo: your-github-username/your-repo-name
+    branch: main
+  run_command: npm start
+  build_command: npm install && npm run build
+  environment_slug: node-js
+  instance_count: 1
+  instance_size_slug: basic-xxs
+  envs:
+  - key: NODE_ENV
+    value: production
+  - key: NEXT_PUBLIC_BACKEND_URL
+    value: https://${backend.PRIVATE_URL}
+  http_port: 8080
+  routes:
+  - path: /
+
+databases:
+- name: mongodb
+  engine: MONGODB
+  version: "5"

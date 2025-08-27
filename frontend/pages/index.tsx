@@ -10,7 +10,7 @@ import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
 // const TimerWorker = require("/workers/timerWorker.worker.js").default
 
-const baseUrl = "http://localhost:4000"
+const baseUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:4000"
 
 const gridArray = Array.from({ length: 5 }, () => Array(5).fill(""))
 
@@ -293,10 +293,10 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Score(game.player2.score)
         setWord("")
         setLastSubmittedWord(game.lastSubmittedWord || "")
-        setPlayer1Words(game.player1.words) // Update player1's submitted words
-        setPlayer2Words(game.player2.words) // Update player2's submitted words
-        setPlayer1Id(game.player1.id) // Ensure player1Id is set
-        setPlayer2Id(game.player2.id) // Ensure player2Id is set
+        setPlayer1Words(game.player1.words)
+        setPlayer2Words(game.player2.words)
+        setPlayer1Id(game.player1.id)
+        setPlayer2Id(game.player2.id)
         console.log("Updated Game State:", game)
       })
 
@@ -419,7 +419,7 @@ const HomePage: FunctionComponent = () => {
     if (socket && gameId) {
       socket.emit("cancel-pre-game", { gameId })
     }
-    
+
     // Reset game states and return to lobby
     setGamePhase("lobby")
     setGameId("")
@@ -659,7 +659,9 @@ const HomePage: FunctionComponent = () => {
               />
             </div>
           )}
-          {gamePhase === "preGame" && <PreGame onReady={handleReady} onBackToLobby={handleBackToLobby} opponentReady={opponentReady} />}
+          {gamePhase === "preGame" && (
+            <PreGame onReady={handleReady} onBackToLobby={handleBackToLobby} opponentReady={opponentReady} />
+          )}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
               <button onClick={handleQuitGame} className="quit-game-button">

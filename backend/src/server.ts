@@ -16,13 +16,13 @@ const session = require("express-session")
 const router = express.Router()
 
 const app = express()
-const port = 4000
+const port = process.env.PORT || 4000
 const httpServer = http.createServer(app)
 
 app.use(express.json())
 app.use(
   cors({
-    origin: "http://localhost:3000",
+    origin: process.env.FRONTEND_URL || "http://localhost:3000",
     methods: ["GET", "POST", "OPTIONS"], // Include OPTIONS method
     credentials: true
   })
@@ -38,9 +38,13 @@ async function isNoun(word) {
 // ============ SESSION ============ //
 app.use(
   session({
-    secret: "your-secret-key", // You should use a more secure and unique secret in production
+    secret: process.env.SESSION_SECRET || "your-secret-key-change-in-production",
     resave: false,
-    saveUninitialized: false
+    saveUninitialized: false,
+    cookie: {
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    }
   })
 )
 
@@ -60,7 +64,7 @@ app.use(passport.session())
 
 // ============ DB CONNECTION ============ //
 mongoose
-  .connect("mongodb://localhost:27017/mygame", {
+  .connect(process.env.MONGODB_URI || "mongodb://localhost:27017/mygame", {
     useNewUrlParser: true,
     useUnifiedTopology: true
   } as ConnectOptions)
