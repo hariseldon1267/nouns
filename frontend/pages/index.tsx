@@ -10,7 +10,7 @@ import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
 // const TimerWorker = require("/workers/timerWorker.worker.js").default
 
-const baseUrl = "http://localhost:4000"
+const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
 
 const gridArray = Array.from({ length: 5 }, () => Array(5).fill(""))
 

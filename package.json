@@ -1,4 +1,12 @@
 {
+  "name": "wordy-game",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "cd frontend && npm install && npm run build && cd ../backend && npm install && npm run build",
+    "start": "cd backend && npm start",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev"
+  },
   "devDependencies": {
     "prettier": "^3.0.3"
   }
