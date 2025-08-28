@@ -256,11 +256,11 @@ app.get("/api/debug/games", (req: Request, res: Response) => {
 
 // Serve static files from frontend build
 if (process.env.NODE_ENV === "production") {
-  app.use(express.static(path.join(__dirname, "../../frontend/out")))
+  app.use(express.static(path.join(__dirname, "../../../frontend/out")))
   
   // Catch all handler: send back frontend's index.html file
   app.get("*", (req, res) => {
-    res.sendFile(path.join(__dirname, "../../frontend/out/index.html"))
+    res.sendFile(path.join(__dirname, "../../../frontend/out/index.html"))
   })
 }
 
