@@ -2,7 +2,7 @@
   "name": "wordy-game",
   "version": "1.0.0",
   "scripts": {
-    "build": "cd frontend && rm -rf node_modules package-lock.json && npm install && npm run build && cd ../backend && rm -rf node_modules package-lock.json && npm install",
+    "build": "cd frontend && rm -rf node_modules package-lock.json && npm install && npm run build && cd ../backend && rm -rf node_modules package-lock.json && npm install && npm run build",
     "start": "cd backend && npm start",
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "cd backend && npm run dev"
