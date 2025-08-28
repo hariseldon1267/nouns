@@ -10,7 +10,7 @@ import cors from "cors"
 import http from "http"
 import path from "path"
 import { Server as SocketIOServer, Socket } from "socket.io"
-import WebSocketManager from "./WebSocketManager"
+import WebSocketManager from "./WebSocketManager.js"
 
 const passport = require("passport")
 const session = require("express-session")
