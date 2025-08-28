@@ -11,11 +11,12 @@
     "strict": false,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "moduleResolution": "node"
+    "moduleResolution": "node",
+    "allowJs": true
   },
   "include": [
-    "src/**/*.ts",
-    "models/**/*.ts"
+    "src/**/*",
+    "models/**/*"
   ],
   "exclude": [
     "node_modules",
