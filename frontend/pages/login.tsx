@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 
-const baseUrl = 'http://localhost:4000'
+const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');

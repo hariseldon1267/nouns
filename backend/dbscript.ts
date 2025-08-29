@@ -2,10 +2,15 @@ import mongoose from "mongoose"
 import Word from "./models/Word"
 import fs from "fs"
 import readline from "readline"
+import dotenv from "dotenv"
 
-// MongoDB connection
+dotenv.config()
+
+// MongoDB connection using Atlas URI
+const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/mygame"
+
 mongoose
-  .connect("mongodb://localhost:27017/mygame")
+  .connect(MONGODB_URI)
   .then(() => console.log("Connected to MongoDB successfully."))
   .catch((err) => console.error("Could not connect to MongoDB:", err))
 
@@ -34,14 +39,20 @@ async function insertWordsFromFile(filePath: string) {
 }
 
 // Clear the Word collection and then populate with new words
-Word.deleteMany({})
-  .then(() => {
+async function seedDatabase() {
+  try {
+    await Word.deleteMany({})
     console.log("Word collection cleared successfully.")
-    insertWordsFromFile("./words.txt") // Adjust the path if necessary
-  })
-  .catch((err) => {
-    console.log("Error clearing Word collection:", err)
-  })
+    await insertWordsFromFile("./words.txt")
+    console.log("Database seeding completed successfully!")
+    process.exit(0)
+  } catch (error) {
+    console.error("Error during database seeding:", error)
+    process.exit(1)
+  }
+}
+
+seedDatabase()
 
 // ++++++++++++DELETE ALL WORDS++++++++++ //
 
