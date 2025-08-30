@@ -424,6 +424,8 @@ class WebSocketManager {
       }
 
       console.log("Valid turn. Checking word existence.")
+      console.log("Word to validate:", word)
+      console.log("Word lowercase:", word.toLowerCase())
 
       // Check if the word exists in the database
       const wordExists = await Word.findOne({ word: word.toLowerCase() })
