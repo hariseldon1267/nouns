@@ -14,6 +14,7 @@ import WebSocketManager from "./WebSocketManager"
 
 const passport = require("passport")
 const session = require("express-session")
+const MongoStore = require("connect-mongo")
 const router = express.Router()
 
 const app = express()
@@ -42,9 +43,16 @@ app.use(
     secret: process.env.SESSION_SECRET || "your-secret-key-change-in-production",
     resave: false,
     saveUninitialized: false,
+    store: process.env.NODE_ENV === "production" 
+      ? MongoStore.create({
+          mongoUrl: process.env.MONGODB_URI
+        })
+      : undefined,
     cookie: {
       secure: process.env.NODE_ENV === "production",
-      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      sameSite: "lax"
     }
   })
 )
