@@ -49,9 +49,10 @@ app.use(
   })
 )
 
-require("./passportConfig")
+app.use(passport.initialize())
+app.use(passport.session())
 
-app.use("/", router)
+require("./passportConfig")
 
 function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   if (req.isAuthenticated()) {
@@ -60,8 +61,7 @@ function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   res.status(401).send("Unauthorized")
 }
 
-app.use(passport.initialize())
-app.use(passport.session())
+app.use("/", router)
 
 // ============ DB CONNECTION ============ //
 mongoose
