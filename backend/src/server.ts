@@ -101,6 +101,9 @@ module.exports = router
 
 router.post("/login", passport.authenticate("local"), (req, res) => {
   const { _id, email } = req.user // Destructure the user object to get only the fields you want
+  console.log("Login successful, session ID:", req.sessionID)
+  console.log("Is authenticated:", req.isAuthenticated())
+  console.log("Response headers:", res.getHeaders())
   // Don't set onlineUsers here - it will be set when socket connects
   res.send({ user: { _id, email } }) // Send only the selected fields
 })
