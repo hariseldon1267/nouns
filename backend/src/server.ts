@@ -42,7 +42,8 @@ app.use(
   session({
     secret: process.env.SESSION_SECRET || "your-secret-key-change-in-production",
     resave: false,
-    saveUninitialized: false,
+    saveUninitialized: true, // Force session save
+    proxy: process.env.NODE_ENV === "production", // Trust reverse proxy (Cloudflare)
     store: process.env.NODE_ENV === "production" 
       ? MongoStore.create({
           mongoUrl: process.env.MONGODB_URI
