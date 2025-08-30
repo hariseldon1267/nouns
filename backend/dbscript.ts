@@ -17,25 +17,46 @@ mongoose
 // Function to read words from file and insert into MongoDB
 async function insertWordsFromFile(filePath: string) {
   const fileStream = fs.createReadStream(filePath)
-
   const rl = readline.createInterface({
     input: fileStream,
     crlfDelay: Infinity
   })
 
+  const words = []
+  const batchSize = 1000 // Insert 1000 words at a time
+  let processedCount = 0
+
   for await (const line of rl) {
-    // Each line in input.txt will be successively available here as `line`.
-    const word = line.trim() // Assuming each line is a word
+    const word = line.trim()
     if (word) {
-      // Check if line is not empty
-      try {
-        await Word.create({ word, description: "Auto-generated description" })
-        console.log(`Inserted word: ${word}`)
-      } catch (error) {
-        console.error(`Error inserting word ${word}:`, error)
+      words.push({ word, description: "Auto-generated description" })
+      
+      // Insert batch when we reach batchSize
+      if (words.length === batchSize) {
+        try {
+          await Word.insertMany(words)
+          processedCount += words.length
+          console.log(`Inserted batch: ${processedCount} words total`)
+          words.length = 0 // Clear the array
+        } catch (error) {
+          console.error(`Error inserting batch:`, error)
+        }
       }
     }
   }
+
+  // Insert remaining words if any
+  if (words.length > 0) {
+    try {
+      await Word.insertMany(words)
+      processedCount += words.length
+      console.log(`Inserted final batch: ${processedCount} words total`)
+    } catch (error) {
+      console.error(`Error inserting final batch:`, error)
+    }
+  }
+
+  console.log(`Total words processed: ${processedCount}`)
 }
 
 // Clear the Word collection and then populate with new words
