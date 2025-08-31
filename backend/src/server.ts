@@ -44,11 +44,12 @@ app.use(
     resave: false,
     saveUninitialized: true, // Force session save
     proxy: process.env.NODE_ENV === "production", // Trust reverse proxy (Cloudflare)
-    store: process.env.NODE_ENV === "production" 
-      ? MongoStore.create({
-          mongoUrl: process.env.MONGODB_URI
-        })
-      : undefined,
+    store:
+      process.env.NODE_ENV === "production"
+        ? MongoStore.create({
+            mongoUrl: process.env.MONGODB_URI
+          })
+        : undefined,
     cookie: {
       secure: process.env.NODE_ENV === "production",
       httpOnly: true,
@@ -102,10 +103,10 @@ module.exports = router
 
 router.post("/login", passport.authenticate("local"), (req, res) => {
   const { _id, email } = req.user // Destructure the user object to get only the fields you want
-  
+
   // Force session modification to trigger Set-Cookie header
   req.session.lastActivity = Date.now()
-  
+
   console.log("Login successful, session ID:", req.sessionID)
   console.log("Is authenticated:", req.isAuthenticated())
   console.log("Response headers:", res.getHeaders())
@@ -116,23 +117,23 @@ router.post("/login", passport.authenticate("local"), (req, res) => {
 app.get("/logout", async (req, res) => {
   const { _id } = req.user // Destructure the user object to get the user ID
   console.log(`Logout called for user ID: ${_id}`)
-  
+
   onlineUsers.delete(_id) // Set the offline status of the user
   console.log(`User ${_id} removed from onlineUsers. Current online users:`, Array.from(onlineUsers.keys()))
-  
+
   // Broadcast updated online users list to all connected users
   try {
     const onlineUserIds = Array.from(onlineUsers.keys())
     const users = await User.find({ _id: { $in: onlineUserIds } }, "email").lean()
     console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
-    
+
     onlineUsers.forEach((socketId) => {
       io.to(socketId).emit("online-users-update", { onlineUsers: users })
     })
   } catch (error) {
     console.error("Error broadcasting online users on logout:", error)
   }
-  
+
   req.logout((err) => {
     if (err) {
       console.error("Error during logout:", err)
@@ -150,14 +151,6 @@ app.get("/api/isAuthenticated", (req, res) => {
     res.json({ isAuthenticated: false })
   }
 })
-
-// app.get("/api/getCurrentUserId", isAuthenticated, (req: Request, res: Response) => {
-//   if (req.user && req.user._id) {
-//     res.json({ userId: req.user._id })
-//   } else {
-//     res.status(400).send({ error: "User not found" })
-//   }
-// })
 
 app.get("/api/currentUserData", isAuthenticated, (req: Request, res: Response) => {
   if (req.user && req.user._id) {
@@ -179,13 +172,13 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
 
   // Get user IDs that are currently in games
   const usersInGames = new Set<string>()
-  Object.values(games).forEach(game => {
+  Object.values(games).forEach((game) => {
     usersInGames.add(game.player1.id)
     usersInGames.add(game.player2.id)
   })
 
   // Filter out users who are currently in games
-  const availableUserIds = onlineUserIds.filter(userId => !usersInGames.has(userId))
+  const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
 
   // Fetch the usernames or emails based on the available user IDs
   const users = await User.find({ _id: { $in: availableUserIds } }, "email") // This will fetch only the email field for the available users
@@ -273,7 +266,7 @@ app.get("/api/debug/games", (req: Request, res: Response) => {
 // Serve static files from frontend build
 if (process.env.NODE_ENV === "production") {
   app.use(express.static(path.join(__dirname, "../../../frontend/out")))
-  
+
   // Catch all handler: send back frontend's index.html file
   app.get("*", (req, res) => {
     res.sendFile(path.join(__dirname, "../../../frontend/out/index.html"))
