@@ -51,6 +51,7 @@ const HomePage: FunctionComponent = () => {
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
   const [gameResult, setGameResult] = useState<string | null>(null)
+  const [wordError, setWordError] = useState<string | null>(null)
 
   const [remainingTime, setRemainingTime] = useState(0)
   const timerWorkerRef = useRef<Worker | null>(null)
@@ -351,6 +352,12 @@ const HomePage: FunctionComponent = () => {
         }
       })
 
+      newSocket.on("submit-word-failure", (errorMessage: string) => {
+        console.log("Word submission failed:", errorMessage)
+        setWordError(errorMessage)
+        setTimeout(() => setWordError(null), 3000)
+      })
+
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
@@ -365,6 +372,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("turn-expired")
         newSocket.off("timer-update")
         newSocket.off("quit-game")
+        newSocket.off("submit-word-failure")
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
         }
@@ -704,6 +712,11 @@ const HomePage: FunctionComponent = () => {
             <h2>{gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}</h2>
             <button onClick={handleModalClose}>OK</button>
           </div>
+        </div>
+      )}
+      {wordError && (
+        <div className="fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-red-600 text-white px-4 py-2 rounded-lg shadow-lg z-50">
+          {wordError}
         </div>
       )}
     </div>
