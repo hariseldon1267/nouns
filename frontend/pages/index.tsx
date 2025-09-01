@@ -184,6 +184,7 @@ const HomePage: FunctionComponent = () => {
 
       newSocket.on("connect", () => {
         console.log(`Socket connected with ID: ${newSocket.id}`)
+        console.log(`[TIMER DEBUG] Timer worker available: ${!!timerWorkerRef.current}`)
         if (currentUserId) {
           newSocket.emit("user-connected", currentUserId)
           console.log(`Emitted 'user-connected' for user ID: ${currentUserId}`)
@@ -334,11 +335,14 @@ const HomePage: FunctionComponent = () => {
       }
 
       newSocket.on("timer-start", (data: { duration: number }) => {
-        console.log(`Timer started with duration: ${data.duration}ms`)
+        console.log(`[TIMER DEBUG] Timer started with duration: ${data.duration}ms`)
 
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" }) // Stop any previous timers
           timerWorkerRef.current.postMessage({ type: "start", duration: data.duration }) // Start new timer
+          console.log(`[TIMER DEBUG] Sent timer commands to worker: stop + start(${data.duration})`)
+        } else {
+          console.log(`[TIMER DEBUG] Timer worker not available!`)
         }
 
         startTimer(data.duration)

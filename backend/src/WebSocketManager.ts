@@ -183,6 +183,26 @@ class WebSocketManager {
       console.log(`Cleared disconnect timeout for user ID ${userId}`)
     }
 
+    // Check if user is in an active game and restore timer state
+    const gameEntry = Object.entries(games).find(
+      ([, game]) => game.player1.id.toString() === userId || game.player2.id.toString() === userId
+    )
+    
+    if (gameEntry) {
+      const [gameId, game] = gameEntry
+      const remainingTime = this.timerManager.getRemainingTime(gameId)
+      console.log(`[TIMER DEBUG] User ${userId} in game ${gameId}, remaining time: ${remainingTime}ms`)
+      
+      if (remainingTime > 0) {
+        console.log(`[TIMER DEBUG] Restoring timer for user ${userId} in game ${gameId}: ${remainingTime}ms remaining`)
+        socket.emit("timer-start", { duration: remainingTime })
+      } else {
+        console.log(`[TIMER DEBUG] No active timer for game ${gameId} (remaining time: ${remainingTime}ms)`)
+      }
+    } else {
+      console.log(`[TIMER DEBUG] User ${userId} not in any active game`)
+    }
+
     // Broadcast updated online users list to all connected users
     this.broadcastOnlineUsers()
   }
