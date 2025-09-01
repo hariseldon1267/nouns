@@ -36,6 +36,7 @@ const HomePage: FunctionComponent = () => {
 
   const [selectedCells, setSelectedCells] = useState<{ row: number; column: number }[]>([])
   const [populatedCell, setPopulatedCell] = useState<{ row: number; column: number } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
 
   const [gameGrid, setGameGrid] = useState(gridArray)
   const [word, setWord] = useState("")
@@ -451,9 +452,9 @@ const HomePage: FunctionComponent = () => {
       return
     }
 
-    const isValidWord = validateWord(selectedCells)
+    const validationResult = validateWord(selectedCells)
 
-    if (isValidWord) {
+    if (validationResult.isValid) {
       const updatedGameGrid = [...gameGrid]
       selectedCells.forEach((selectedCell, i) => {
         updatedGameGrid[selectedCell.row][selectedCell.column] = word[i]
@@ -465,7 +466,10 @@ const HomePage: FunctionComponent = () => {
       socket.emit("submit-word", payload)
       console.log("Expecting timer to reset after word submission")
     } else {
-      console.log("Invalid word!")
+      // Show error message using the same pattern as server errors
+      setWordError(validationResult.error || "Invalid word")
+      setTimeout(() => setWordError(null), 3000)
+      console.log("Invalid word:", validationResult.error)
     }
   }
 
@@ -551,6 +555,87 @@ const HomePage: FunctionComponent = () => {
     }
   }
 
+  // Helper function to check if a cell can be selected
+  const canSelectCell = (row: number, column: number) => {
+    if (!isMyTurn) return false
+    
+    const isPopulatedCell = gameGrid[row][column] !== ""
+    if (!isPopulatedCell) return false
+    
+    if (selectedCells.length === 0) return true
+    
+    const lastSelectedCell = selectedCells[selectedCells.length - 1]
+    const isNeighboringCell = 
+      lastSelectedCell &&
+      ((Math.abs(lastSelectedCell.row - row) <= 1 && lastSelectedCell.column === column) ||
+        (Math.abs(lastSelectedCell.column - column) <= 1 && lastSelectedCell.row === row))
+    
+    return isNeighboringCell
+  }
+
+  // Add a cell to selection
+  const addCellToSelection = (row: number, column: number) => {
+    const isAlreadySelected = selectedCells.some(
+      (selectedCell) => selectedCell.row === row && selectedCell.column === column
+    )
+    
+    if (!isAlreadySelected && canSelectCell(row, column)) {
+      const updatedSelectedCells = [...selectedCells, { row, column }]
+      setSelectedCells(updatedSelectedCells)
+      
+      const updatedWord = updatedSelectedCells.map((cell) => gameGrid[cell.row][cell.column]).join("")
+      setWord(updatedWord)
+    }
+  }
+
+  // Mouse drag handlers
+  const handleMouseDown = (row: number, column: number) => {
+    if (!isMyTurn) return
+    setIsDragging(true)
+    setSelectedCells([])
+    setWord("")
+    addCellToSelection(row, column)
+  }
+
+  const handleCellEnter = (row: number, column: number) => {
+    if (isDragging) {
+      addCellToSelection(row, column)
+    }
+  }
+
+  const handleMouseUp = () => {
+    setIsDragging(false)
+  }
+
+  // Touch handlers for mobile
+  const handleTouchStart = (row: number, column: number) => {
+    if (!isMyTurn) return
+    setIsDragging(true)
+    setSelectedCells([])
+    setWord("")
+    addCellToSelection(row, column)
+  }
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isDragging) return
+    
+    e.preventDefault()
+    const touch = e.touches[0]
+    const element = document.elementFromPoint(touch.clientX, touch.clientY)
+    
+    if (element) {
+      const cellKey = element.getAttribute('data-cell')
+      if (cellKey) {
+        const [row, column] = cellKey.split('-').map(Number)
+        addCellToSelection(row, column)
+      }
+    }
+  }
+
+  const handleTouchEnd = () => {
+    setIsDragging(false)
+  }
+
   const handleInputChange = (row: number, column: number, value: string) => {
     // Check if populatedCell is null before updating the game grid
     if (populatedCell === null) {
@@ -572,10 +657,20 @@ const HomePage: FunctionComponent = () => {
     setWord("")
   }
 
-  const validateWord = (selectedCells: { row: number; column: number }[]) => {
+  const validateWord = (selectedCells: { row: number; column: number }[]): { isValid: boolean; error?: string } => {
     // Check if the word is 2 letters or longer
     if (selectedCells.length < 2) {
-      return false
+      return { isValid: false, error: "Word must be at least 2 letters long" }
+    }
+
+    // If there's a newly added letter (populatedCell), it MUST be included in the selected word
+    if (populatedCell) {
+      const newLetterIncluded = selectedCells.some(
+        (cell) => cell.row === populatedCell.row && cell.column === populatedCell.column
+      )
+      if (!newLetterIncluded) {
+        return { isValid: false, error: "Must use the new letter you added" }
+      }
     }
 
     // Check if each cell is used only once
@@ -583,7 +678,7 @@ const HomePage: FunctionComponent = () => {
     for (const cell of selectedCells) {
       const cellKey = `${cell.row}-${cell.column}`
       if (visitedCells.has(cellKey)) {
-        return false
+        return { isValid: false, error: "Cannot use the same letter twice" }
       }
       visitedCells.add(cellKey)
     }
@@ -601,7 +696,7 @@ const HomePage: FunctionComponent = () => {
         Math.abs(nextCell.row - currentCell.row) <= 1 && Math.abs(nextCell.column - currentCell.column) <= 1
 
       if (!isNeighbor) {
-        return false
+        return { isValid: false, error: "Letters must be connected" }
       }
 
       currentCell = nextCell
@@ -609,12 +704,16 @@ const HomePage: FunctionComponent = () => {
 
     // Check if the last cell is the ending cell
     if (currentCell.row !== endCell.row || currentCell.column !== endCell.column) {
-      return false
+      return { isValid: false, error: "Invalid path" }
     }
 
     // Check if the selected cells form a valid word by comparing the word with the game grid
     const selectedWord = selectedCells.map((cell) => gameGrid[cell.row][cell.column]).join("")
-    return selectedWord === word
+    if (selectedWord !== word) {
+      return { isValid: false, error: "Word doesn't match selection" }
+    }
+
+    return { isValid: true }
   }
 
   const handleLogout = () => {
@@ -681,6 +780,13 @@ const HomePage: FunctionComponent = () => {
                 handleInputChange={handleInputChange}
                 populatedCell={populatedCell}
                 isMyTurn={isMyTurn}
+                handleCellEnter={handleCellEnter}
+                handleMouseDown={handleMouseDown}
+                handleMouseUp={handleMouseUp}
+                handleTouchStart={handleTouchStart}
+                handleTouchMove={handleTouchMove}
+                handleTouchEnd={handleTouchEnd}
+                isDragging={isDragging}
               />
               {
                 <ButtonContainer
