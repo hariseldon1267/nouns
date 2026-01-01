@@ -10,3 +10,4 @@ backend/.env
 *.log
 **/package-lock.json
 **/.package-lock.json
+.serena
