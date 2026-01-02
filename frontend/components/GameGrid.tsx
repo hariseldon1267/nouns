@@ -50,7 +50,7 @@ const GameGrid: FunctionComponent<GameGridProps> = ({
               <input
                 key={`${i}-${j}`}
                 disabled={isInputDisabled}
-                className={`border border-white flex items-center justify-center bg-gray-300 text-center font-bold text-lg select-none ${cursorClass} hover:bg-gray-400 transition-colors duration-150`}
+                className={`border border-white flex items-center justify-center bg-gray-300 text-black text-center font-bold text-lg select-none ${cursorClass} hover:bg-gray-400 transition-colors duration-150`}
                 onClick={() => handleCellClick(i, j)}
                 onChange={(e: ChangeEvent<HTMLInputElement>) => handleInputChange(i, j, e.target.value.toUpperCase())}
                 maxLength={1}
@@ -70,7 +70,7 @@ const GameGrid: FunctionComponent<GameGridProps> = ({
             <div
               key={`${i}-${j}`}
               className={`border border-white flex items-center justify-center font-bold text-lg select-none ${cursorClass} transition-colors duration-150 ${
-                isSelected ? "bg-blue-500 text-white shadow-lg transform scale-105" : "bg-gray-700 hover:bg-gray-600"
+                isSelected ? "bg-blue-500 text-white shadow-lg transform scale-105" : "bg-gray-700 text-white hover:bg-gray-600"
               }`}
               onClick={() => handleCellClick(i, j)}
               onMouseDown={() => handleMouseDown(i, j)}

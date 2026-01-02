@@ -773,10 +773,10 @@ const HomePage: FunctionComponent = () => {
           {gamePhase === "preGame" && <PreGame onReady={handleReady} onBackToLobby={handleBackToLobby} opponentReady={opponentReady} />}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
-              <button onClick={handleQuitGame} className="quit-game-button">
+              <button onClick={handleQuitGame} className="quit-game-button text-white">
                 Quit Game
               </button>
-              <div className="timer-display">{formatTime(remainingTime)}</div>
+              <div className="timer-display text-white">{formatTime(remainingTime)}</div>
               <GameGrid
                 gridArray={gameGrid}
                 selectedCells={selectedCells}
