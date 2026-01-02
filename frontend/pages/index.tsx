@@ -757,7 +757,7 @@ const HomePage: FunctionComponent = () => {
         <>
           {gamePhase === "lobby" && (
             <div>
-              <button onClick={handleLogout} className="mb-4 text-white">
+              <button onClick={handleLogout} className="absolute top-4 left-4 bg-transparent border-none p-0 text-white cursor-pointer hover:opacity-70">
                 Logout
               </button>
               <Lobby
