@@ -511,6 +511,13 @@ const HomePage: FunctionComponent = () => {
     }
   }
 
+  const handleDebugFillGrid = () => {
+    if (socket && gameId) {
+      console.log("DEBUG: Filling grid...")
+      socket.emit("debug-fill-grid", { gameId })
+    }
+  }
+
   const handleModalClose = () => {
     setGamePhase("lobby")
     setGameId("")
@@ -796,9 +803,14 @@ const HomePage: FunctionComponent = () => {
           )}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
-              <button onClick={handleQuitGame} className="quit-game-button text-white">
-                Quit Game
-              </button>
+              <div className="absolute top-4 left-4 flex gap-2">
+                <button onClick={handleQuitGame} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded">
+                  Quit Game
+                </button>
+                <button onClick={handleDebugFillGrid} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded">
+                  [DEBUG] Fill Grid
+                </button>
+              </div>
               <div className="timer-display text-white">{formatTime(remainingTime)}</div>
               <GameGrid
                 gridArray={gameGrid}

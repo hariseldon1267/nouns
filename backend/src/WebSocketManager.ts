@@ -71,6 +71,7 @@ class WebSocketManager {
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
+      socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(socket, data))
     })
   }
 
@@ -771,6 +772,67 @@ class WebSocketManager {
     }
 
     console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
+  }
+
+  private handleDebugFillGrid(socket: Socket, data: any): void {
+    const { gameId } = data
+    const game = this.games[gameId]
+
+    if (!game) {
+      console.error("Game not found for debug fill")
+      return
+    }
+
+    console.log(`DEBUG: Filling grid for game ${gameId}`)
+
+    // Count currently filled cells
+    let totalFilled = 0
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        if (game.gameGrid[row][col] !== "") totalFilled++
+      }
+    }
+
+    // Calculate how many more to fill (target is 23 total, leaving 2 empty)
+    const targetFilled = 23
+    const toFill = targetFilled - totalFilled
+
+    console.log(`DEBUG: Currently filled: ${totalFilled}, need to fill ${toFill} more cells`)
+
+    // Fill the grid leaving only 2 empty cells
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let newlyFilled = 0
+
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        // Skip if already filled
+        if (game.gameGrid[row][col] !== "") continue
+
+        // Stop when we've filled enough new cells
+        if (newlyFilled >= toFill) break
+
+        game.gameGrid[row][col] = letters[Math.floor(Math.random() * letters.length)]
+        newlyFilled++
+      }
+      if (newlyFilled >= toFill) break
+    }
+
+    // Give both players some score
+    game.player1.score = 45
+    game.player2.score = 42
+
+    // Broadcast updated game state to both players
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("game-state-update", game)
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("game-state-update", game)
+    }
+
+    console.log(`DEBUG: Grid filled. Total ${totalFilled + newlyFilled} cells filled, 2 remaining empty`)
   }
 }
 
