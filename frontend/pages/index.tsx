@@ -56,6 +56,7 @@ const HomePage: FunctionComponent = () => {
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
   const [gameResult, setGameResult] = useState<string | null>(null)
+  const [ratingChange, setRatingChange] = useState<number>(0)
   const [wordError, setWordError] = useState<string | null>(null)
 
   const [remainingTime, setRemainingTime] = useState(0)
@@ -154,6 +155,7 @@ const HomePage: FunctionComponent = () => {
     if (socket) {
       socket.on("game-ended", (data) => {
         setGameResult(data.result)
+        setRatingChange(data.ratingChange || 0)
       })
 
       return () => {
@@ -855,6 +857,14 @@ const HomePage: FunctionComponent = () => {
         <div className="modal">
           <div className="modal-content">
             <h2>{gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}</h2>
+            <div className="mt-4 mb-4">
+              <p className="text-lg font-semibold">
+                Rating Change:{" "}
+                <span className={ratingChange > 0 ? "text-green-600" : ratingChange < 0 ? "text-red-600" : "text-gray-600"}>
+                  {ratingChange > 0 ? "+" : ""}{ratingChange}
+                </span>
+              </p>
+            </div>
             <button onClick={handleModalClose}>OK</button>
           </div>
         </div>

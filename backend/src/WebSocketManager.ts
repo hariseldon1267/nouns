@@ -672,20 +672,30 @@ class WebSocketManager {
       }
 
       // Update user stats
-      await this.updateUserStats(game.player1.id, game.player2.id, result)
+      const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
 
       // Notify players separately
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
       if (player1SocketId) {
+        const player1Result = result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw"
+        console.log(`RATING DEBUG: Sending to player1 - result: ${player1Result}, ratingChange: ${ratingChanges?.player1Change || 0}`)
         this.io
           .to(player1SocketId)
-          .emit("game-ended", { result: result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw" })
+          .emit("game-ended", {
+            result: player1Result,
+            ratingChange: ratingChanges?.player1Change || 0
+          })
       }
       if (player2SocketId) {
+        const player2Result = result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw"
+        console.log(`RATING DEBUG: Sending to player2 - result: ${player2Result}, ratingChange: ${ratingChanges?.player2Change || 0}`)
         this.io
           .to(player2SocketId)
-          .emit("game-ended", { result: result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw" })
+          .emit("game-ended", {
+            result: player2Result,
+            ratingChange: ratingChanges?.player2Change || 0
+          })
       }
 
       // Perform cleanup
@@ -700,21 +710,27 @@ class WebSocketManager {
     player1Id: string,
     player2Id: string,
     result: "draw" | "player1Wins" | "player2Wins"
-  ): Promise<void> {
+  ): Promise<{ player1Change: number; player2Change: number } | null> {
     try {
       const player1 = await User.findById(player1Id)
       const player2 = await User.findById(player2Id)
 
       if (!player1 || !player2) {
         console.error("One or both players not found for updating stats.")
-        return
+        return null
       }
+
+      const player1OldRating = player1.rating
+      const player2OldRating = player2.rating
+
+      console.log(`RATING DEBUG: Before game end - Player1: ${player1OldRating}, Player2: ${player2OldRating}, Result: ${result}`)
 
       if (result === "player1Wins") {
         player1.wins += 1
         player2.losses += 1
         // Update Elo ratings
         const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1.rating, player2.rating)
+        console.log(`RATING DEBUG: Player1 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`)
         player1.rating = winnerNewRating
         player2.rating = loserNewRating
       } else if (result === "player2Wins") {
@@ -722,6 +738,7 @@ class WebSocketManager {
         player2.wins += 1
         // Update Elo ratings
         const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2.rating, player1.rating)
+        console.log(`RATING DEBUG: Player2 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`)
         player2.rating = winnerNewRating
         player1.rating = loserNewRating
       } else {
@@ -732,8 +749,18 @@ class WebSocketManager {
 
       await player1.save()
       await player2.save()
+
+      const changes = {
+        player1Change: player1.rating - player1OldRating,
+        player2Change: player2.rating - player2OldRating
+      }
+
+      console.log(`RATING DEBUG: After save - Player1: ${player1.rating} (change: ${changes.player1Change}), Player2: ${player2.rating} (change: ${changes.player2Change})`)
+
+      return changes
     } catch (error) {
       console.error("Error updating user stats:", error)
+      return null
     }
   }
 
