@@ -5,7 +5,7 @@ import { Server as HTTPServer } from "http"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
-import { getRandomWord } from "./utils"
+import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore } from "./utils"
 import TimerManager from "./TimerManager"
 
 interface Game {
@@ -85,11 +85,12 @@ class WebSocketManager {
 
   private async getUserDetails(userId: string) {
     try {
-      const user = await User.findById(userId, "email _id").lean()
+      const user = await User.findById(userId, "email _id rating").lean()
       if (user) {
         return {
           id: user._id,
-          email: user.email
+          email: user.email,
+          rating: user.rating || 1000
         }
       } else {
         console.error(`User with ID ${userId} not found.`)
@@ -149,7 +150,7 @@ class WebSocketManager {
 
       // Filter out users who are currently in games
       const availableUserIds = onlineUserIds.filter(userId => !usersInGames.has(userId))
-      const users = await User.find({ _id: { $in: availableUserIds } }, "email").lean()
+      const users = await User.find({ _id: { $in: availableUserIds } }, "email rating").lean()
       
       // Broadcast to all connected users
       onlineUsers.forEach((socketId) => {
@@ -282,18 +283,41 @@ class WebSocketManager {
           console.log("Created new game:", JSON.stringify(games[gameId]))
           console.log("All games:", JSON.stringify(games))
 
+          // Calculate potential rating changes
+          const kFactor = 32
+          const player1Rating = inviterDetails.rating
+          const player2Rating = inviteeDetails.rating
+          const player1Expected = calculateEloExpectedScore(player1Rating, player2Rating)
+          const player2Expected = calculateEloExpectedScore(player2Rating, player1Rating)
+
+          const ratingChanges = {
+            player1: {
+              win: Math.round(kFactor * (1 - player1Expected)),
+              draw: Math.round(kFactor * (0.5 - player1Expected)),
+              loss: Math.round(kFactor * (0 - player1Expected))
+            },
+            player2: {
+              win: Math.round(kFactor * (1 - player2Expected)),
+              draw: Math.round(kFactor * (0.5 - player2Expected)),
+              loss: Math.round(kFactor * (0 - player2Expected))
+            }
+          }
+
           // Notify the inviter that the invite was accepted
           this.io.to(inviterSocketId).emit("pre-game", {
             gameId,
             player1: {
               id: data.fromUserId,
-              email: inviterDetails.email
+              email: inviterDetails.email,
+              rating: inviterDetails.rating
             },
             player2: {
               id: data.toUserId,
-              email: inviteeDetails.email
+              email: inviteeDetails.email,
+              rating: inviteeDetails.rating
             },
-            opponentUserName: inviteeDetails.email
+            opponentUserName: inviteeDetails.email,
+            ratingChanges
           })
 
           // Notify the invitee as well
@@ -301,13 +325,16 @@ class WebSocketManager {
             gameId,
             player1: {
               id: data.fromUserId,
-              email: inviterDetails.email
+              email: inviterDetails.email,
+              rating: inviterDetails.rating
             },
             player2: {
               id: data.toUserId,
-              email: inviteeDetails.email
+              email: inviteeDetails.email,
+              rating: inviteeDetails.rating
             },
-            opponentUserName: inviterDetails.email
+            opponentUserName: inviterDetails.email,
+            ratingChanges
           })
 
           // Manage invites
@@ -685,12 +712,21 @@ class WebSocketManager {
       if (result === "player1Wins") {
         player1.wins += 1
         player2.losses += 1
+        // Update Elo ratings
+        const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1.rating, player2.rating)
+        player1.rating = winnerNewRating
+        player2.rating = loserNewRating
       } else if (result === "player2Wins") {
         player1.losses += 1
         player2.wins += 1
+        // Update Elo ratings
+        const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2.rating, player1.rating)
+        player2.rating = winnerNewRating
+        player1.rating = loserNewRating
       } else {
         player1.draws += 1
         player2.draws += 1
+        // No rating change for draws
       }
 
       await player1.save()

@@ -48,6 +48,10 @@ const HomePage: FunctionComponent = () => {
   const [player1Email, setPlayer1Email] = useState("")
   const [player2Email, setPlayer2Email] = useState("")
 
+  const [player1Rating, setPlayer1Rating] = useState(1000)
+  const [player2Rating, setPlayer2Rating] = useState(1000)
+  const [ratingChanges, setRatingChanges] = useState<any>(null)
+
   const [player1Words, setPlayer1Words] = useState<string[]>([])
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
@@ -238,8 +242,13 @@ const HomePage: FunctionComponent = () => {
         console.log(data)
         setGameId(data.gameId)
         setGamePhase("preGame")
+        setPlayer1Id(data.player1.id)
+        setPlayer2Id(data.player2.id)
         setPlayer1Email(data.player1.email)
         setPlayer2Email(data.player2.email)
+        setPlayer1Rating(data.player1.rating)
+        setPlayer2Rating(data.player2.rating)
+        setRatingChanges(data.ratingChanges)
         console.log(data)
         console.log(currentUserId)
         console.log("Game ID on pre-game: ", data.gameId)
@@ -770,7 +779,21 @@ const HomePage: FunctionComponent = () => {
               />
             </div>
           )}
-          {gamePhase === "preGame" && <PreGame onReady={handleReady} onBackToLobby={handleBackToLobby} opponentReady={opponentReady} />}
+          {gamePhase === "preGame" && (
+            <PreGame
+              onReady={handleReady}
+              onBackToLobby={handleBackToLobby}
+              opponentReady={opponentReady}
+              player1Id={player1Id}
+              player2Id={player2Id}
+              player1Email={player1Email}
+              player2Email={player2Email}
+              player1Rating={player1Rating}
+              player2Rating={player2Rating}
+              ratingChanges={ratingChanges}
+              currentUserId={currentUserId}
+            />
+          )}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
               <button onClick={handleQuitGame} className="quit-game-button text-white">
