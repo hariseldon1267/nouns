@@ -71,7 +71,7 @@ class WebSocketManager {
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
-      socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(socket, data))
+      socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(data))
     })
   }
 
@@ -636,23 +636,44 @@ class WebSocketManager {
     }
   }
 
-  private handleQuitGame(data: any): void {
+  private async handleQuitGame(data: any): Promise<void> {
     const game = games[data.gameId]
     if (game) {
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
 
-      // Notify both players to return to the main menu
+      // Determine who quit (the player who sent the quit event)
+      const quitterId = data.playerId || data.userId
+      const isPlayer1Quitter = game.player1.id === quitterId
+
+      // Update ratings: quitter loses, other player wins
+      const result = isPlayer1Quitter ? "player2Wins" : "player1Wins"
+      const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
+
+      // Notify both players with appropriate results
       if (player1SocketId) {
-        this.io.to(player1SocketId).emit("game-quit")
+        const player1Result = isPlayer1Quitter ? "lose" : "win"
+        this.io.to(player1SocketId).emit("game-ended", {
+          result: player1Result,
+          ratingChange: ratingChanges?.player1Change || 0,
+          reason: isPlayer1Quitter ? "You quit the game" : "Opponent quit the game"
+        })
       }
       if (player2SocketId) {
-        this.io.to(player2SocketId).emit("game-quit")
+        const player2Result = isPlayer1Quitter ? "win" : "lose"
+        this.io.to(player2SocketId).emit("game-ended", {
+          result: player2Result,
+          ratingChange: ratingChanges?.player2Change || 0,
+          reason: isPlayer1Quitter ? "Opponent quit the game" : "You quit the game"
+        })
       }
+
+      // Stop the timer before cleanup
+      this.timerManager.clearTimer(data.gameId)
 
       // Perform cleanup
       delete games[data.gameId]
-      
+
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
     }
@@ -698,9 +719,12 @@ class WebSocketManager {
           })
       }
 
+      // Stop the timer before cleanup
+      this.timerManager.clearTimer(gameId)
+
       // Perform cleanup
       delete this.games[gameId]
-      
+
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
     }
@@ -801,7 +825,7 @@ class WebSocketManager {
     console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
   }
 
-  private handleDebugFillGrid(socket: Socket, data: any): void {
+  private handleDebugFillGrid(data: any): void {
     const { gameId } = data
     const game = this.games[gameId]
 
