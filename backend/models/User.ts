@@ -7,6 +7,7 @@ interface IUser extends Document {
   wins: number
   draws: number
   losses: number
+  rating: number
 }
 
 const userSchema = new Schema<IUser>({
@@ -30,6 +31,10 @@ const userSchema = new Schema<IUser>({
   losses: {
     type: Number,
     default: 0
+  },
+  rating: {
+    type: Number,
+    default: 1000
   }
 })
 

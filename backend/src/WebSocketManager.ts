@@ -5,7 +5,7 @@ import { Server as HTTPServer } from "http"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
-import { getRandomWord } from "./utils"
+import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore } from "./utils"
 import TimerManager from "./TimerManager"
 
 interface Game {
@@ -71,6 +71,7 @@ class WebSocketManager {
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
+      socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(data))
     })
   }
 
@@ -85,11 +86,12 @@ class WebSocketManager {
 
   private async getUserDetails(userId: string) {
     try {
-      const user = await User.findById(userId, "email _id").lean()
+      const user = await User.findById(userId, "email _id rating").lean()
       if (user) {
         return {
           id: user._id,
-          email: user.email
+          email: user.email,
+          rating: user.rating || 1000
         }
       } else {
         console.error(`User with ID ${userId} not found.`)
@@ -149,7 +151,7 @@ class WebSocketManager {
 
       // Filter out users who are currently in games
       const availableUserIds = onlineUserIds.filter(userId => !usersInGames.has(userId))
-      const users = await User.find({ _id: { $in: availableUserIds } }, "email").lean()
+      const users = await User.find({ _id: { $in: availableUserIds } }, "email rating").lean()
       
       // Broadcast to all connected users
       onlineUsers.forEach((socketId) => {
@@ -282,18 +284,41 @@ class WebSocketManager {
           console.log("Created new game:", JSON.stringify(games[gameId]))
           console.log("All games:", JSON.stringify(games))
 
+          // Calculate potential rating changes
+          const kFactor = 32
+          const player1Rating = inviterDetails.rating
+          const player2Rating = inviteeDetails.rating
+          const player1Expected = calculateEloExpectedScore(player1Rating, player2Rating)
+          const player2Expected = calculateEloExpectedScore(player2Rating, player1Rating)
+
+          const ratingChanges = {
+            player1: {
+              win: Math.round(kFactor * (1 - player1Expected)),
+              draw: Math.round(kFactor * (0.5 - player1Expected)),
+              loss: Math.round(kFactor * (0 - player1Expected))
+            },
+            player2: {
+              win: Math.round(kFactor * (1 - player2Expected)),
+              draw: Math.round(kFactor * (0.5 - player2Expected)),
+              loss: Math.round(kFactor * (0 - player2Expected))
+            }
+          }
+
           // Notify the inviter that the invite was accepted
           this.io.to(inviterSocketId).emit("pre-game", {
             gameId,
             player1: {
               id: data.fromUserId,
-              email: inviterDetails.email
+              email: inviterDetails.email,
+              rating: inviterDetails.rating
             },
             player2: {
               id: data.toUserId,
-              email: inviteeDetails.email
+              email: inviteeDetails.email,
+              rating: inviteeDetails.rating
             },
-            opponentUserName: inviteeDetails.email
+            opponentUserName: inviteeDetails.email,
+            ratingChanges
           })
 
           // Notify the invitee as well
@@ -301,13 +326,16 @@ class WebSocketManager {
             gameId,
             player1: {
               id: data.fromUserId,
-              email: inviterDetails.email
+              email: inviterDetails.email,
+              rating: inviterDetails.rating
             },
             player2: {
               id: data.toUserId,
-              email: inviteeDetails.email
+              email: inviteeDetails.email,
+              rating: inviteeDetails.rating
             },
-            opponentUserName: inviterDetails.email
+            opponentUserName: inviterDetails.email,
+            ratingChanges
           })
 
           // Manage invites
@@ -608,23 +636,44 @@ class WebSocketManager {
     }
   }
 
-  private handleQuitGame(data: any): void {
+  private async handleQuitGame(data: any): Promise<void> {
     const game = games[data.gameId]
     if (game) {
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
 
-      // Notify both players to return to the main menu
+      // Determine who quit (the player who sent the quit event)
+      const quitterId = data.playerId || data.userId
+      const isPlayer1Quitter = game.player1.id === quitterId
+
+      // Update ratings: quitter loses, other player wins
+      const result = isPlayer1Quitter ? "player2Wins" : "player1Wins"
+      const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
+
+      // Notify both players with appropriate results
       if (player1SocketId) {
-        this.io.to(player1SocketId).emit("game-quit")
+        const player1Result = isPlayer1Quitter ? "lose" : "win"
+        this.io.to(player1SocketId).emit("game-ended", {
+          result: player1Result,
+          ratingChange: ratingChanges?.player1Change || 0,
+          reason: isPlayer1Quitter ? "You quit the game" : "Opponent quit the game"
+        })
       }
       if (player2SocketId) {
-        this.io.to(player2SocketId).emit("game-quit")
+        const player2Result = isPlayer1Quitter ? "win" : "lose"
+        this.io.to(player2SocketId).emit("game-ended", {
+          result: player2Result,
+          ratingChange: ratingChanges?.player2Change || 0,
+          reason: isPlayer1Quitter ? "Opponent quit the game" : "You quit the game"
+        })
       }
+
+      // Stop the timer before cleanup
+      this.timerManager.clearTimer(data.gameId)
 
       // Perform cleanup
       delete games[data.gameId]
-      
+
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
     }
@@ -644,25 +693,38 @@ class WebSocketManager {
       }
 
       // Update user stats
-      await this.updateUserStats(game.player1.id, game.player2.id, result)
+      const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
 
       // Notify players separately
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
       if (player1SocketId) {
+        const player1Result = result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw"
+        console.log(`RATING DEBUG: Sending to player1 - result: ${player1Result}, ratingChange: ${ratingChanges?.player1Change || 0}`)
         this.io
           .to(player1SocketId)
-          .emit("game-ended", { result: result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw" })
+          .emit("game-ended", {
+            result: player1Result,
+            ratingChange: ratingChanges?.player1Change || 0
+          })
       }
       if (player2SocketId) {
+        const player2Result = result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw"
+        console.log(`RATING DEBUG: Sending to player2 - result: ${player2Result}, ratingChange: ${ratingChanges?.player2Change || 0}`)
         this.io
           .to(player2SocketId)
-          .emit("game-ended", { result: result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw" })
+          .emit("game-ended", {
+            result: player2Result,
+            ratingChange: ratingChanges?.player2Change || 0
+          })
       }
+
+      // Stop the timer before cleanup
+      this.timerManager.clearTimer(gameId)
 
       // Perform cleanup
       delete this.games[gameId]
-      
+
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
     }
@@ -672,31 +734,57 @@ class WebSocketManager {
     player1Id: string,
     player2Id: string,
     result: "draw" | "player1Wins" | "player2Wins"
-  ): Promise<void> {
+  ): Promise<{ player1Change: number; player2Change: number } | null> {
     try {
       const player1 = await User.findById(player1Id)
       const player2 = await User.findById(player2Id)
 
       if (!player1 || !player2) {
         console.error("One or both players not found for updating stats.")
-        return
+        return null
       }
+
+      const player1OldRating = player1.rating
+      const player2OldRating = player2.rating
+
+      console.log(`RATING DEBUG: Before game end - Player1: ${player1OldRating}, Player2: ${player2OldRating}, Result: ${result}`)
 
       if (result === "player1Wins") {
         player1.wins += 1
         player2.losses += 1
+        // Update Elo ratings
+        const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1.rating, player2.rating)
+        console.log(`RATING DEBUG: Player1 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`)
+        player1.rating = winnerNewRating
+        player2.rating = loserNewRating
       } else if (result === "player2Wins") {
         player1.losses += 1
         player2.wins += 1
+        // Update Elo ratings
+        const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2.rating, player1.rating)
+        console.log(`RATING DEBUG: Player2 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`)
+        player2.rating = winnerNewRating
+        player1.rating = loserNewRating
       } else {
         player1.draws += 1
         player2.draws += 1
+        // No rating change for draws
       }
 
       await player1.save()
       await player2.save()
+
+      const changes = {
+        player1Change: player1.rating - player1OldRating,
+        player2Change: player2.rating - player2OldRating
+      }
+
+      console.log(`RATING DEBUG: After save - Player1: ${player1.rating} (change: ${changes.player1Change}), Player2: ${player2.rating} (change: ${changes.player2Change})`)
+
+      return changes
     } catch (error) {
       console.error("Error updating user stats:", error)
+      return null
     }
   }
 
@@ -735,6 +823,67 @@ class WebSocketManager {
     }
 
     console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
+  }
+
+  private handleDebugFillGrid(data: any): void {
+    const { gameId } = data
+    const game = this.games[gameId]
+
+    if (!game) {
+      console.error("Game not found for debug fill")
+      return
+    }
+
+    console.log(`DEBUG: Filling grid for game ${gameId}`)
+
+    // Count currently filled cells
+    let totalFilled = 0
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        if (game.gameGrid[row][col] !== "") totalFilled++
+      }
+    }
+
+    // Calculate how many more to fill (target is 23 total, leaving 2 empty)
+    const targetFilled = 23
+    const toFill = targetFilled - totalFilled
+
+    console.log(`DEBUG: Currently filled: ${totalFilled}, need to fill ${toFill} more cells`)
+
+    // Fill the grid leaving only 2 empty cells
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let newlyFilled = 0
+
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        // Skip if already filled
+        if (game.gameGrid[row][col] !== "") continue
+
+        // Stop when we've filled enough new cells
+        if (newlyFilled >= toFill) break
+
+        game.gameGrid[row][col] = letters[Math.floor(Math.random() * letters.length)]
+        newlyFilled++
+      }
+      if (newlyFilled >= toFill) break
+    }
+
+    // Give both players some score
+    game.player1.score = 45
+    game.player2.score = 42
+
+    // Broadcast updated game state to both players
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("game-state-update", game)
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("game-state-update", game)
+    }
+
+    console.log(`DEBUG: Grid filled. Total ${totalFilled + newlyFilled} cells filled, 2 remaining empty`)
   }
 }
 
