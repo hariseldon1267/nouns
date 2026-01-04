@@ -28,8 +28,9 @@ const HomePage: FunctionComponent = () => {
   const [player2Id, setPlayer2Id] = useState<string | null>(null)
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null)
-  const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame'
+  const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame', 'afterGame'
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
+  const [showQuitConfirmation, setShowQuitConfirmation] = useState(false)
   const [gameId, setGameId] = useState("")
   const [isMyTurn, setIsMyTurn] = useState(false)
   const [turnPlayerId, setTurnPlayerId] = useState<string | null>(null)
@@ -162,6 +163,9 @@ const HomePage: FunctionComponent = () => {
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
         }
+
+        // Transition to after game screen
+        setGamePhase("afterGame")
       })
 
       return () => {
@@ -471,10 +475,21 @@ const HomePage: FunctionComponent = () => {
   }
 
   const handleQuitGame = () => {
+    // Show confirmation modal instead of immediately quitting
+    setShowQuitConfirmation(true)
+  }
+
+  const confirmQuit = () => {
+    // Actually quit the game
     if (socket) {
       socket.emit("quit-game", { gameId, playerId: currentUserId })
-      // Don't reset state here - wait for game-ended event from server
     }
+    setShowQuitConfirmation(false)
+  }
+
+  const cancelQuit = () => {
+    // Just hide the confirmation modal and continue playing
+    setShowQuitConfirmation(false)
   }
 
   const handleDebugFillGrid = () => {
@@ -484,7 +499,10 @@ const HomePage: FunctionComponent = () => {
     }
   }
 
-  const handleModalClose = () => {
+  const handleReturnToLobby = () => {
+    // Reset game state and return to lobby after game ends
+    // NOTE: We keep receivedInvites and waitingForResponse because
+    // invites may have been sent while player was on afterGame screen
     setGamePhase("lobby")
     setGameId("")
     setIsMyTurn(false)
@@ -502,9 +520,8 @@ const HomePage: FunctionComponent = () => {
     setPlayer1Id(null)
     setPlayer2Id(null)
     setOpponentReady(false)
-    setWaitingForResponse({})
-    setReceivedInvites({})
     setGameResult(null)
+    setRatingChange(0)
   }
 
   // NON SOCKET
@@ -815,21 +832,47 @@ const HomePage: FunctionComponent = () => {
               />
             </div>
           )}
+          {gamePhase === "afterGame" && (
+            <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
+              <div className="text-center max-w-2xl p-8">
+                <h2 className="text-4xl font-bold mb-8">
+                  {gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}
+                </h2>
+                <div className="mb-8 p-6 bg-gray-800 rounded-lg">
+                  <p className="text-2xl font-semibold mb-2">Rating Change</p>
+                  <p className={`text-5xl font-bold ${ratingChange > 0 ? "text-green-400" : ratingChange < 0 ? "text-red-400" : "text-gray-400"}`}>
+                    {ratingChange > 0 ? "+" : ""}{ratingChange}
+                  </p>
+                </div>
+                <button
+                  onClick={handleReturnToLobby}
+                  className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white text-lg font-semibold rounded-lg transition-colors"
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          )}
         </>
       ) : null}
-      {gameResult && (
-        <div className="modal">
-          <div className="modal-content">
-            <h2>{gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}</h2>
-            <div className="mt-4 mb-4">
-              <p className="text-lg font-semibold">
-                Rating Change:{" "}
-                <span className={ratingChange > 0 ? "text-green-600" : ratingChange < 0 ? "text-red-600" : "text-gray-600"}>
-                  {ratingChange > 0 ? "+" : ""}{ratingChange}
-                </span>
-              </p>
+      {showQuitConfirmation && (
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
+          <div className="bg-gray-800 p-8 rounded-lg text-center max-w-md">
+            <h2 className="text-2xl font-bold text-white mb-6">Are you sure you want to quit?</h2>
+            <div className="flex gap-4 justify-center">
+              <button
+                onClick={cancelQuit}
+                className="px-8 py-3 bg-green-600 hover:bg-green-700 text-white text-lg font-semibold rounded-lg transition-colors"
+              >
+                Play
+              </button>
+              <button
+                onClick={confirmQuit}
+                className="px-8 py-3 bg-red-600 hover:bg-red-700 text-white text-lg font-semibold rounded-lg transition-colors"
+              >
+                Quit
+              </button>
             </div>
-            <button onClick={handleModalClose}>OK</button>
           </div>
         </div>
       )}
