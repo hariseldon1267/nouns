@@ -16,6 +16,7 @@ interface Game {
   lastSubmittedWord: string
   status: string
   startingWord: string
+  messages: ChatMessage[]
 }
 
 interface Player {
@@ -25,6 +26,13 @@ interface Player {
   selectedCells: any[]
   words: string[]
   isReady?: boolean
+}
+
+interface ChatMessage {
+  senderId: string
+  senderEmail: string
+  message: string
+  timestamp: number
 }
 
 class WebSocketManager {
@@ -67,6 +75,7 @@ class WebSocketManager {
       socket.on("accept-invite", (data: any) => this.handleAcceptInvite(socket, data))
       socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
       socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
+      socket.on("send-chat-message", (data: any) => this.handleSendChatMessage(socket, data))
       socket.on("user-logout", () => this.handleUserLogout(socket))
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
@@ -113,23 +122,23 @@ class WebSocketManager {
   private cleanupInvitesForPlayer(playerId: string): void {
     // Remove all pending invites TO this player
     this.pendingInvites.delete(playerId)
-    
+
     // Remove all sent invites FROM this player
     this.sentInvites.delete(playerId)
-    
+
     // Remove this player from other players' sent invites
     for (let [userId, sentInvites] of this.sentInvites.entries()) {
-      const filteredInvites = sentInvites.filter(inviteUserId => inviteUserId !== playerId)
+      const filteredInvites = sentInvites.filter((inviteUserId) => inviteUserId !== playerId)
       if (filteredInvites.length === 0) {
         this.sentInvites.delete(userId)
       } else {
         this.sentInvites.set(userId, filteredInvites)
       }
     }
-    
+
     // Remove this player from other players' pending invites
     for (let [userId, pendingInvites] of this.pendingInvites.entries()) {
-      const filteredInvites = pendingInvites.filter(invite => invite.fromUserId !== playerId)
+      const filteredInvites = pendingInvites.filter((invite) => invite.fromUserId !== playerId)
       if (filteredInvites.length === 0) {
         this.pendingInvites.delete(userId)
       } else {
@@ -141,18 +150,18 @@ class WebSocketManager {
   private async broadcastOnlineUsers(): Promise<void> {
     try {
       const onlineUserIds = Array.from(onlineUsers.keys())
-      
+
       // Get user IDs that are currently in games
       const usersInGames = new Set<string>()
-      Object.values(this.games).forEach(game => {
+      Object.values(this.games).forEach((game) => {
         usersInGames.add(game.player1.id)
         usersInGames.add(game.player2.id)
       })
 
       // Filter out users who are currently in games
-      const availableUserIds = onlineUserIds.filter(userId => !usersInGames.has(userId))
+      const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
       const users = await User.find({ _id: { $in: availableUserIds } }, "email rating").lean()
-      
+
       // Broadcast to all connected users
       onlineUsers.forEach((socketId) => {
         this.io.to(socketId).emit("online-users-update", { onlineUsers: users })
@@ -189,12 +198,12 @@ class WebSocketManager {
     const gameEntry = Object.entries(games).find(
       ([, game]) => game.player1.id.toString() === userId || game.player2.id.toString() === userId
     )
-    
+
     if (gameEntry) {
       const [gameId, game] = gameEntry
       const remainingTime = this.timerManager.getRemainingTime(gameId)
       console.log(`[TIMER DEBUG] User ${userId} in game ${gameId}, remaining time: ${remainingTime}ms`)
-      
+
       if (remainingTime > 0) {
         console.log(`[TIMER DEBUG] Restoring timer for user ${userId} in game ${gameId}: ${remainingTime}ms remaining`)
         socket.emit("timer-start", { duration: remainingTime })
@@ -279,7 +288,8 @@ class WebSocketManager {
             turn: data.fromUserId,
             lastSubmittedWord: "",
             status: "inProgress",
-            startingWord: startingWord
+            startingWord: startingWord,
+            messages: []
           }
           console.log("Created new game:", JSON.stringify(games[gameId]))
           console.log("All games:", JSON.stringify(games))
@@ -340,16 +350,16 @@ class WebSocketManager {
 
           // Manage invites
           this.pendingInvites.delete(data.toUserId)
-          
+
           // Remove from sent invites
           let sentInvites = this.sentInvites.get(data.fromUserId) || []
-          sentInvites = sentInvites.filter(userId => userId !== data.toUserId)
+          sentInvites = sentInvites.filter((userId) => userId !== data.toUserId)
           if (sentInvites.length > 0) {
             this.sentInvites.set(data.fromUserId, sentInvites)
           } else {
             this.sentInvites.delete(data.fromUserId)
           }
-          
+
           this.acceptedInvites.set(data.fromUserId, {
             opponentUserId: socket.id,
             opponentUserName: inviteeDetails.email
@@ -363,7 +373,7 @@ class WebSocketManager {
           // Clean up all invites for both players
           this.cleanupInvitesForPlayer(data.fromUserId)
           this.cleanupInvitesForPlayer(data.toUserId)
-          
+
           // Notify all players about invite cleanup
           this.broadcastInviteCleanup(data.fromUserId)
           this.broadcastInviteCleanup(data.toUserId)
@@ -542,6 +552,45 @@ class WebSocketManager {
     }
   }
 
+  private handleSendChatMessage(socket: Socket, data: any): void {
+    const { gameId, message, senderId } = data
+
+    if (!senderId || !gameId || !message) return
+
+    const game = this.games[gameId]
+    if (!game) return
+
+    // Validate sender is actually a player in this game (security check)
+    const isPlayer1 = game.player1.id === senderId
+    const isPlayer2 = game.player2.id === senderId
+    if (!isPlayer1 && !isPlayer2) return
+
+    // Get sender email
+    const senderEmail = isPlayer1 ? game.player1.email : game.player2.email
+
+    // Create chat message object
+    const chatMessage: ChatMessage = {
+      senderId,
+      senderEmail,
+      message: message.trim(),
+      timestamp: Date.now()
+    }
+
+    // Add to game messages
+    game.messages.push(chatMessage)
+
+    // Emit to both players
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("receive-chat-message", chatMessage)
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("receive-chat-message", chatMessage)
+    }
+  }
+
   // Helper function to remove circular references before emitting
   private sanitizeGame(game: any): any {
     const sanitizedGame = { ...game }
@@ -550,7 +599,7 @@ class WebSocketManager {
 
   private handleCancelPreGame(data: any): void {
     console.log(`Pre-game cancelled for game ID: ${data.gameId}`)
-    
+
     const game = this.games[data.gameId]
     if (game) {
       const player1SocketId = onlineUsers.get(game.player1.id)
@@ -567,7 +616,7 @@ class WebSocketManager {
       // Clean up the game
       delete this.games[data.gameId]
       console.log(`Game ${data.gameId} removed due to pre-game cancellation`)
-      
+
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
     }
@@ -588,13 +637,13 @@ class WebSocketManager {
     if (userIdToLogout) {
       console.log(`Immediately removing user ${userIdToLogout} from online users (logout)`)
       onlineUsers.delete(userIdToLogout)
-      
+
       // Clear any pending disconnect timeout
       if (this.disconnectTimeouts.has(userIdToLogout)) {
         clearTimeout(this.disconnectTimeouts.get(userIdToLogout))
         this.disconnectTimeouts.delete(userIdToLogout)
       }
-      
+
       // Immediately broadcast updated online users list
       this.broadcastOnlineUsers()
     }
@@ -624,7 +673,7 @@ class WebSocketManager {
         this.disconnectTimeouts.delete(userIdToDisconnect)
         console.log(`User with ID ${userIdToDisconnect} removed from online users after timeout.`)
         console.log(`Current online users after removal:`, Array.from(onlineUsers.keys()))
-        
+
         // Broadcast updated online users list
         this.broadcastOnlineUsers()
       }, 10000) // Set the timeout as desired, here it's 10 seconds
@@ -700,23 +749,27 @@ class WebSocketManager {
       const player2SocketId = onlineUsers.get(game.player2.id)
       if (player1SocketId) {
         const player1Result = result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw"
-        console.log(`RATING DEBUG: Sending to player1 - result: ${player1Result}, ratingChange: ${ratingChanges?.player1Change || 0}`)
-        this.io
-          .to(player1SocketId)
-          .emit("game-ended", {
-            result: player1Result,
-            ratingChange: ratingChanges?.player1Change || 0
-          })
+        console.log(
+          `RATING DEBUG: Sending to player1 - result: ${player1Result}, ratingChange: ${
+            ratingChanges?.player1Change || 0
+          }`
+        )
+        this.io.to(player1SocketId).emit("game-ended", {
+          result: player1Result,
+          ratingChange: ratingChanges?.player1Change || 0
+        })
       }
       if (player2SocketId) {
         const player2Result = result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw"
-        console.log(`RATING DEBUG: Sending to player2 - result: ${player2Result}, ratingChange: ${ratingChanges?.player2Change || 0}`)
-        this.io
-          .to(player2SocketId)
-          .emit("game-ended", {
-            result: player2Result,
-            ratingChange: ratingChanges?.player2Change || 0
-          })
+        console.log(
+          `RATING DEBUG: Sending to player2 - result: ${player2Result}, ratingChange: ${
+            ratingChanges?.player2Change || 0
+          }`
+        )
+        this.io.to(player2SocketId).emit("game-ended", {
+          result: player2Result,
+          ratingChange: ratingChanges?.player2Change || 0
+        })
       }
 
       // Stop the timer before cleanup
@@ -747,14 +800,18 @@ class WebSocketManager {
       const player1OldRating = player1.rating
       const player2OldRating = player2.rating
 
-      console.log(`RATING DEBUG: Before game end - Player1: ${player1OldRating}, Player2: ${player2OldRating}, Result: ${result}`)
+      console.log(
+        `RATING DEBUG: Before game end - Player1: ${player1OldRating}, Player2: ${player2OldRating}, Result: ${result}`
+      )
 
       if (result === "player1Wins") {
         player1.wins += 1
         player2.losses += 1
         // Update Elo ratings
         const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1.rating, player2.rating)
-        console.log(`RATING DEBUG: Player1 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`)
+        console.log(
+          `RATING DEBUG: Player1 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`
+        )
         player1.rating = winnerNewRating
         player2.rating = loserNewRating
       } else if (result === "player2Wins") {
@@ -762,7 +819,9 @@ class WebSocketManager {
         player2.wins += 1
         // Update Elo ratings
         const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2.rating, player1.rating)
-        console.log(`RATING DEBUG: Player2 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`)
+        console.log(
+          `RATING DEBUG: Player2 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`
+        )
         player2.rating = winnerNewRating
         player1.rating = loserNewRating
       } else {
@@ -779,7 +838,9 @@ class WebSocketManager {
         player2Change: player2.rating - player2OldRating
       }
 
-      console.log(`RATING DEBUG: After save - Player1: ${player1.rating} (change: ${changes.player1Change}), Player2: ${player2.rating} (change: ${changes.player2Change})`)
+      console.log(
+        `RATING DEBUG: After save - Player1: ${player1.rating} (change: ${changes.player1Change}), Player2: ${player2.rating} (change: ${changes.player2Change})`
+      )
 
       return changes
     } catch (error) {

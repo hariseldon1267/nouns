@@ -14,6 +14,13 @@ const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4
 
 const gridArray = Array.from({ length: 5 }, () => Array(5).fill(""))
 
+interface ChatMessage {
+  senderId: string
+  senderEmail: string
+  message: string
+  timestamp: number
+}
+
 const HomePage: FunctionComponent = () => {
   const router = useRouter()
 
@@ -59,6 +66,11 @@ const HomePage: FunctionComponent = () => {
   const [gameResult, setGameResult] = useState<string | null>(null)
   const [ratingChange, setRatingChange] = useState<number>(0)
   const [wordError, setWordError] = useState<string | null>(null)
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatOpen, setChatOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [messageInput, setMessageInput] = useState("")
 
   const [remainingTime, setRemainingTime] = useState(0)
   const timerWorkerRef = useRef<Worker | null>(null)
@@ -163,6 +175,11 @@ const HomePage: FunctionComponent = () => {
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
         }
+
+        // Clear chat
+        setChatMessages([])
+        setUnreadCount(0)
+        setChatOpen(false)
 
         // Transition to after game screen
         setGamePhase("afterGame")
@@ -299,6 +316,9 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Score(data.gameData.player2.score)
         setPlayer1Words(data.gameData.player1.words)
         setPlayer2Words(data.gameData.player2.words)
+        setChatMessages([])
+        setUnreadCount(0)
+        setChatOpen(false)
         console.log("Is it my turn?", isMyTurn)
         console.log("current turn from BE ", data.gameData.turn)
         console.log("current turn from FE ", currentUserId)
@@ -321,6 +341,12 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Words(game.player2.words) // Update player2's submitted words
         setPlayer1Id(game.player1.id) // Ensure player1Id is set
         setPlayer2Id(game.player2.id) // Ensure player2Id is set
+
+        // Restore chat messages if they exist (reconnection scenario)
+        if (game.messages) {
+          setChatMessages(game.messages)
+        }
+
         console.log("Updated Game State:", game)
       })
 
@@ -361,6 +387,16 @@ const HomePage: FunctionComponent = () => {
         setTimeout(() => setWordError(null), 3000)
       })
 
+      newSocket.on("receive-chat-message", (chatMessage: ChatMessage) => {
+        setChatMessages((prev) => [...prev, chatMessage])
+        setChatOpen((isOpen) => {
+          if (!isOpen) {
+            setUnreadCount((count) => count + 1)
+          }
+          return isOpen
+        })
+      })
+
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
@@ -375,6 +411,7 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("turn-expired")
         newSocket.off("timer-update")
         newSocket.off("submit-word-failure")
+        newSocket.off("receive-chat-message")
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
         }
@@ -522,6 +559,26 @@ const HomePage: FunctionComponent = () => {
     setOpponentReady(false)
     setGameResult(null)
     setRatingChange(0)
+  }
+
+  const sendChatMessage = () => {
+    if (!messageInput.trim() || !socket || !gameId || !currentUserId) return
+
+    socket.emit("send-chat-message", {
+      gameId,
+      message: messageInput,
+      senderId: currentUserId
+    })
+
+    setMessageInput("")
+  }
+
+  const toggleChat = () => {
+    setChatOpen(!chatOpen)
+    if (!chatOpen) {
+      // Opening chat - clear unread count
+      setUnreadCount(0)
+    }
   }
 
   // NON SOCKET
@@ -830,6 +887,20 @@ const HomePage: FunctionComponent = () => {
                 player2Id={player2Id}
                 currentTurnPlayerId={turnPlayerId}
               />
+              {/* Chat toggle button with unread counter */}
+              <button
+                onClick={toggleChat}
+                className="fixed top-4 right-4 bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-full shadow-lg z-40 relative"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
             </div>
           )}
           {gamePhase === "afterGame" && (
@@ -879,6 +950,57 @@ const HomePage: FunctionComponent = () => {
       {wordError && (
         <div className="fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-red-600 text-white px-4 py-2 rounded-lg shadow-lg z-50">
           {wordError}
+        </div>
+      )}
+      {chatOpen && gamePhase === "inGame" && (
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
+          <div className="bg-gray-800 rounded-lg w-full max-w-2xl h-3/4 flex flex-col">
+            {/* Header */}
+            <div className="flex justify-between items-center p-4 border-b border-gray-700">
+              <h2 className="text-xl font-bold text-white">Chat</h2>
+              <button onClick={toggleChat} className="text-gray-400 hover:text-white">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Messages area */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {chatMessages.map((msg, index) => {
+                const isCurrentUser = msg.senderId === currentUserId
+                return (
+                  <div key={index} className={`flex ${isCurrentUser ? "justify-end" : "justify-start"}`}>
+                    <div
+                      className={`max-w-xs px-4 py-2 rounded-lg ${
+                        isCurrentUser ? "bg-blue-600 text-white" : "bg-gray-700 text-white"
+                      }`}
+                    >
+                      <div className="text-xs opacity-75 mb-1">{msg.senderEmail}</div>
+                      <div>{msg.message}</div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Input area */}
+            <div className="p-4 border-t border-gray-700">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  onKeyPress={(e) => e.key === "Enter" && sendChatMessage()}
+                  placeholder="Type a message..."
+                  className="flex-1 bg-gray-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button onClick={sendChatMessage} className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg">
+                  Send
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
