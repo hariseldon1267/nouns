@@ -1,0 +1,3 @@
+    - john@test.com / password123
+    - jane@test.com / password123
+    - test@test.com / test123
