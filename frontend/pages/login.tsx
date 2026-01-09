@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/router';
+import { getGuestData, createGuest } from '../utils/guestStorage';
 
 const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
@@ -35,6 +36,11 @@ const LoginPage = () => {
       });
   };
 
+  const handlePlayAsGuest = () => {
+    const guestData = getGuestData() || createGuest();
+    router.push('/');
+  };
+
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
       <h1 className="text-2xl font-bold mb-4">Login</h1>
@@ -67,10 +73,22 @@ const LoginPage = () => {
             required
             />
         </div>
-        <button type="submit" className="bg-blue-500 text-white p-2 rounded hover:bg-blue-600">
+        <button type="submit" className="bg-blue-500 text-white p-2 rounded hover:bg-blue-600 w-full">
           Login
         </button>
+        <div className="mt-4 text-center text-sm text-gray-600">
+          Don't have an account?{' '}
+          <a href="/register" className="text-blue-500 hover:underline">
+            Register here
+          </a>
+        </div>
       </form>
+      <button
+        onClick={handlePlayAsGuest}
+        className="mt-4 w-full max-w-sm py-2 bg-gray-600 hover:bg-gray-700 text-white rounded"
+      >
+        Play as Guest
+      </button>
     </div>
   );
 };

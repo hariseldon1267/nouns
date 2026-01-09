@@ -94,6 +94,16 @@ class WebSocketManager {
   }
 
   private async getUserDetails(userId: string) {
+    // Handle guests (no DB lookup needed)
+    if (userId.startsWith('guest-')) {
+      return {
+        id: userId,
+        email: `Guest-${userId.slice(-6)}`,
+        rating: 1000
+      }
+    }
+
+    // Regular user DB fetch
     try {
       const user = await User.findById(userId, "email _id rating").lean()
       if (user) {
@@ -151,6 +161,10 @@ class WebSocketManager {
     try {
       const onlineUserIds = Array.from(onlineUsers.keys())
 
+      // Separate guests and registered users
+      const guestIds = onlineUserIds.filter((id) => id.startsWith('guest-'))
+      const registeredIds = onlineUserIds.filter((id) => !id.startsWith('guest-'))
+
       // Get user IDs that are currently in games
       const usersInGames = new Set<string>()
       Object.values(this.games).forEach((game) => {
@@ -159,12 +173,26 @@ class WebSocketManager {
       })
 
       // Filter out users who are currently in games
-      const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
-      const users = await User.find({ _id: { $in: availableUserIds } }, "email rating").lean()
+      const availableRegisteredIds = registeredIds.filter((userId) => !usersInGames.has(userId))
+      const availableGuestIds = guestIds.filter((userId) => !usersInGames.has(userId))
 
-      // Broadcast to all connected users
+      // Fetch registered users from DB
+      const registeredUsers = await User.find(
+        { _id: { $in: availableRegisteredIds } },
+        "email rating"
+      ).lean()
+
+      // Create guest user objects (no DB)
+      const guestUsers = availableGuestIds.map((guestId) => ({
+        _id: guestId,
+        email: `Guest-${guestId.slice(-6)}`,
+        rating: 1000 // Default guest rating (actual rating stored in frontend localStorage)
+      }))
+
+      // Combine and broadcast
+      const allUsers = [...registeredUsers, ...guestUsers]
       onlineUsers.forEach((socketId) => {
-        this.io.to(socketId).emit("online-users-update", { onlineUsers: users })
+        this.io.to(socketId).emit("online-users-update", { onlineUsers: allUsers })
       })
     } catch (error) {
       console.error("Error broadcasting online users:", error)
@@ -174,6 +202,13 @@ class WebSocketManager {
   private handleUserConnected(socket: Socket, userId: string): void {
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
     onlineUsers.set(userId, socket.id)
+
+    // Skip invite restoration and game reconnection for guests
+    if (userId.startsWith('guest-')) {
+      console.log('Guest user connected, skipping invite restoration and DB operations')
+      this.broadcastOnlineUsers()
+      return
+    }
 
     const receivedInvites = this.pendingInvites.get(userId)
     if (receivedInvites) {
@@ -789,6 +824,91 @@ class WebSocketManager {
     result: "draw" | "player1Wins" | "player2Wins"
   ): Promise<{ player1Change: number; player2Change: number } | null> {
     try {
+      const isPlayer1Guest = player1Id.startsWith('guest-')
+      const isPlayer2Guest = player2Id.startsWith('guest-')
+
+      // If both are guests, calculate rating changes but don't save to DB
+      if (isPlayer1Guest && isPlayer2Guest) {
+        console.log('Both players are guests, calculating rating changes without DB save')
+        const player1OldRating = 1000  // Guests start at 1000
+        const player2OldRating = 1000
+
+        if (result === "player1Wins") {
+          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1OldRating, player2OldRating)
+          return {
+            player1Change: winnerNewRating - player1OldRating,
+            player2Change: loserNewRating - player2OldRating
+          }
+        } else if (result === "player2Wins") {
+          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2OldRating, player1OldRating)
+          return {
+            player1Change: loserNewRating - player1OldRating,
+            player2Change: winnerNewRating - player2OldRating
+          }
+        } else {
+          // Draw - no rating change
+          return { player1Change: 0, player2Change: 0 }
+        }
+      }
+
+      // If one is guest, update only the registered user
+      if (isPlayer1Guest || isPlayer2Guest) {
+        console.log('One player is guest, updating only registered user')
+        const registeredUserId = isPlayer1Guest ? player2Id : player1Id
+        const registeredUser = await User.findById(registeredUserId)
+
+        if (!registeredUser) {
+          console.error("Registered user not found for updating stats.")
+          return null
+        }
+
+        const oldRating = registeredUser.rating
+
+        // Determine if registered user won, lost, or drew
+        const registeredUserWon = (isPlayer1Guest && result === "player2Wins") || (isPlayer2Guest && result === "player1Wins")
+        const registeredUserLost = (isPlayer1Guest && result === "player1Wins") || (isPlayer2Guest && result === "player2Wins")
+
+        if (registeredUserWon) {
+          registeredUser.wins += 1
+          const { winnerNewRating } = calculateNewEloRatings(registeredUser.rating, 1000)
+          registeredUser.rating = winnerNewRating
+        } else if (registeredUserLost) {
+          registeredUser.losses += 1
+          const { loserNewRating } = calculateNewEloRatings(1000, registeredUser.rating)
+          registeredUser.rating = loserNewRating
+        } else {
+          registeredUser.draws += 1
+          // No rating change for draws
+        }
+
+        await registeredUser.save()
+
+        const registeredUserRatingChange = registeredUser.rating - oldRating
+
+        // Calculate guest's rating change (guest rating assumed to be 1000)
+        const guestOldRating = 1000
+        let guestRatingChange = 0
+
+        if (registeredUserWon) {
+          // Guest lost
+          const { loserNewRating } = calculateNewEloRatings(registeredUser.rating, guestOldRating)
+          guestRatingChange = loserNewRating - guestOldRating
+        } else if (registeredUserLost) {
+          // Guest won
+          const { winnerNewRating } = calculateNewEloRatings(guestOldRating, registeredUser.rating)
+          guestRatingChange = winnerNewRating - guestOldRating
+        } else {
+          // Draw - no rating change
+          guestRatingChange = 0
+        }
+
+        return {
+          player1Change: isPlayer1Guest ? guestRatingChange : registeredUserRatingChange,
+          player2Change: isPlayer2Guest ? guestRatingChange : registeredUserRatingChange
+        }
+      }
+
+      // Both are registered users - existing logic
       const player1 = await User.findById(player1Id)
       const player2 = await User.findById(player2Id)
 

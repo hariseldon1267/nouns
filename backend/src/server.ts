@@ -99,6 +99,33 @@ router.post("/register", async (req, res) => {
     res.status(400).send(error)
   }
 })
+
+router.post("/register-guest", async (req, res) => {
+  try {
+    const { email, password, guestStats } = req.body
+
+    // Validate guest stats
+    if (!guestStats) {
+      return res.status(400).send({ error: "Guest stats are required" })
+    }
+
+    // Create user with guest stats
+    const user = new User({
+      email,
+      password,
+      rating: guestStats.rating || 1000,
+      wins: guestStats.wins || 0,
+      losses: guestStats.losses || 0,
+      draws: guestStats.draws || 0
+    })
+
+    await user.save()
+    res.status(201).send({ user: { _id: user._id, email: user.email } })
+  } catch (error) {
+    res.status(400).send(error)
+  }
+})
+
 module.exports = router
 
 router.post("/login", passport.authenticate("local"), (req, res) => {
@@ -124,7 +151,9 @@ app.get("/logout", async (req, res) => {
   // Broadcast updated online users list to all connected users
   try {
     const onlineUserIds = Array.from(onlineUsers.keys())
-    const users = await User.find({ _id: { $in: onlineUserIds } }, "email").lean()
+    // Filter out guest users (they don't exist in the database)
+    const realUserIds = onlineUserIds.filter(id => !id.startsWith('guest-'))
+    const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
     console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
 
     onlineUsers.forEach((socketId) => {
@@ -180,8 +209,11 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   // Filter out users who are currently in games
   const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
 
+  // Filter out guest users (they don't exist in the database)
+  const realUserIds = availableUserIds.filter(id => !id.startsWith('guest-'))
+
   // Fetch the usernames or emails based on the available user IDs
-  const users = await User.find({ _id: { $in: availableUserIds } }, "email") // This will fetch only the email field for the available users
+  const users = await User.find({ _id: { $in: realUserIds } }, "email") // This will fetch only the email field for the available users
 
   res.json({ onlineUsers: users })
 })

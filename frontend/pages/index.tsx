@@ -8,6 +8,7 @@ import GameEndModal from "../components/GameEndModal"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
+import { getGuestData, createGuest, updateGuestStats, isGuest as checkIsGuest } from "../utils/guestStorage"
 // const TimerWorker = require("/workers/timerWorker.worker.js").default
 
 const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
@@ -30,6 +31,7 @@ const HomePage: FunctionComponent = () => {
   const [opponentReady, setOpponentReady] = useState(false)
 
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isGuest, setIsGuest] = useState(false)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [player1Id, setPlayer1Id] = useState<string | null>(null)
   const [player2Id, setPlayer2Id] = useState<string | null>(null)
@@ -77,6 +79,17 @@ const HomePage: FunctionComponent = () => {
 
   // Authentication
   useEffect(() => {
+    // Check for guest first
+    const guestData = getGuestData()
+    if (guestData) {
+      setIsGuest(true)
+      setIsAuthenticated(true)
+      setCurrentUserId(guestData.guestId)
+      setCurrentUserEmail(`Guest-${guestData.guestId.slice(-6)}`)
+      return
+    }
+
+    // Check regular authentication
     fetch(`${baseUrl}/api/isAuthenticated`, { method: "GET", credentials: "include" })
       .then((res) => {
         console.log("Response from /api/isAuthenticated:", res)
@@ -93,8 +106,10 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch authentication status:", error))
   }, [])
 
-  // Get current user
+  // Get current user (skip for guests as they're already set)
   useEffect(() => {
+    if (isGuest) return
+
     fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
       .then((res) => {
         console.log("Response from /api/currentUserData:", res) // Add this line
@@ -106,7 +121,7 @@ const HomePage: FunctionComponent = () => {
         setCurrentUserEmail(data.email)
       })
       .catch((error) => console.error("Failed to fetch user ID:", error))
-  }, [])
+  }, [isGuest])
 
   // Get online users
   useEffect(() => {
@@ -170,6 +185,21 @@ const HomePage: FunctionComponent = () => {
         console.log("Game ended:", data)
         setGameResult(data.result)
         setRatingChange(data.ratingChange || 0)
+
+        // Update guest stats if guest
+        if (isGuest) {
+          const guestData = getGuestData()
+          if (guestData) {
+            const updates: any = { rating: guestData.rating + (data.ratingChange || 0) }
+
+            if (data.result === 'win') updates.wins = guestData.wins + 1
+            else if (data.result === 'lose') updates.losses = guestData.losses + 1
+            else updates.draws = guestData.draws + 1
+
+            updateGuestStats(updates)
+            console.log('Updated guest stats:', updates)
+          }
+        }
 
         // Stop the timer
         if (timerWorkerRef.current) {
@@ -811,6 +841,14 @@ const HomePage: FunctionComponent = () => {
     <div>
       {isAuthenticated ? (
         <>
+          {isGuest && gamePhase === "lobby" && (
+            <div className="fixed top-0 left-0 right-0 bg-yellow-500 text-black py-2 px-4 text-center z-50 font-semibold">
+              <span>You're playing as a guest. </span>
+              <a href="/register" className="underline font-bold hover:text-gray-800">
+                Sign up to save your progress
+              </a>
+            </div>
+          )}
           {gamePhase === "lobby" && (
             <div>
               <button onClick={handleLogout} className="absolute top-4 left-4 bg-transparent border-none p-0 text-white cursor-pointer hover:opacity-70">
