@@ -8,6 +8,7 @@ import GameEndModal from "../components/GameEndModal"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
+import { getGuestData, createGuest, updateGuestStats, isGuest as checkIsGuest, clearGuestData } from "../utils/guestStorage"
 // const TimerWorker = require("/workers/timerWorker.worker.js").default
 
 const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
@@ -30,6 +31,7 @@ const HomePage: FunctionComponent = () => {
   const [opponentReady, setOpponentReady] = useState(false)
 
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isGuest, setIsGuest] = useState(false)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [player1Id, setPlayer1Id] = useState<string | null>(null)
   const [player2Id, setPlayer2Id] = useState<string | null>(null)
@@ -77,6 +79,7 @@ const HomePage: FunctionComponent = () => {
 
   // Authentication
   useEffect(() => {
+    // Check regular authentication first
     fetch(`${baseUrl}/api/isAuthenticated`, { method: "GET", credentials: "include" })
       .then((res) => {
         console.log("Response from /api/isAuthenticated:", res)
@@ -85,16 +88,34 @@ const HomePage: FunctionComponent = () => {
       .then((data) => {
         console.log("Data from /api/isAuthenticated:", data)
         if (data.isAuthenticated) {
+          // User is logged in as registered user
           setIsAuthenticated(true)
+          setIsGuest(false)
+          // Clear any leftover guest data
+          const guestData = getGuestData()
+          if (guestData) {
+            clearGuestData()
+          }
         } else {
-          router.push("/login")
+          // Not authenticated as registered user, check for guest
+          const guestData = getGuestData()
+          if (guestData) {
+            setIsGuest(true)
+            setIsAuthenticated(true)
+            setCurrentUserId(guestData.guestId)
+            setCurrentUserEmail(`Guest-${guestData.guestId.slice(-6)}`)
+          } else {
+            router.push("/login")
+          }
         }
       })
       .catch((error) => console.error("Failed to fetch authentication status:", error))
   }, [])
 
-  // Get current user
+  // Get current user (skip for guests as they're already set)
   useEffect(() => {
+    if (isGuest) return
+
     fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
       .then((res) => {
         console.log("Response from /api/currentUserData:", res) // Add this line
@@ -106,17 +127,21 @@ const HomePage: FunctionComponent = () => {
         setCurrentUserEmail(data.email)
       })
       .catch((error) => console.error("Failed to fetch user ID:", error))
-  }, [])
+  }, [isGuest])
 
-  // Get online users
+  // Get online users (only after authentication is complete)
   useEffect(() => {
+    if (!isAuthenticated) return
+
+    console.log("[ONLINE USERS] Fetching initial online users list")
     fetch(`${baseUrl}/api/getOnlineUsers`, { method: "GET", credentials: "include" })
       .then((res) => res.json())
       .then((data) => {
-        setOnlineUsers(data.onlineUsers)
+        console.log("[ONLINE USERS] Initial fetch result:", data)
+        setOnlineUsers(data.onlineUsers || [])
       })
       .catch((error) => console.error("Failed to fetch online users:", error))
-  }, [])
+  }, [isAuthenticated])
 
   // Get current game state
   useEffect(() => {
@@ -171,6 +196,21 @@ const HomePage: FunctionComponent = () => {
         setGameResult(data.result)
         setRatingChange(data.ratingChange || 0)
 
+        // Update guest stats if guest
+        if (isGuest) {
+          const guestData = getGuestData()
+          if (guestData) {
+            const updates: any = { rating: guestData.rating + (data.ratingChange || 0) }
+
+            if (data.result === 'win') updates.wins = guestData.wins + 1
+            else if (data.result === 'lose') updates.losses = guestData.losses + 1
+            else updates.draws = guestData.draws + 1
+
+            updateGuestStats(updates)
+            console.log('Updated guest stats:', updates)
+          }
+        }
+
         // Stop the timer
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
@@ -219,8 +259,16 @@ const HomePage: FunctionComponent = () => {
         console.log(`Socket connected with ID: ${newSocket.id}`)
         console.log(`[TIMER DEBUG] Timer worker available: ${!!timerWorkerRef.current}`)
         if (currentUserId) {
-          newSocket.emit("user-connected", currentUserId)
-          console.log(`Emitted 'user-connected' for user ID: ${currentUserId}`)
+          // Send rating for guests
+          if (isGuest) {
+            const guestData = getGuestData()
+            const rating = guestData?.rating || 1000
+            newSocket.emit("user-connected", { userId: currentUserId, rating })
+            console.log(`Emitted 'user-connected' for guest ID: ${currentUserId}, rating: ${rating}`)
+          } else {
+            newSocket.emit("user-connected", currentUserId)
+            console.log(`Emitted 'user-connected' for user ID: ${currentUserId}`)
+          }
 
           // Fetch the current user's email
           fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
@@ -247,7 +295,9 @@ const HomePage: FunctionComponent = () => {
       })
 
       newSocket.on("online-users-update", (data) => {
-        console.log(`Online users updated:`, data)
+        console.log(`[ONLINE USERS] Received update:`, data)
+        console.log(`[ONLINE USERS] Count:`, data.onlineUsers?.length || 0)
+        console.log(`[ONLINE USERS] Users:`, data.onlineUsers?.map((u: any) => ({ id: u._id, email: u.email })))
         setOnlineUsers(data.onlineUsers)
       })
 
@@ -518,8 +568,12 @@ const HomePage: FunctionComponent = () => {
 
   const confirmQuit = () => {
     // Actually quit the game
-    if (socket) {
+    console.log("Quit game clicked - gameId:", gameId, "playerId:", currentUserId, "socket:", !!socket)
+    if (socket && gameId && currentUserId) {
       socket.emit("quit-game", { gameId, playerId: currentUserId })
+      console.log("Quit event emitted successfully")
+    } else {
+      console.error("Cannot quit - missing required data:", { socket: !!socket, gameId, currentUserId })
     }
     setShowQuitConfirmation(false)
   }
@@ -811,6 +865,14 @@ const HomePage: FunctionComponent = () => {
     <div>
       {isAuthenticated ? (
         <>
+          {isGuest && gamePhase === "lobby" && (
+            <div className="fixed top-0 left-0 right-0 bg-yellow-500 text-black py-2 px-4 text-center z-50 font-semibold">
+              <span>You're playing as a guest. </span>
+              <a href="/register" className="underline font-bold hover:text-gray-800">
+                Sign up to save your progress
+              </a>
+            </div>
+          )}
           {gamePhase === "lobby" && (
             <div>
               <button onClick={handleLogout} className="absolute top-4 left-4 bg-transparent border-none p-0 text-white cursor-pointer hover:opacity-70">

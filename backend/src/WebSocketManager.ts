@@ -44,6 +44,9 @@ class WebSocketManager {
   private disconnectTimeouts: Map<string, NodeJS.Timeout>
   private timerManager: TimerManager
   private timerDuration: number = 90000 // 90 seconds in milliseconds
+  private guestRatings: Map<string, number> = new Map() // Store guest ratings
+  private guestStats: Map<string, { wins: number; losses: number; draws: number }> = new Map() // Store guest W/L/D
+  private guestLastActivity: Map<string, number> = new Map() // Track last activity timestamp
 
   constructor(httpServer: HTTPServer) {
     this.io = new SocketIOServer(httpServer, {
@@ -59,6 +62,24 @@ class WebSocketManager {
     this.disconnectTimeouts = new Map()
     this.timerManager = new TimerManager()
     this.setupEvents()
+    this.startGuestDataCleanup()
+  }
+
+  // Periodically clean up stale guest data (24 hours of inactivity)
+  private startGuestDataCleanup(): void {
+    setInterval(() => {
+      const now = Date.now()
+      const staleThreshold = 24 * 60 * 60 * 1000 // 24 hours
+
+      for (const [guestId, lastActivity] of this.guestLastActivity.entries()) {
+        if (now - lastActivity > staleThreshold) {
+          this.guestRatings.delete(guestId)
+          this.guestStats.delete(guestId)
+          this.guestLastActivity.delete(guestId)
+          console.log(`Cleaned up stale guest data for ${guestId} (inactive for >24h)`)
+        }
+      }
+    }, 60 * 60 * 1000) // Run cleanup every hour
   }
 
   // FOR TESTS //
@@ -67,10 +88,30 @@ class WebSocketManager {
   }
   // FOR TESTS //
 
+  // Get guest rating
+  getGuestRating(guestId: string): number {
+    return this.guestRatings.get(guestId) || 1000
+  }
+
+  // Get guest stats (wins/losses/draws)
+  getGuestStats(guestId: string): { rating: number; wins: number; losses: number; draws: number } {
+    const rating = this.guestRatings.get(guestId) || 1000
+    const stats = this.guestStats.get(guestId) || { wins: 0, losses: 0, draws: 0 }
+    return { rating, ...stats }
+  }
+
+  // Clear guest data after successful registration
+  clearGuestData(guestId: string): void {
+    this.guestRatings.delete(guestId)
+    this.guestStats.delete(guestId)
+    this.guestLastActivity.delete(guestId)
+    console.log(`Cleared guest data for ${guestId} after registration`)
+  }
+
   private setupEvents(): void {
     this.io.on("connection", (socket: Socket) => {
       console.log("User connected:", socket.id)
-      socket.on("user-connected", (userId: string) => this.handleUserConnected(socket, userId))
+      socket.on("user-connected", (data: any) => this.handleUserConnected(socket, data))
       socket.on("send-invite", (data: any) => this.handleSendInvite(socket, data))
       socket.on("accept-invite", (data: any) => this.handleAcceptInvite(socket, data))
       socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
@@ -94,6 +135,16 @@ class WebSocketManager {
   }
 
   private async getUserDetails(userId: string) {
+    // Handle guests (no DB lookup needed)
+    if (userId.startsWith('guest-')) {
+      return {
+        id: userId,
+        email: `Guest-${userId.slice(-6)}`,
+        rating: this.guestRatings.get(userId) || 1000
+      }
+    }
+
+    // Regular user DB fetch
     try {
       const user = await User.findById(userId, "email _id rating").lean()
       if (user) {
@@ -151,6 +202,10 @@ class WebSocketManager {
     try {
       const onlineUserIds = Array.from(onlineUsers.keys())
 
+      // Separate guests and registered users
+      const guestIds = onlineUserIds.filter((id) => id.startsWith('guest-'))
+      const registeredIds = onlineUserIds.filter((id) => !id.startsWith('guest-'))
+
       // Get user IDs that are currently in games
       const usersInGames = new Set<string>()
       Object.values(this.games).forEach((game) => {
@@ -159,21 +214,69 @@ class WebSocketManager {
       })
 
       // Filter out users who are currently in games
-      const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
-      const users = await User.find({ _id: { $in: availableUserIds } }, "email rating").lean()
+      const availableRegisteredIds = registeredIds.filter((userId) => !usersInGames.has(userId))
+      const availableGuestIds = guestIds.filter((userId) => !usersInGames.has(userId))
 
-      // Broadcast to all connected users
-      onlineUsers.forEach((socketId) => {
-        this.io.to(socketId).emit("online-users-update", { onlineUsers: users })
+      // Fetch registered users from DB
+      const registeredUsers = await User.find(
+        { _id: { $in: availableRegisteredIds } },
+        "email rating"
+      ).lean()
+
+      // Create guest user objects (no DB)
+      const guestUsers = availableGuestIds.map((guestId) => ({
+        _id: guestId,
+        email: `Guest-${guestId.slice(-6)}`,
+        rating: this.guestRatings.get(guestId) || 1000 // Use stored rating or default to 1000
+      }))
+
+      // Combine and broadcast
+      const allUsers = [...registeredUsers, ...guestUsers]
+      console.log("BROADCAST ONLINE USERS - Broadcasting to sockets:", {
+        totalOnline: onlineUserIds.length,
+        registeredCount: registeredUsers.length,
+        guestCount: guestUsers.length,
+        totalAvailable: allUsers.length,
+        userIds: onlineUserIds,
+        allUsers: allUsers.map(u => ({ id: u._id, email: u.email }))
       })
+      onlineUsers.forEach((socketId) => {
+        this.io.to(socketId).emit("online-users-update", { onlineUsers: allUsers })
+      })
+      console.log("BROADCAST ONLINE USERS - Sent to", onlineUsers.size, "connected sockets")
     } catch (error) {
       console.error("Error broadcasting online users:", error)
     }
   }
 
-  private handleUserConnected(socket: Socket, userId: string): void {
+  private handleUserConnected(socket: Socket, data: any): void {
+    // Handle both old format (string) and new format (object)
+    const userId = typeof data === 'string' ? data : data.userId
+    const guestRating = typeof data === 'object' ? data.rating : undefined
+
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
     onlineUsers.set(userId, socket.id)
+
+    // Clear the disconnect timeout if it exists (for both guests and registered users)
+    if (this.disconnectTimeouts.has(userId)) {
+      clearTimeout(this.disconnectTimeouts.get(userId))
+      this.disconnectTimeouts.delete(userId)
+      console.log(`Cleared disconnect timeout for user ID ${userId}`)
+    }
+
+    // Skip invite restoration and game reconnection for guests
+    if (userId.startsWith('guest-')) {
+      console.log('Guest user connected, skipping invite restoration and DB operations')
+      // Store guest rating if provided
+      if (guestRating !== undefined) {
+        this.guestRatings.set(userId, guestRating)
+        console.log(`Stored guest rating for ${userId}: ${guestRating}`)
+      }
+      // Update last activity timestamp
+      this.guestLastActivity.set(userId, Date.now())
+      this.broadcastOnlineUsers()
+      return
+    }
 
     const receivedInvites = this.pendingInvites.get(userId)
     if (receivedInvites) {
@@ -185,13 +288,6 @@ class WebSocketManager {
     const sentInvites = this.sentInvites.get(userId)
     if (sentInvites) {
       socket.emit("sent-invites", { sentInviteUserIds: sentInvites })
-    }
-
-    // Clear the disconnect timeout if it exists
-    if (this.disconnectTimeouts.has(userId)) {
-      clearTimeout(this.disconnectTimeouts.get(userId))
-      this.disconnectTimeouts.delete(userId)
-      console.log(`Cleared disconnect timeout for user ID ${userId}`)
     }
 
     // Check if user is in an active game and restore timer state
@@ -427,6 +523,14 @@ class WebSocketManager {
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
 
+      console.log(`Both players ready - looking up socket IDs:`, {
+        player1Id: game.player1.id,
+        player1SocketId,
+        player2Id: game.player2.id,
+        player2SocketId,
+        allOnlineUsers: Array.from(onlineUsers.entries())
+      })
+
       if (player1SocketId && player2SocketId) {
         // Emit an event to both players to start the game using their socket IDs
         this.io.to(player1SocketId).emit("game-start", { gameId, gameData: game })
@@ -445,7 +549,12 @@ class WebSocketManager {
         this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
         this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
       } else {
-        console.error("One or both players' socket IDs not found.")
+        console.error("One or both players' socket IDs not found.", {
+          player1Id: game.player1.id,
+          player1SocketFound: !!player1SocketId,
+          player2Id: game.player2.id,
+          player2SocketFound: !!player2SocketId
+        })
       }
     } else {
       console.log(`Waiting for both players to be ready. Game ID: ${gameId}`)
@@ -638,6 +747,14 @@ class WebSocketManager {
       console.log(`Immediately removing user ${userIdToLogout} from online users (logout)`)
       onlineUsers.delete(userIdToLogout)
 
+      // Clear guest data if guest
+      if (userIdToLogout.startsWith('guest-')) {
+        this.guestRatings.delete(userIdToLogout)
+        this.guestStats.delete(userIdToLogout)
+        this.guestLastActivity.delete(userIdToLogout)
+        console.log(`Cleared guest data for ${userIdToLogout}`)
+      }
+
       // Clear any pending disconnect timeout
       if (this.disconnectTimeouts.has(userIdToLogout)) {
         clearTimeout(this.disconnectTimeouts.get(userIdToLogout))
@@ -671,6 +788,16 @@ class WebSocketManager {
         console.log(`Timeout expired, removing user ${userIdToDisconnect} from online users`)
         onlineUsers.delete(userIdToDisconnect)
         this.disconnectTimeouts.delete(userIdToDisconnect)
+
+        // DON'T clear guest data on disconnect - preserve it for potential registration
+        // Guest data will be cleared on:
+        // 1. Explicit logout (user-logout event)
+        // 2. Successful registration
+        // This allows guests to disconnect and still register with their earned stats
+        if (userIdToDisconnect.startsWith('guest-')) {
+          console.log(`Guest ${userIdToDisconnect} disconnected but preserving stats for potential registration`)
+        }
+
         console.log(`User with ID ${userIdToDisconnect} removed from online users after timeout.`)
         console.log(`Current online users after removal:`, Array.from(onlineUsers.keys()))
 
@@ -686,14 +813,26 @@ class WebSocketManager {
   }
 
   private async handleQuitGame(data: any): Promise<void> {
+    console.log("QUIT GAME - Received data:", data)
     const game = games[data.gameId]
     if (game) {
+      console.log("QUIT GAME - Game found:", {
+        gameId: data.gameId,
+        player1: game.player1.id,
+        player2: game.player2.id
+      })
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
 
       // Determine who quit (the player who sent the quit event)
       const quitterId = data.playerId || data.userId
       const isPlayer1Quitter = game.player1.id === quitterId
+      console.log("QUIT GAME - Quitter determined:", {
+        quitterId,
+        isPlayer1Quitter,
+        player1Id: game.player1.id,
+        player2Id: game.player2.id
+      })
 
       // Update ratings: quitter loses, other player wins
       const result = isPlayer1Quitter ? "player2Wins" : "player1Wins"
@@ -725,6 +864,11 @@ class WebSocketManager {
 
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
+    } else {
+      console.error("QUIT GAME - Game not found:", {
+        gameId: data.gameId,
+        availableGames: Object.keys(games)
+      })
     }
   }
 
@@ -789,6 +933,127 @@ class WebSocketManager {
     result: "draw" | "player1Wins" | "player2Wins"
   ): Promise<{ player1Change: number; player2Change: number } | null> {
     try {
+      const isPlayer1Guest = player1Id.startsWith('guest-')
+      const isPlayer2Guest = player2Id.startsWith('guest-')
+
+      // If both are guests, calculate rating changes but don't save to DB
+      if (isPlayer1Guest && isPlayer2Guest) {
+        console.log('Both players are guests, calculating rating changes without DB save')
+        const player1OldRating = this.guestRatings.get(player1Id) || 1000
+        const player2OldRating = this.guestRatings.get(player2Id) || 1000
+
+        // Get current stats or initialize
+        const player1Stats = this.guestStats.get(player1Id) || { wins: 0, losses: 0, draws: 0 }
+        const player2Stats = this.guestStats.get(player2Id) || { wins: 0, losses: 0, draws: 0 }
+
+        if (result === "player1Wins") {
+          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1OldRating, player2OldRating)
+          // Update stored guest ratings
+          this.guestRatings.set(player1Id, winnerNewRating)
+          this.guestRatings.set(player2Id, loserNewRating)
+          // Update W/L/D
+          this.guestStats.set(player1Id, { ...player1Stats, wins: player1Stats.wins + 1 })
+          this.guestStats.set(player2Id, { ...player2Stats, losses: player2Stats.losses + 1 })
+          // Update last activity
+          this.guestLastActivity.set(player1Id, Date.now())
+          this.guestLastActivity.set(player2Id, Date.now())
+          console.log(`Updated guest ratings: ${player1Id}=${winnerNewRating}, ${player2Id}=${loserNewRating}`)
+          return {
+            player1Change: winnerNewRating - player1OldRating,
+            player2Change: loserNewRating - player2OldRating
+          }
+        } else if (result === "player2Wins") {
+          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2OldRating, player1OldRating)
+          // Update stored guest ratings
+          this.guestRatings.set(player1Id, loserNewRating)
+          this.guestRatings.set(player2Id, winnerNewRating)
+          // Update W/L/D
+          this.guestStats.set(player1Id, { ...player1Stats, losses: player1Stats.losses + 1 })
+          this.guestStats.set(player2Id, { ...player2Stats, wins: player2Stats.wins + 1 })
+          // Update last activity
+          this.guestLastActivity.set(player1Id, Date.now())
+          this.guestLastActivity.set(player2Id, Date.now())
+          console.log(`Updated guest ratings: ${player1Id}=${loserNewRating}, ${player2Id}=${winnerNewRating}`)
+          return {
+            player1Change: loserNewRating - player1OldRating,
+            player2Change: winnerNewRating - player2OldRating
+          }
+        } else {
+          // Draw - no rating change
+          this.guestStats.set(player1Id, { ...player1Stats, draws: player1Stats.draws + 1 })
+          this.guestStats.set(player2Id, { ...player2Stats, draws: player2Stats.draws + 1 })
+          // Update last activity
+          this.guestLastActivity.set(player1Id, Date.now())
+          this.guestLastActivity.set(player2Id, Date.now())
+          return { player1Change: 0, player2Change: 0 }
+        }
+      }
+
+      // If one is guest, update only the registered user
+      if (isPlayer1Guest || isPlayer2Guest) {
+        console.log('One player is guest, updating only registered user')
+        const guestId = isPlayer1Guest ? player1Id : player2Id
+        const registeredUserId = isPlayer1Guest ? player2Id : player1Id
+        const registeredUser = await User.findById(registeredUserId)
+
+        if (!registeredUser) {
+          console.error("Registered user not found for updating stats.")
+          return null
+        }
+
+        const oldRating = registeredUser.rating
+        const guestOldRating = this.guestRatings.get(guestId) || 1000
+
+        // Get current guest stats or initialize
+        const guestStats = this.guestStats.get(guestId) || { wins: 0, losses: 0, draws: 0 }
+
+        // Determine if registered user won, lost, or drew
+        const registeredUserWon = (isPlayer1Guest && result === "player2Wins") || (isPlayer2Guest && result === "player1Wins")
+        const registeredUserLost = (isPlayer1Guest && result === "player1Wins") || (isPlayer2Guest && result === "player2Wins")
+
+        let guestNewRating = guestOldRating
+        let guestRatingChange = 0
+
+        if (registeredUserWon) {
+          registeredUser.wins += 1
+          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(registeredUser.rating, guestOldRating)
+          registeredUser.rating = winnerNewRating
+          guestNewRating = loserNewRating
+          guestRatingChange = loserNewRating - guestOldRating
+          // Update guest W/L/D
+          this.guestStats.set(guestId, { ...guestStats, losses: guestStats.losses + 1 })
+        } else if (registeredUserLost) {
+          registeredUser.losses += 1
+          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(guestOldRating, registeredUser.rating)
+          guestNewRating = winnerNewRating
+          registeredUser.rating = loserNewRating
+          guestRatingChange = winnerNewRating - guestOldRating
+          // Update guest W/L/D
+          this.guestStats.set(guestId, { ...guestStats, wins: guestStats.wins + 1 })
+        } else {
+          registeredUser.draws += 1
+          // No rating change for draws
+          guestRatingChange = 0
+          // Update guest W/L/D
+          this.guestStats.set(guestId, { ...guestStats, draws: guestStats.draws + 1 })
+        }
+
+        await registeredUser.save()
+
+        // Update stored guest rating and last activity
+        this.guestRatings.set(guestId, guestNewRating)
+        this.guestLastActivity.set(guestId, Date.now())
+        console.log(`Updated guest rating: ${guestId}=${guestNewRating} (change: ${guestRatingChange})`)
+
+        const registeredUserRatingChange = registeredUser.rating - oldRating
+
+        return {
+          player1Change: isPlayer1Guest ? guestRatingChange : registeredUserRatingChange,
+          player2Change: isPlayer2Guest ? guestRatingChange : registeredUserRatingChange
+        }
+      }
+
+      // Both are registered users - existing logic
       const player1 = await User.findById(player1Id)
       const player2 = await User.findById(player2Id)
 

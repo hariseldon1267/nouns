@@ -38,20 +38,32 @@ frontend/
    - Fixed middleware order (passport before routes)
    - Production session config with MongoDB store and proxy support
    - Proper cookie handling for Render/Cloudflare deployment
+   - Guest player system with localStorage-based stats tracking
+   - Registration page (`/register`) for new users and guest conversion
 
-2. **Database Setup** 
+2. **Guest Player System**
+   - Play without registration, stats stored in localStorage
+   - Guest stats: rating, wins, losses, draws
+   - Convert to registered account with `/register-guest` endpoint
+   - Guest progress preserved when registering
+   - Guest rating changes calculated and updated after games
+
+3. **Database Setup**
    - Optimized word seeding with batch inserts (1000 words at a time)
    - All 41,492 dictionary words successfully populated
+   - User seeding script (`seedUsers.ts`) for test accounts
 
-3. **Word Validation System**
+4. **Word Validation System**
    - Backend validates: word exists in DB, not already used, not starting word
    - Frontend shows error messages for failed validations
    - Error overlay doesn't cause layout shifts (fixed positioning)
 
-4. **Game Flow**
+5. **Game Flow**
    - Real-time multiplayer with Socket.io
    - Turn-based gameplay with 90-second timers
    - Score tracking and game end detection
+   - Support for guest vs registered and guest vs guest games
+   - Elo rating system with proper calculation for all player types
 
 ### Key Technical Solutions
 1. **Session Issues**: Added `proxy: true` and `saveUninitialized: true` for production
@@ -99,12 +111,30 @@ frontend/
 - `FRONTEND_URL`: Frontend origin for CORS
 - `NODE_ENV=production`: Enables production session store and cookie settings
 
+## API Endpoints
+
+### Authentication
+- `POST /register` - Register new user (email, password)
+- `POST /register-guest` - Convert guest to registered user (email, password, guestStats)
+- `POST /login` - Login with email/password
+- `GET /logout` - Logout current user
+- `GET /api/isAuthenticated` - Check if user is authenticated
+- `GET /api/currentUserData` - Get current user's data (requires auth)
+
+### Game
+- `GET /api/getOnlineUsers` - Get list of available online users (requires auth)
+- `GET /api/getCurrentGameState` - Get user's current game state (requires auth)
+
 ## Development Commands
-- Backend: `npm run dev` (likely ts-node or nodemon)
-- Database seeding: `npx ts-node dbscript.ts`
-- Test build/lint: Check package.json for specific commands
+- Backend: `npm run dev` (ts-node src/server.ts)
+- Frontend: `npm run dev` (Next.js dev server)
+- Seed words database: `npx ts-node dbscript.ts`
+- Seed test users: `npx ts-node seedUsers.ts`
+- Test accounts: john@test.com, jane@test.com, test@test.com (all use password123)
 
 ## Recent Changes
-- Added word validation error display with fixed positioning overlay
-- Error messages auto-dismiss after 3 seconds
-- Handles 3 error types: "Word not found", "Word already used", "Can't use starting word"
+- Added registration system for new users and guest account conversion
+- Guest rating changes now calculated and displayed correctly
+- Fixed MongoDB ObjectId casting errors with guest IDs
+- "Sign up to save progress" banner only shows in lobby (not during games)
+- Guest stats preserved when converting to registered account

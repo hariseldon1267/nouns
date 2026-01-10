@@ -99,6 +99,60 @@ router.post("/register", async (req, res) => {
     res.status(400).send(error)
   }
 })
+
+router.post("/register-guest", async (req, res) => {
+  try {
+    const { email, password, guestStats } = req.body
+
+    // Security: Use backend's verified stats instead of trusting client
+    // All stats from guestStats could be manipulated in localStorage
+    let verifiedRating = 1000
+    let verifiedWins = 0
+    let verifiedLosses = 0
+    let verifiedDraws = 0
+
+    if (guestStats?.guestId) {
+      // Get the verified stats from WebSocketManager
+      const backendStats = wsManager.getGuestStats(guestStats.guestId)
+      verifiedRating = backendStats.rating
+      verifiedWins = backendStats.wins
+      verifiedLosses = backendStats.losses
+      verifiedDraws = backendStats.draws
+
+      console.log(`Guest registration - guestId: ${guestStats.guestId}`)
+      console.log(`  Verified (backend): rating=${verifiedRating}, W/L/D=${verifiedWins}/${verifiedLosses}/${verifiedDraws}`)
+      console.log(`  Claimed (client): rating=${guestStats.rating}, W/L/D=${guestStats.wins}/${guestStats.losses}/${guestStats.draws}`)
+
+      if (verifiedRating !== guestStats.rating ||
+          verifiedWins !== guestStats.wins ||
+          verifiedLosses !== guestStats.losses ||
+          verifiedDraws !== guestStats.draws) {
+        console.warn(`⚠️ CLIENT STATS MISMATCH DETECTED - possible manipulation attempt!`)
+      }
+    }
+
+    const user = new User({
+      email,
+      password,
+      rating: verifiedRating,
+      wins: verifiedWins,
+      losses: verifiedLosses,
+      draws: verifiedDraws
+    })
+
+    await user.save()
+
+    // Clear guest data from backend after successful registration
+    if (guestStats?.guestId) {
+      wsManager.clearGuestData(guestStats.guestId)
+    }
+
+    res.status(201).send({ user: { _id: user._id, email: user.email } })
+  } catch (error) {
+    res.status(400).send(error)
+  }
+})
+
 module.exports = router
 
 router.post("/login", passport.authenticate("local"), (req, res) => {
@@ -115,6 +169,16 @@ router.post("/login", passport.authenticate("local"), (req, res) => {
 })
 
 app.get("/logout", async (req, res) => {
+  if (!req.user) {
+    console.log("Logout called but user is not authenticated")
+    req.session.destroy((err: any) => {
+      if (err) {
+        console.error("Error destroying session:", err)
+      }
+    })
+    return res.send({ message: "Logged out" })
+  }
+
   const { _id } = req.user // Destructure the user object to get the user ID
   console.log(`Logout called for user ID: ${_id}`)
 
@@ -124,7 +188,9 @@ app.get("/logout", async (req, res) => {
   // Broadcast updated online users list to all connected users
   try {
     const onlineUserIds = Array.from(onlineUsers.keys())
-    const users = await User.find({ _id: { $in: onlineUserIds } }, "email").lean()
+    // Filter out guest users (they don't exist in the database)
+    const realUserIds = onlineUserIds.filter(id => !id.startsWith('guest-'))
+    const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
     console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
 
     onlineUsers.forEach((socketId) => {
@@ -180,10 +246,31 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   // Filter out users who are currently in games
   const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
 
-  // Fetch the usernames or emails based on the available user IDs
-  const users = await User.find({ _id: { $in: availableUserIds } }, "email") // This will fetch only the email field for the available users
+  // Separate guests and registered users
+  const guestIds = availableUserIds.filter(id => id.startsWith('guest-'))
+  const realUserIds = availableUserIds.filter(id => !id.startsWith('guest-'))
 
-  res.json({ onlineUsers: users })
+  // Fetch registered users from database
+  const registeredUsers = await User.find({ _id: { $in: realUserIds } }, "email rating").lean()
+
+  // Create guest user objects (no DB)
+  const guestUsers = guestIds.map((guestId) => ({
+    _id: guestId,
+    email: `Guest-${guestId.slice(-6)}`,
+    rating: wsManager.getGuestRating(guestId)
+  }))
+
+  // Combine both
+  const allUsers = [...registeredUsers, ...guestUsers]
+
+  console.log("[GET ONLINE USERS] Returning:", {
+    totalAvailable: allUsers.length,
+    registeredCount: registeredUsers.length,
+    guestCount: guestUsers.length,
+    users: allUsers.map(u => ({ id: u._id, email: u.email }))
+  })
+
+  res.json({ onlineUsers: allUsers })
 })
 
 // GAME STATE
