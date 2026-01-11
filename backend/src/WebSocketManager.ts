@@ -47,6 +47,7 @@ class WebSocketManager {
   private guestRatings: Map<string, number> = new Map() // Store guest ratings
   private guestStats: Map<string, { wins: number; losses: number; draws: number }> = new Map() // Store guest W/L/D
   private guestLastActivity: Map<string, number> = new Map() // Track last activity timestamp
+  private cleanupInterval?: NodeJS.Timeout // Store interval for cleanup
 
   constructor(httpServer: HTTPServer) {
     this.io = new SocketIOServer(httpServer, {
@@ -67,7 +68,7 @@ class WebSocketManager {
 
   // Periodically clean up stale guest data (24 hours of inactivity)
   private startGuestDataCleanup(): void {
-    setInterval(() => {
+    this.cleanupInterval = setInterval(() => {
       const now = Date.now()
       const staleThreshold = 24 * 60 * 60 * 1000 // 24 hours
 
@@ -80,6 +81,14 @@ class WebSocketManager {
         }
       }
     }, 60 * 60 * 1000) // Run cleanup every hour
+  }
+
+  // FOR TESTS - Stop cleanup interval
+  stopCleanup(): void {
+    if (this.cleanupInterval) {
+      clearInterval(this.cleanupInterval)
+      this.cleanupInterval = undefined
+    }
   }
 
   // FOR TESTS //
