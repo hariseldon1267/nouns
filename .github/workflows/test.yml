@@ -24,13 +24,14 @@ jobs:
           node-version: '18'
 
       - name: Install dependencies
-        run: npm ci
+        run: yarn install --frozen-lockfile --network-timeout 100000 --ignore-optional
+        continue-on-error: false
 
       - name: Run tests
-        run: npm test
+        run: yarn test
 
       - name: Run tests with coverage
-        run: npm run test:coverage
+        run: yarn test:coverage
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4
