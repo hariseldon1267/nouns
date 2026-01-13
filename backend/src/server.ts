@@ -156,6 +156,11 @@ router.post("/register-guest", async (req, res) => {
 module.exports = router
 
 router.post("/login", passport.authenticate("local"), (req, res) => {
+  if (!req.user) {
+    console.error("Login handler called but req.user is undefined")
+    return res.status(401).send({ error: "Authentication failed" })
+  }
+
   const { _id, email } = req.user // Destructure the user object to get only the fields you want
 
   // Force session modification to trigger Set-Cookie header
