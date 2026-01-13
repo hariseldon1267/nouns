@@ -1,4 +1,5 @@
 import React, { FunctionComponent, useState, useEffect, useRef } from "react"
+import Link from "next/link"
 import Lobby from "../components/Lobby"
 import PreGame from "../components/PreGame"
 import GameGrid from "../components/GameGrid"
@@ -867,10 +868,10 @@ const HomePage: FunctionComponent = () => {
         <>
           {isGuest && gamePhase === "lobby" && (
             <div className="fixed top-0 left-0 right-0 bg-yellow-500 text-black py-2 px-4 text-center z-50 font-semibold">
-              <span>You're playing as a guest. </span>
-              <a href="/register" className="underline font-bold hover:text-gray-800">
+              <span>You&apos;re playing as a guest. </span>
+              <Link href="/register" className="underline font-bold hover:text-gray-800">
                 Sign up to save your progress
-              </a>
+              </Link>
             </div>
           )}
           {gamePhase === "lobby" && (

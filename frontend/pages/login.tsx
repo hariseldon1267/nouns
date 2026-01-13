@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { getGuestData, createGuest } from '../utils/guestStorage';
 
@@ -77,10 +78,10 @@ const LoginPage = () => {
           Login
         </button>
         <div className="mt-4 text-center text-sm text-gray-600">
-          Don't have an account?{' '}
-          <a href="/register" className="text-blue-500 hover:underline">
+          Don&apos;t have an account?{' '}
+          <Link href="/register" className="text-blue-500 hover:underline">
             Register here
-          </a>
+          </Link>
         </div>
       </form>
       <button
