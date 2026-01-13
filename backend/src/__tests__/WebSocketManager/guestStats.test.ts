@@ -8,14 +8,14 @@
  * - Maintains isolation between different guests
  */
 
-import WebSocketManager from '../WebSocketManager';
+import WebSocketManager from '../../WebSocketManager';
 import { Server as HTTPServer } from 'http';
 import { EventEmitter } from 'events';
 
 // Mock external dependencies
-jest.mock('../../models/User');
-jest.mock('../../models/Word');
-jest.mock('../TimerManager');
+jest.mock('../../../models/User');
+jest.mock('../../../models/Word');
+jest.mock('../../TimerManager');
 
 describe('WebSocketManager - Guest Stats', () => {
   let wsManager: WebSocketManager;
