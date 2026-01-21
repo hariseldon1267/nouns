@@ -25,7 +25,7 @@ app.use(express.json())
 app.use(
   cors({
     origin: process.env.FRONTEND_URL || "http://localhost:3000",
-    methods: ["GET", "POST", "OPTIONS"], // Include OPTIONS method
+    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS"], // Include all HTTP methods
     credentials: true
   })
 )
@@ -399,6 +399,92 @@ app.get("/api/admin/users/:userId", isAdmin, async (req: Request, res: Response)
   } catch (error) {
     console.error("Error fetching user:", error)
     res.status(500).send({ error: "Failed to fetch user" })
+  }
+})
+
+// WORD MANAGEMENT
+app.get("/api/admin/words", isAdmin, async (req: Request, res: Response) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1
+    const limit = parseInt(req.query.limit as string) || 50
+    const search = (req.query.search as string) || ""
+
+    const skip = (page - 1) * limit
+
+    // Build search query
+    const query = search
+      ? { word: { $regex: search, $options: "i" } }
+      : {}
+
+    // Get total count for pagination
+    const totalWords = await Word.countDocuments(query)
+
+    // Fetch words with pagination
+    const words = await Word.find(query)
+      .sort({ word: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean()
+
+    res.json({
+      words,
+      pagination: {
+        currentPage: page,
+        totalPages: Math.ceil(totalWords / limit),
+        totalWords,
+        limit
+      }
+    })
+  } catch (error) {
+    console.error("Error fetching words:", error)
+    res.status(500).send({ error: "Failed to fetch words" })
+  }
+})
+
+app.post("/api/admin/words", isAdmin, async (req: Request, res: Response) => {
+  try {
+    const { word, description } = req.body
+
+    if (!word || !description) {
+      return res.status(400).send({ error: "Word and description are required" })
+    }
+
+    // Check if word already exists
+    const existingWord = await Word.findOne({ word: word.toLowerCase() })
+    if (existingWord) {
+      return res.status(400).send({ error: "Word already exists in database" })
+    }
+
+    // Create new word
+    const newWord = new Word({
+      word: word.toLowerCase(),
+      description
+    })
+
+    await newWord.save()
+    res.status(201).json({ word: newWord })
+  } catch (error) {
+    console.error("Error adding word:", error)
+    res.status(500).send({ error: "Failed to add word" })
+  }
+})
+
+app.delete("/api/admin/words/:wordId", isAdmin, async (req: Request, res: Response) => {
+  const { wordId } = req.params
+
+  if (!mongoose.Types.ObjectId.isValid(wordId)) {
+    return res.status(400).send({ error: "Invalid word ID format" })
+  }
+
+  try {
+    const deletedWord = await Word.findByIdAndDelete(wordId)
+    if (!deletedWord) {
+      return res.status(404).send({ error: "Word not found" })
+    }
+    res.json({ message: "Word deleted successfully", word: deletedWord })
+  } catch (error) {
+    console.error("Error deleting word:", error)
+    res.status(500).send({ error: "Failed to delete word" })
   }
 })
 

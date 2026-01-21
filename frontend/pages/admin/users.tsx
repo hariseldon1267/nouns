@@ -137,6 +137,12 @@ const AdminUsersPage: React.FC = () => {
             </div>
             <div className="flex gap-4">
               <button
+                onClick={() => router.push("/admin/words")}
+                className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-lg transition"
+              >
+                Words
+              </button>
+              <button
                 onClick={() => router.push("/")}
                 className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-lg transition"
               >
