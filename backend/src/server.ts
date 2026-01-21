@@ -71,6 +71,22 @@ function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   res.status(401).send("Unauthorized")
 }
 
+async function isAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!req.isAuthenticated()) {
+    return res.status(401).send("Unauthorized")
+  }
+
+  try {
+    const user = await User.findById(req.user._id)
+    if (!user || user.role !== "admin") {
+      return res.status(403).send("Forbidden")
+    }
+    next()
+  } catch (error) {
+    res.status(500).send("Server error")
+  }
+}
+
 app.use("/", router)
 
 // ============ DB CONNECTION ============ //
@@ -344,6 +360,46 @@ app.post("/api/test/updateGameState", async (req: Request, res: Response) => {
   }
 
   res.send({ message: "Game state updated", game })
+})
+
+// ADMIN ENDPOINTS
+app.get("/api/admin/check", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const user = await User.findById(req.user._id)
+    res.json({ isAdmin: user?.role === "admin" })
+  } catch (error) {
+    console.error("Error checking admin status:", error)
+    res.status(500).send({ error: "Failed to check admin status" })
+  }
+})
+
+app.get("/api/admin/users", isAdmin, async (req: Request, res: Response) => {
+  try {
+    const users = await User.find({}, "-password").sort({ rating: -1 }).lean()
+    res.json({ users, count: users.length })
+  } catch (error) {
+    console.error("Error fetching users:", error)
+    res.status(500).send({ error: "Failed to fetch users" })
+  }
+})
+
+app.get("/api/admin/users/:userId", isAdmin, async (req: Request, res: Response) => {
+  const { userId } = req.params
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return res.status(400).send({ error: "Invalid user ID format" })
+  }
+
+  try {
+    const user = await User.findById(userId, "-password").lean()
+    if (!user) {
+      return res.status(404).send({ error: "User not found" })
+    }
+    res.json({ user })
+  } catch (error) {
+    console.error("Error fetching user:", error)
+    res.status(500).send({ error: "Failed to fetch user" })
+  }
 })
 
 // WEBSOCKETS

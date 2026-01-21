@@ -9,6 +9,7 @@ declare global {
       draws: number;
       losses: number;
       rating: number;
+      role: "user" | "admin";
     }
 
     interface Request {

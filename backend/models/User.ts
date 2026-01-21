@@ -8,6 +8,7 @@ export interface IUser extends Document {
   draws: number
   losses: number
   rating: number
+  role: "user" | "admin"
 }
 
 const userSchema = new Schema<IUser>({
@@ -35,6 +36,11 @@ const userSchema = new Schema<IUser>({
   rating: {
     type: Number,
     default: 1000
+  },
+  role: {
+    type: String,
+    enum: ["user", "admin"],
+    default: "user"
   }
 })
 
