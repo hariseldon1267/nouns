@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/router"
 
-const baseUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:4000"
+const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
 const AdminIndex = () => {
   const router = useRouter()

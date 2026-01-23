@@ -5,7 +5,7 @@ interface AddWordModalProps {
   onWordAdded: () => void
 }
 
-const baseUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:4000"
+const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
 const AddWordModal: React.FC<AddWordModalProps> = ({ onClose, onWordAdded }) => {
   const [word, setWord] = useState("")
