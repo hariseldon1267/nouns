@@ -128,6 +128,7 @@ class WebSocketManager {
       socket.on("send-chat-message", (data: any) => this.handleSendChatMessage(socket, data))
       socket.on("user-logout", () => this.handleUserLogout(socket))
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
+      socket.on("cancel-invite", (data: any) => this.handleCancelInvite(socket, data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
       socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(data))
@@ -357,8 +358,59 @@ class WebSocketManager {
     }
   }
 
+  private handleCancelInvite(socket: Socket, data: any): void {
+    const { fromUserId, toUserId } = data
+    console.log(`Cancel invite from ${fromUserId} to ${toUserId}`)
+
+    // Remove from pending invites for the recipient
+    const pendingInvites = this.pendingInvites.get(toUserId)
+    if (pendingInvites) {
+      const filteredInvites = pendingInvites.filter(
+        (invite) => invite.fromUserId !== fromUserId
+      )
+      if (filteredInvites.length > 0) {
+        this.pendingInvites.set(toUserId, filteredInvites)
+      } else {
+        this.pendingInvites.delete(toUserId)
+      }
+    }
+
+    // Remove from sent invites for the sender
+    const sentInvites = this.sentInvites.get(fromUserId)
+    if (sentInvites) {
+      const filteredSentInvites = sentInvites.filter(
+        (userId) => userId !== toUserId
+      )
+      if (filteredSentInvites.length > 0) {
+        this.sentInvites.set(fromUserId, filteredSentInvites)
+      } else {
+        this.sentInvites.delete(fromUserId)
+      }
+    }
+
+    // Notify the recipient that the invite was cancelled
+    const recipientSocketId = onlineUsers.get(toUserId)
+    if (recipientSocketId) {
+      this.io.to(recipientSocketId).emit("invite-cancelled", { fromUserId })
+    }
+
+    console.log(`Invite from ${fromUserId} to ${toUserId} cancelled successfully`)
+  }
+
   private async handleAcceptInvite(socket: Socket, data: any): Promise<void> {
     try {
+      // Check if invite still exists (race condition protection)
+      const pendingInvites = this.pendingInvites.get(data.toUserId) || []
+      const inviteExists = pendingInvites.some(
+        (invite) => invite.fromUserId === data.fromUserId
+      )
+
+      if (!inviteExists) {
+        console.log(`Invite from ${data.fromUserId} to ${data.toUserId} no longer exists (likely cancelled)`)
+        socket.emit("accept-invite-failure", { message: "Invite was cancelled" })
+        return
+      }
+
       const inviterSocketId = onlineUsers.get(data.fromUserId)
       if (inviterSocketId) {
         const inviterDetails = await this.getUserDetails(data.fromUserId)

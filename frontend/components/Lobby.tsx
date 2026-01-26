@@ -4,6 +4,7 @@ import { User } from "../types/user"
 type LobbyProps = {
   onlineUsers: User[]
   onInvite: (userId: string) => void
+  onCancelInvite: (userId: string) => void
   waitingForResponse: { [key: string]: boolean }
   receivedInvites: { [key: string]: boolean }
   onAcceptInvite: (userId: string) => void
@@ -13,6 +14,7 @@ type LobbyProps = {
 const Lobby: React.FC<LobbyProps> = ({
   onlineUsers,
   onInvite,
+  onCancelInvite,
   waitingForResponse,
   receivedInvites,
   onAcceptInvite,
@@ -30,8 +32,8 @@ const Lobby: React.FC<LobbyProps> = ({
                 <span className="text-sm text-gray-400">Rating: {user.rating}</span>
               </div>
               {waitingForResponse[user._id] ? (
-                <button disabled className="px-4 py-2 bg-gray-600 text-gray-400 rounded cursor-not-allowed">
-                  Waiting...
+                <button onClick={() => onCancelInvite(user._id)} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded">
+                  Cancel
                 </button>
               ) : receivedInvites[user._id] ? (
                 <button onClick={() => onAcceptInvite(user._id)} className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded">

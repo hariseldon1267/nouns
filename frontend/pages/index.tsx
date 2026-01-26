@@ -286,6 +286,17 @@ const HomePage: FunctionComponent = () => {
         handleReceiveInvite(data.fromUserId)
       })
 
+      newSocket.on("invite-cancelled", (data) => {
+        console.log(`Invite from ${data.fromUserId} was cancelled`)
+        setReceivedInvites((prev) => ({ ...prev, [data.fromUserId]: false }))
+      })
+
+      newSocket.on("accept-invite-failure", (data) => {
+        console.log(`Failed to accept invite:`, data.message)
+        // The invite was likely cancelled, so clear the received invite state
+        setReceivedInvites({})
+      })
+
       newSocket.on("sent-invites", (data) => {
         console.log(`Restoring sent invites:`, data)
         const newWaitingState: { [key: string]: boolean } = {}
@@ -451,6 +462,8 @@ const HomePage: FunctionComponent = () => {
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
+        newSocket.off("invite-cancelled")
+        newSocket.off("accept-invite-failure")
         newSocket.off("sent-invites")
         newSocket.off("online-users-update")
         newSocket.off("player-entered-game")
@@ -501,6 +514,13 @@ const HomePage: FunctionComponent = () => {
     // Reset the states as necessary
     setWaitingForResponse((prev) => ({ ...prev, [userId]: false }))
     setReceivedInvites((prev) => ({ ...prev, [userId]: false }))
+  }
+
+  const handleCancelInvite = (userId: string) => {
+    if (socket && currentUserId) {
+      socket.emit("cancel-invite", { fromUserId: currentUserId, toUserId: userId })
+    }
+    setWaitingForResponse((prev) => ({ ...prev, [userId]: false }))
   }
 
   const handleReady = () => {
@@ -882,6 +902,7 @@ const HomePage: FunctionComponent = () => {
               <Lobby
                 onlineUsers={onlineUsers}
                 onInvite={handleInvite}
+                onCancelInvite={handleCancelInvite}
                 waitingForResponse={waitingForResponse}
                 receivedInvites={receivedInvites}
                 onAcceptInvite={handleAcceptInvite}
