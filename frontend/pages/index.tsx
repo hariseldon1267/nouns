@@ -73,6 +73,7 @@ const HomePage: FunctionComponent = () => {
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
   const [gameResult, setGameResult] = useState<string | null>(null)
+  const [gameEndReason, setGameEndReason] = useState<string | null>(null)
   const [ratingChange, setRatingChange] = useState<number>(0)
   const [wordError, setWordError] = useState<string | null>(null)
 
@@ -220,6 +221,7 @@ const HomePage: FunctionComponent = () => {
       socket.on("game-ended", (data) => {
         console.log("Game ended:", data)
         setGameResult(data.result)
+        setGameEndReason(data.reason || null)
         setRatingChange(data.ratingChange || 0)
 
         // Update guest stats if guest
@@ -666,6 +668,7 @@ const HomePage: FunctionComponent = () => {
     setPlayer2Id(null)
     setOpponentReady(false)
     setGameResult(null)
+    setGameEndReason(null)
     setRatingChange(0)
     // Refresh user stats after game
     fetchUserData()
@@ -1029,9 +1032,12 @@ const HomePage: FunctionComponent = () => {
           {gamePhase === "afterGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
               <div className="text-center max-w-2xl p-8">
-                <h2 className="text-4xl font-bold mb-8">
+                <h2 className={`text-4xl font-bold ${gameEndReason ? "mb-2" : "mb-8"}`}>
                   {gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}
                 </h2>
+                {gameEndReason && (
+                  <p className="text-lg text-gray-400 mb-8">{gameEndReason}</p>
+                )}
                 <div className="mb-8 p-6 bg-gray-800 rounded-lg">
                   <p className="text-2xl font-semibold mb-2">Rating Change</p>
                   <p className={`text-5xl font-bold ${ratingChange > 0 ? "text-green-400" : ratingChange < 0 ? "text-red-400" : "text-gray-400"}`}>
