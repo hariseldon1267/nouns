@@ -5,7 +5,6 @@ import PreGame from "../components/PreGame"
 import GameGrid from "../components/GameGrid"
 import ButtonContainer from "../components/ButtonContainer"
 import SubmittedWords from "../components/SubmittedWords"
-import GameEndModal from "../components/GameEndModal"
 import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
@@ -41,7 +40,7 @@ const HomePage: FunctionComponent = () => {
   const [currentUserStats, setCurrentUserStats] = useState<{ rating: number; wins: number; losses: number; draws: number }>({
     rating: 1000, wins: 0, losses: 0, draws: 0
   })
-  const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame', 'afterGame'
+  const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame'
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
   const [showQuitConfirmation, setShowQuitConfirmation] = useState(false)
   const [gameId, setGameId] = useState("")
@@ -249,8 +248,8 @@ const HomePage: FunctionComponent = () => {
         setUnreadCount(0)
         setChatOpen(false)
 
-        // Transition to after game screen
-        setGamePhase("afterGame")
+        // Stay on game screen - modal will show the result
+        // gameResult being set will trigger the end-game modal
       })
 
       return () => {
@@ -649,7 +648,7 @@ const HomePage: FunctionComponent = () => {
   const handleReturnToLobby = () => {
     // Reset game state and return to lobby after game ends
     // NOTE: We keep receivedInvites and waitingForResponse because
-    // invites may have been sent while player was on afterGame screen
+    // invites may have been sent while player was viewing the game end modal
     setGamePhase("lobby")
     setGameId("")
     setIsMyTurn(false)
@@ -836,14 +835,17 @@ const HomePage: FunctionComponent = () => {
       return { isValid: false, error: "Word must be at least 2 letters long" }
     }
 
-    // If there's a newly added letter (populatedCell), it MUST be included in the selected word
-    if (populatedCell) {
-      const newLetterIncluded = selectedCells.some(
-        (cell) => cell.row === populatedCell.row && cell.column === populatedCell.column
-      )
-      if (!newLetterIncluded) {
-        return { isValid: false, error: "Must use the new letter you added" }
-      }
+    // A new letter MUST be placed each turn
+    if (!populatedCell) {
+      return { isValid: false, error: "You must place a new letter" }
+    }
+
+    // The new letter MUST be included in the selected word
+    const newLetterIncluded = selectedCells.some(
+      (cell) => cell.row === populatedCell.row && cell.column === populatedCell.column
+    )
+    if (!newLetterIncluded) {
+      return { isValid: false, error: "Must use the new letter you added" }
     }
 
     // Check if each cell is used only once
@@ -967,7 +969,7 @@ const HomePage: FunctionComponent = () => {
           )}
           {gamePhase === "inGame" && (
             <div className="flex flex-col items-center justify-center min-h-screen bg-black">
-              <div className="absolute top-4 left-4 flex gap-2">
+              <div className={`absolute top-4 left-4 flex gap-2 ${gameResult ? "invisible" : ""}`}>
                 <button onClick={handleQuitGame} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded">
                   Quit Game
                 </button>
@@ -975,7 +977,7 @@ const HomePage: FunctionComponent = () => {
                   [DEBUG] Fill Grid
                 </button>
               </div>
-              <div className="timer-display text-white">{formatTime(remainingTime)}</div>
+              <div className={`timer-display text-white ${gameResult ? "invisible" : ""}`}>{formatTime(remainingTime)}</div>
               <GameGrid
                 gridArray={gameGrid}
                 selectedCells={selectedCells}
@@ -1013,10 +1015,36 @@ const HomePage: FunctionComponent = () => {
                 player2Id={player2Id}
                 currentTurnPlayerId={turnPlayerId}
               />
+              {/* Game End Modal - shows on top of game screen */}
+              {gameResult && (
+                <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50">
+                  <div className="bg-gray-800 rounded-lg shadow-2xl px-6 py-3 text-white border border-gray-600 flex items-center gap-4">
+                    <div className="text-center">
+                      <span className={`text-xl font-bold ${gameResult === "win" ? "text-green-400" : gameResult === "lose" ? "text-red-400" : "text-gray-300"}`}>
+                        {gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}
+                      </span>
+                      {gameEndReason && (
+                        <p className="text-xs text-gray-400">{gameEndReason}</p>
+                      )}
+                    </div>
+                    <div className="text-center">
+                      <span className={`text-lg font-bold ${ratingChange > 0 ? "text-green-400" : ratingChange < 0 ? "text-red-400" : "text-gray-400"}`}>
+                        {ratingChange > 0 ? "+" : ""}{ratingChange}
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleReturnToLobby}
+                      className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded transition-colors"
+                    >
+                      Lobby
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* Chat toggle button with unread counter */}
               <button
                 onClick={toggleChat}
-                className="fixed top-4 right-4 bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-full shadow-lg z-40 relative"
+                className={`fixed top-4 right-4 bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-full shadow-lg z-40 ${gameResult ? "invisible" : ""}`}
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
@@ -1027,30 +1055,6 @@ const HomePage: FunctionComponent = () => {
                   </span>
                 )}
               </button>
-            </div>
-          )}
-          {gamePhase === "afterGame" && (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
-              <div className="text-center max-w-2xl p-8">
-                <h2 className={`text-4xl font-bold ${gameEndReason ? "mb-2" : "mb-8"}`}>
-                  {gameResult === "win" ? "You Win!" : gameResult === "lose" ? "You Lose!" : "Draw!"}
-                </h2>
-                {gameEndReason && (
-                  <p className="text-lg text-gray-400 mb-8">{gameEndReason}</p>
-                )}
-                <div className="mb-8 p-6 bg-gray-800 rounded-lg">
-                  <p className="text-2xl font-semibold mb-2">Rating Change</p>
-                  <p className={`text-5xl font-bold ${ratingChange > 0 ? "text-green-400" : ratingChange < 0 ? "text-red-400" : "text-gray-400"}`}>
-                    {ratingChange > 0 ? "+" : ""}{ratingChange}
-                  </p>
-                </div>
-                <button
-                  onClick={handleReturnToLobby}
-                  className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white text-lg font-semibold rounded-lg transition-colors"
-                >
-                  OK
-                </button>
-              </div>
             </div>
           )}
         </>

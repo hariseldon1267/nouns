@@ -685,6 +685,27 @@ class WebSocketManager {
         return
       }
 
+      // A new letter MUST be placed each turn
+      if (!newLetterCell) {
+        console.error("No new letter placed.")
+        socket.emit("submit-word-failure", "You must place a new letter")
+        socket.emit("game-state-update", this.sanitizeGame(game))
+        return
+      }
+
+      // The new letter MUST be included in the selected cells
+      if (selectedCells) {
+        const newLetterIncluded = selectedCells.some(
+          (cell: Cell) => cell.row === newLetterCell.row && cell.column === newLetterCell.column
+        )
+        if (!newLetterIncluded) {
+          console.error("New letter not included in word.")
+          socket.emit("submit-word-failure", "Must use the new letter you added")
+          socket.emit("game-state-update", this.sanitizeGame(game))
+          return
+        }
+      }
+
       // Update the game state
       game.gameGrid = JSON.parse(JSON.stringify(gameGrid))
       const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
