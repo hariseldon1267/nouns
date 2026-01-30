@@ -11,3 +11,9 @@ backend/.env
 **/package-lock.json
 **/.package-lock.json
 .serena
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
