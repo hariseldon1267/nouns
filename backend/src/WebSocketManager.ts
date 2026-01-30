@@ -1219,37 +1219,18 @@ class WebSocketManager {
 
     console.log(`DEBUG: Filling grid for game ${gameId}`)
 
-    // Count currently filled cells
-    let totalFilled = 0
-    for (let row = 0; row < 5; row++) {
-      for (let col = 0; col < 5; col++) {
-        if (game.gameGrid[row][col] !== "") totalFilled++
-      }
-    }
+    // Hardcoded grid for predictable e2e testing
+    // Player 1 fills [0][0] with "C" to form "CAT" ([0][0]-[0][1]-[0][2])
+    // Player 2 fills [4][4] with "G" to form "DOG" ([4][2]-[4][3]-[4][4])
+    const testGrid = [
+      ["",  "A", "T", "S", "E"],
+      ["B", "E", "D", "R", "N"],
+      ["P", "I", "N", "T", "O"],
+      ["L", "O", "T", "I", "C"],
+      ["R", "A", "D", "O", ""]
+    ]
 
-    // Calculate how many more to fill (target is 23 total, leaving 2 empty)
-    const targetFilled = 23
-    const toFill = targetFilled - totalFilled
-
-    console.log(`DEBUG: Currently filled: ${totalFilled}, need to fill ${toFill} more cells`)
-
-    // Fill the grid leaving only 2 empty cells
-    const letters = "ABCDEFGHIJKLMNOPRSTUVWXY"
-    let newlyFilled = 0
-
-    for (let row = 0; row < 5; row++) {
-      for (let col = 0; col < 5; col++) {
-        // Skip if already filled
-        if (game.gameGrid[row][col] !== "") continue
-
-        // Stop when we've filled enough new cells
-        if (newlyFilled >= toFill) break
-
-        game.gameGrid[row][col] = letters[Math.floor(Math.random() * letters.length)]
-        newlyFilled++
-      }
-      if (newlyFilled >= toFill) break
-    }
+    game.gameGrid = testGrid
 
     // Give both players some score
     game.player1.score = 45
@@ -1266,7 +1247,7 @@ class WebSocketManager {
       this.io.to(player2SocketId).emit("game-state-update", game)
     }
 
-    console.log(`DEBUG: Grid filled. Total ${totalFilled + newlyFilled} cells filled, 2 remaining empty`)
+    console.log(`DEBUG: Grid filled with hardcoded test values. 2 cells empty at [0][0] and [4][4]`)
   }
 }
 

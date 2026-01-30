@@ -5,9 +5,14 @@
     "build": "cd frontend && rm -rf node_modules package-lock.json && npm install && npm run build && cd ../backend && rm -rf node_modules package-lock.json && npm install && npm run build",
     "start": "cd backend && npm start",
     "dev:frontend": "cd frontend && npm run dev",
-    "dev:backend": "cd backend && npm run dev"
+    "dev:backend": "cd backend && npm run dev",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:debug": "playwright test --debug"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.0",
     "prettier": "^3.0.3"
   }
 }

@@ -332,6 +332,42 @@ function sanitizeGame(game: any): any {
   return sanitizedGame
 }
 
+// E2E test cleanup - removes user from any active games
+app.post("/api/test/reset", async (req: Request, res: Response) => {
+  if (process.env.NODE_ENV === "production") {
+    return res.status(404).send({ error: "Not found" })
+  }
+
+  const { email } = req.body
+
+  if (!email) {
+    return res.status(400).send({ error: "Email is required" })
+  }
+
+  // Find user
+  const user = await User.findOne({ email })
+  if (!user) {
+    return res.status(404).send({ error: "User not found" })
+  }
+
+  const userId = user._id.toString()
+
+  // Remove user from any active games
+  const gameIds = Object.keys(games)
+  for (const gameId of gameIds) {
+    const game = games[gameId]
+    if (game.player1.id === userId || game.player2.id === userId) {
+      // Clear any timers
+      if (game.turnTimer) {
+        clearTimeout(game.turnTimer)
+      }
+      delete games[gameId]
+    }
+  }
+
+  res.send({ message: `Reset complete for ${email}` })
+})
+
 app.post("/api/test/updateGameState", async (req: Request, res: Response) => {
   const { gameId, gameState } = req.body
 
