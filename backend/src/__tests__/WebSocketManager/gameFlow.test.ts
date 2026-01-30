@@ -134,6 +134,8 @@ describe('WebSocketManager - Game Flow', () => {
         ],
         turn: 'user-1',
         lastSubmittedWord: '',
+        lastSubmittedCells: [],
+        lastNewLetterCell: null,
         status: 'inProgress',
         startingWord: 'HELLO',
         messages: []
@@ -354,6 +356,8 @@ describe('WebSocketManager - Game Flow', () => {
         ],
         turn: 'user-1',
         lastSubmittedWord: '',
+        lastSubmittedCells: [],
+        lastNewLetterCell: null,
         status: 'inProgress',
         startingWord: 'HELLO',
         messages: []
@@ -408,7 +412,7 @@ describe('WebSocketManager - Game Flow', () => {
       // Spy on checkGameEnd to verify it's called
       const checkGameEndSpy = jest.spyOn(wsManager as any, 'checkGameEnd').mockResolvedValue(undefined);
 
-      // New grid state with APPLE spelled vertically
+      // New grid state with APPLE spelled using the new letter A at [1,0]
       const newGrid = [
         ['', '', '', '', ''],
         ['A', '', '', '', ''],
@@ -419,11 +423,22 @@ describe('WebSocketManager - Game Flow', () => {
         ['E', '', '', '', '']
       ];
 
+      // Selected cells for APPLE (A at [1,0] is the new letter)
+      const selectedCells = [
+        { row: 1, column: 0 },  // A (new letter)
+        { row: 2, column: 0 },  // P (from grid - but grid shows H here, this is conceptual)
+        { row: 3, column: 0 },  // P
+        { row: 4, column: 0 },  // L
+        { row: 5, column: 0 }   // E
+      ];
+
       // ========== ACT (Execute the code we're testing) ==========
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'APPLE',
-        gameGrid: newGrid
+        gameGrid: newGrid,
+        selectedCells,
+        newLetterCell: { row: 1, column: 0 }  // The A was placed here
       });
 
       // ========== ASSERT (Verify the results) ==========
@@ -496,7 +511,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'NOTAWORD',  // Not in dictionary
-        gameGrid: games[gameId].gameGrid
+        gameGrid: games[gameId].gameGrid,
+        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -534,7 +551,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'APPLE',  // Already used by player2
-        gameGrid: games[gameId].gameGrid
+        gameGrid: games[gameId].gameGrid,
+        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -570,7 +589,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'HELLO',  // Same as games[gameId].startingWord
-        gameGrid: games[gameId].gameGrid
+        gameGrid: games[gameId].gameGrid,
+        selectedCells: [{ row: 2, column: 0 }, { row: 2, column: 1 }, { row: 2, column: 2 }, { row: 2, column: 3 }, { row: 2, column: 4 }],
+        newLetterCell: { row: 2, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -618,7 +639,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'APPLE',
-        gameGrid: games[gameId].gameGrid
+        gameGrid: games[gameId].gameGrid,
+        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -654,7 +677,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId: 'invalid-game',  // This game doesn't exist in games{}
         word: 'APPLE',
-        gameGrid: []
+        gameGrid: [],
+        selectedCells: [{ row: 0, column: 0 }],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -695,7 +720,12 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'TESTING',  // 7 letters
-        gameGrid: games[gameId].gameGrid
+        gameGrid: games[gameId].gameGrid,
+        selectedCells: [
+          { row: 0, column: 0 }, { row: 0, column: 1 }, { row: 0, column: 2 },
+          { row: 0, column: 3 }, { row: 0, column: 4 }, { row: 1, column: 0 }, { row: 1, column: 1 }
+        ],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -731,7 +761,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         gameId,
         word: 'APPLE',
-        gameGrid: games[gameId].gameGrid
+        gameGrid: games[gameId].gameGrid,
+        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========
@@ -767,7 +799,9 @@ describe('WebSocketManager - Game Flow', () => {
       await (wsManager as any).handleSubmitWord(mockSocket, {
         // gameId is missing
         word: 'APPLE',
-        gameGrid: []
+        gameGrid: [],
+        selectedCells: [{ row: 0, column: 0 }],
+        newLetterCell: { row: 0, column: 0 }
       });
 
       // ========== ASSERT (Verify) ==========

@@ -59,13 +59,13 @@ test("two players can play a full game", async ({ browser }) => {
   await player2.locator('[data-cell="4-4"]').click()
   await player2.getByRole("button", { name: "V" }).click()
 
-  // Game ends
-  await expect(player1.getByRole("heading", { name: /You Win!|You Lose!|Draw!/i })).toBeVisible()
-  await expect(player2.getByRole("heading", { name: /You Win!|You Lose!|Draw!/i })).toBeVisible()
+  // Game ends - modal appears on game screen
+  await expect(player1.getByText(/You Win!|You Lose!|Draw!/i)).toBeVisible()
+  await expect(player2.getByText(/You Win!|You Lose!|Draw!/i)).toBeVisible()
 
   // Return to lobby
-  await player1.getByRole("button", { name: "OK" }).click()
-  await player2.getByRole("button", { name: "OK" }).click()
+  await player1.getByRole("button", { name: "Lobby" }).click()
+  await player2.getByRole("button", { name: "Lobby" }).click()
 
   await expect(player1.getByRole("heading", { name: "Online Users" })).toBeVisible()
   await expect(player2.getByRole("heading", { name: "Online Users" })).toBeVisible()
