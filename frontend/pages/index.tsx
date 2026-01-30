@@ -55,6 +55,9 @@ const HomePage: FunctionComponent = () => {
   const [gameGrid, setGameGrid] = useState(gridArray)
   const [word, setWord] = useState("")
   const [lastSubmittedWord, setLastSubmittedWord] = useState("")
+  const [lastSubmittedCells, setLastSubmittedCells] = useState<{ row: number; column: number }[]>([])
+  const [lastNewLetterCell, setLastNewLetterCell] = useState<{ row: number; column: number } | null>(null)
+  const [highlightWordCells, setHighlightWordCells] = useState<{ row: number; column: number }[]>([])
 
   const [player1Score, setPlayer1Score] = useState(0)
   const [player2Score, setPlayer2Score] = useState(0)
@@ -421,10 +424,18 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Score(game.player2.score)
         setWord("")
         setLastSubmittedWord(game.lastSubmittedWord || "")
+        setLastSubmittedCells(game.lastSubmittedCells || [])
+        setLastNewLetterCell(game.lastNewLetterCell || null)
         setPlayer1Words(game.player1.words) // Update player1's submitted words
         setPlayer2Words(game.player2.words) // Update player2's submitted words
         setPlayer1Id(game.player1.id) // Ensure player1Id is set
         setPlayer2Id(game.player2.id) // Ensure player2Id is set
+
+        // Temporarily highlight the submitted word cells
+        if (game.lastSubmittedCells && game.lastSubmittedCells.length > 0) {
+          setHighlightWordCells(game.lastSubmittedCells)
+          setTimeout(() => setHighlightWordCells([]), 2000)
+        }
 
         // Restore chat messages if they exist (reconnection scenario)
         if (game.messages) {
@@ -591,7 +602,7 @@ const HomePage: FunctionComponent = () => {
         updatedGameGrid[selectedCell.row][selectedCell.column] = word[i]
       })
 
-      const payload = { gameId, selectedCells, word, gameGrid: updatedGameGrid }
+      const payload = { gameId, selectedCells, word, gameGrid: updatedGameGrid, newLetterCell: populatedCell }
 
       console.log("Submitting word with payload:", payload)
       socket.emit("submit-word", payload)
@@ -976,6 +987,8 @@ const HomePage: FunctionComponent = () => {
                 handleTouchMove={handleTouchMove}
                 handleTouchEnd={handleTouchEnd}
                 isDragging={isDragging}
+                lastNewLetterCell={lastNewLetterCell}
+                highlightWordCells={highlightWordCells}
               />
               {
                 <ButtonContainer

@@ -8,12 +8,19 @@ import { onlineUsers, games } from "./state"
 import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore } from "./utils"
 import TimerManager from "./TimerManager"
 
+interface Cell {
+  row: number
+  column: number
+}
+
 interface Game {
   player1: Player
   player2: Player
   gameGrid: string[][]
   turn: string
   lastSubmittedWord: string
+  lastSubmittedCells: Cell[]
+  lastNewLetterCell: Cell | null
   status: string
   startingWord: string
   messages: ChatMessage[]
@@ -438,6 +445,8 @@ class WebSocketManager {
             gameGrid: gameGrid,
             turn: data.fromUserId,
             lastSubmittedWord: "",
+            lastSubmittedCells: [],
+            lastNewLetterCell: null,
             status: "inProgress",
             startingWord: startingWord,
             messages: []
@@ -618,7 +627,7 @@ class WebSocketManager {
 
   private async handleSubmitWord(socket: Socket, data: any): Promise<void> {
     try {
-      const { gameId, word, gameGrid } = data
+      const { gameId, word, gameGrid, selectedCells, newLetterCell } = data
 
       if (!gameId) {
         console.error("Game ID is undefined")
@@ -682,6 +691,8 @@ class WebSocketManager {
       currentPlayer.words.push(word)
       currentPlayer.score += word.length
       game.lastSubmittedWord = word
+      game.lastSubmittedCells = selectedCells || []
+      game.lastNewLetterCell = newLetterCell || null
 
       // Switch turns
       game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
