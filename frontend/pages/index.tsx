@@ -38,6 +38,9 @@ const HomePage: FunctionComponent = () => {
   const [player2Id, setPlayer2Id] = useState<string | null>(null)
 
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null)
+  const [currentUserStats, setCurrentUserStats] = useState<{ rating: number; wins: number; losses: number; draws: number }>({
+    rating: 1000, wins: 0, losses: 0, draws: 0
+  })
   const [gamePhase, setGamePhase] = useState("lobby") // 'lobby', 'preGame', 'inGame', 'afterGame'
   const [onlineUsers, setOnlineUsers] = useState<User[]>([])
   const [showQuitConfirmation, setShowQuitConfirmation] = useState(false)
@@ -113,22 +116,41 @@ const HomePage: FunctionComponent = () => {
       .catch((error) => console.error("Failed to fetch authentication status:", error))
   }, [])
 
-  // Get current user (skip for guests as they're already set)
-  useEffect(() => {
-    if (isGuest) return
+  // Fetch current user data including stats
+  const fetchUserData = () => {
+    if (isGuest) {
+      const guestData = getGuestData()
+      if (guestData) {
+        setCurrentUserStats({
+          rating: guestData.rating,
+          wins: guestData.wins,
+          losses: guestData.losses,
+          draws: guestData.draws
+        })
+      }
+      return
+    }
 
     fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
-      .then((res) => {
-        console.log("Response from /api/currentUserData:", res) // Add this line
-        return res.json()
-      })
+      .then((res) => res.json())
       .then((data) => {
-        console.log("Data from /api/currentUserData:", data) // Add this line
         setCurrentUserId(data.userId)
         setCurrentUserEmail(data.email)
+        setCurrentUserStats({
+          rating: data.rating || 1000,
+          wins: data.wins || 0,
+          losses: data.losses || 0,
+          draws: data.draws || 0
+        })
       })
-      .catch((error) => console.error("Failed to fetch user ID:", error))
-  }, [isGuest])
+      .catch((error) => console.error("Failed to fetch user data:", error))
+  }
+
+  // Get current user on mount
+  useEffect(() => {
+    if (isGuest || !isAuthenticated) return
+    fetchUserData()
+  }, [isGuest, isAuthenticated])
 
   // Get online users (only after authentication is complete)
   useEffect(() => {
@@ -634,6 +656,8 @@ const HomePage: FunctionComponent = () => {
     setOpponentReady(false)
     setGameResult(null)
     setRatingChange(0)
+    // Refresh user stats after game
+    fetchUserData()
   }
 
   const sendChatMessage = () => {
@@ -907,6 +931,8 @@ const HomePage: FunctionComponent = () => {
                 receivedInvites={receivedInvites}
                 onAcceptInvite={handleAcceptInvite}
                 currentUserId={currentUserId}
+                currentUserEmail={currentUserEmail}
+                currentUserStats={currentUserStats}
               />
             </div>
           )}

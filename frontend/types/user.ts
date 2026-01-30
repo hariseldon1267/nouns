@@ -1,6 +1,8 @@
 export type User = {
-    _id: string;
-    email: string;
-    rating: number;
-    // ... any other properties you want to include
-  };
+  _id: string;
+  email: string;
+  rating: number;
+  wins?: number;
+  losses?: number;
+  draws?: number;
+};

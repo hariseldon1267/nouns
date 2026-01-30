@@ -9,6 +9,8 @@ type LobbyProps = {
   receivedInvites: { [key: string]: boolean }
   onAcceptInvite: (userId: string) => void
   currentUserId: string | null
+  currentUserEmail: string | null
+  currentUserStats: { rating: number; wins: number; losses: number; draws: number }
 }
 
 const Lobby: React.FC<LobbyProps> = ({
@@ -18,11 +20,36 @@ const Lobby: React.FC<LobbyProps> = ({
   waitingForResponse,
   receivedInvites,
   onAcceptInvite,
-  currentUserId
+  currentUserId,
+  currentUserEmail,
+  currentUserStats
 }) => {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
       <div className="text-center">
+        {/* Player Stats */}
+        <div className="mb-8 p-4 bg-gray-800 rounded-lg" data-testid="player-stats">
+          <p className="text-lg font-semibold mb-2">{currentUserEmail}</p>
+          <div className="flex gap-6 justify-center text-sm">
+            <div>
+              <span className="text-gray-400">Rating:</span>{" "}
+              <span className="font-bold text-yellow-400">{currentUserStats.rating}</span>
+            </div>
+            <div>
+              <span className="text-gray-400">W:</span>{" "}
+              <span className="font-bold text-green-400">{currentUserStats.wins}</span>
+            </div>
+            <div>
+              <span className="text-gray-400">L:</span>{" "}
+              <span className="font-bold text-red-400">{currentUserStats.losses}</span>
+            </div>
+            <div>
+              <span className="text-gray-400">D:</span>{" "}
+              <span className="font-bold text-gray-300">{currentUserStats.draws}</span>
+            </div>
+          </div>
+        </div>
+
         <h2 className="text-2xl font-bold mb-6">Online Users</h2>
         <ul className="space-y-4">
           {onlineUsers.filter((user) => user._id !== currentUserId).map((user) => (

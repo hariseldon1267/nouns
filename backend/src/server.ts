@@ -239,13 +239,22 @@ app.get("/api/isAuthenticated", (req, res) => {
   }
 })
 
-app.get("/api/currentUserData", isAuthenticated, (req: Request, res: Response) => {
+app.get("/api/currentUserData", isAuthenticated, async (req: Request, res: Response) => {
   if (req.user && req.user._id) {
-    res.json({
-      userId: req.user._id,
-      email: req.user.email
-      // Add more fields as needed
-    })
+    // Fetch fresh user data from DB to get latest stats
+    const user = await User.findById(req.user._id, "email rating wins losses draws").lean()
+    if (user) {
+      res.json({
+        userId: user._id,
+        email: user.email,
+        rating: user.rating || 1000,
+        wins: user.wins || 0,
+        losses: user.losses || 0,
+        draws: user.draws || 0
+      })
+    } else {
+      res.status(404).send({ error: "User not found" })
+    }
   } else {
     res.status(404).send({ error: "User not found" })
   }
