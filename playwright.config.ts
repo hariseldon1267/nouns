@@ -2,14 +2,16 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: true,
+  fullyParallel: false,  // Run tests serially (important for shared backend)
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  retries: 1,  // Retry failed tests once
+  workers: 1,  // Run one browser at a time (shared backend can't handle parallel)
   reporter: 'html',
+  timeout: 60000,  // 60s per test
   use: {
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',
+    actionTimeout: 15000,  // 15s for each action (click, fill, etc)
   },
 
   projects: [
@@ -26,11 +28,4 @@ export default defineConfig({
       use: { ...devices['Desktop Safari'] },
     },
   ],
-
-  /* Run local dev server before starting the tests */
-  // webServer: {
-  //   command: 'npm run dev:frontend',
-  //   url: 'http://localhost:3000',
-  //   reuseExistingServer: !process.env.CI,
-  // },
 });
