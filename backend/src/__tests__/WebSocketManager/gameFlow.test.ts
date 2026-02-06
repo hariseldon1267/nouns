@@ -111,7 +111,7 @@ describe('WebSocketManager - Game Flow', () => {
       games[gameId] = {
         player1: {
           id: 'user-1',
-          email: 'player1@test.com',
+          email: 'player1@test.com', userName: 'player1',
           score: 0,
           selectedCells: [],
           words: [],
@@ -119,7 +119,7 @@ describe('WebSocketManager - Game Flow', () => {
         },
         player2: {
           id: 'user-2',
-          email: 'player2@test.com',
+          email: 'player2@test.com', userName: 'player2',
           score: 0,
           selectedCells: [],
           words: [],
@@ -335,14 +335,14 @@ describe('WebSocketManager - Game Flow', () => {
       games[gameId] = {
         player1: {
           id: 'user-1',
-          email: 'player1@test.com',
+          email: 'player1@test.com', userName: 'player1',
           score: 0,
           selectedCells: [],
           words: []
         },
         player2: {
           id: 'user-2',
-          email: 'player2@test.com',
+          email: 'player2@test.com', userName: 'player2',
           score: 0,
           selectedCells: [],
           words: []

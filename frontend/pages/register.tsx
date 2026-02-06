@@ -7,6 +7,7 @@ const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4
 
 const RegisterPage = () => {
   const [email, setEmail] = useState('');
+  const [userName, setUserName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -35,6 +36,17 @@ const RegisterPage = () => {
     e.preventDefault();
     setError('');
 
+    // Validate username
+    const trimmedUserName = userName.trim();
+    if (trimmedUserName.length < 3 || trimmedUserName.length > 20) {
+      setError('Username must be between 3 and 20 characters');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(trimmedUserName)) {
+      setError('Username can only contain letters, numbers, and underscores');
+      return;
+    }
+
     // Validate passwords match
     if (password !== confirmPassword) {
       setError('Passwords do not match');
@@ -51,8 +63,8 @@ const RegisterPage = () => {
       // Choose endpoint based on whether user is guest
       const endpoint = isGuest ? '/register-guest' : '/register';
       const body = isGuest
-        ? JSON.stringify({ email, password, guestStats: keepStats ? guestStats : null })
-        : JSON.stringify({ email, password });
+        ? JSON.stringify({ email, password, userName: trimmedUserName, guestStats: keepStats ? guestStats : null })
+        : JSON.stringify({ email, password, userName: trimmedUserName });
 
       const response = await fetch(`${baseUrl}${endpoint}`, {
         method: 'POST',
@@ -80,7 +92,7 @@ const RegisterPage = () => {
       } else {
         // Handle registration failure
         if (data.code === 11000) {
-          setError('This email is already registered');
+          setError('This email or username is already taken');
         } else {
           setError(data.message || data.error || 'Registration failed. Please try again.');
         }
@@ -172,6 +184,25 @@ const RegisterPage = () => {
             required
             autoComplete="email"
           />
+        </div>
+
+        <div className="mb-4">
+          <label htmlFor="userName" className="block text-sm font-medium text-gray-600">
+            Username
+          </label>
+          <input
+            type="text"
+            id="userName"
+            name="userName"
+            value={userName}
+            onChange={(e) => setUserName(e.target.value)}
+            className="mt-1 p-2 w-full border rounded-md text-black"
+            required
+            minLength={3}
+            maxLength={20}
+            autoComplete="username"
+          />
+          <p className="text-xs text-gray-500 mt-1">3-20 characters, letters, numbers, and underscores only</p>
         </div>
 
         <div className="mb-4">

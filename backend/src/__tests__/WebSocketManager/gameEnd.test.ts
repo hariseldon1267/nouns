@@ -129,8 +129,8 @@ describe('WebSocketManager - Game End', () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-ongoing';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', score: 10, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', score: 8, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 10, selectedCells: [], words: [] },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 8, selectedCells: [], words: [] },
         gameGrid: [
           ['A', '', '', '', ''],      // Row 0: Only 1 filled
           ['', '', '', '', ''],        // Row 1: Empty
@@ -193,8 +193,8 @@ describe('WebSocketManager - Game End', () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-full';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', score: 25, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', score: 18, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 25, selectedCells: [], words: [] },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 18, selectedCells: [], words: [] },
         gameGrid: Array(5).fill(Array(5).fill('X')), // All 25 cells filled
         turn: 'user-1',
         lastSubmittedWord: 'WORD',
@@ -269,8 +269,8 @@ describe('WebSocketManager - Game End', () => {
     it('should end game when board is full with player2 winning', async () => {
       const gameId = 'game-full-p2';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', score: 15, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', score: 22, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 15, selectedCells: [], words: [] },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 22, selectedCells: [], words: [] },
         gameGrid: Array(5).fill(Array(5).fill('X')), // Full board
         turn: 'user-2',
         lastSubmittedWord: 'WORD',
@@ -327,8 +327,8 @@ describe('WebSocketManager - Game End', () => {
     it('should handle draw when scores are equal', async () => {
       const gameId = 'game-draw';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', score: 20, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', score: 20, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 20, selectedCells: [], words: [] },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 20, selectedCells: [], words: [] },
         gameGrid: Array(5).fill(Array(5).fill('X')),
         turn: 'user-1',
         lastSubmittedWord: '',
@@ -835,8 +835,8 @@ describe('WebSocketManager - Game End', () => {
     it('should award win to opponent when player1 quits', async () => {
       const gameId = 'game-quit';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', score: 10, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', score: 8, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 10, selectedCells: [], words: [] },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 8, selectedCells: [], words: [] },
         gameGrid: Array(5).fill(Array(5).fill('')),
         turn: 'user-1',
         lastSubmittedWord: '',
@@ -902,8 +902,8 @@ describe('WebSocketManager - Game End', () => {
     it('should award win to opponent when player2 quits', async () => {
       const gameId = 'game-quit-p2';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', score: 10, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', score: 12, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 10, selectedCells: [], words: [] },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 12, selectedCells: [], words: [] },
         gameGrid: Array(5).fill(Array(5).fill('')),
         turn: 'user-2',
         lastSubmittedWord: '',

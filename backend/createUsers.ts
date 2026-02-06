@@ -7,14 +7,17 @@ dotenv.config()
 const users = [
   {
     email: "alice@test.com",
+    userName: "alice",
     password: "password123"
   },
   {
     email: "bob@test.com",
+    userName: "bob",
     password: "password123"
   },
   {
     email: "charlie@test.com",
+    userName: "charlie",
     password: "password123"
   }
 ]

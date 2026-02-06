@@ -29,6 +29,7 @@ interface Game {
 interface Player {
   id: string
   email: string
+  userName: string
   score: number
   selectedCells: any[]
   words: string[]
@@ -157,20 +158,23 @@ class WebSocketManager {
   private async getUserDetails(userId: string) {
     // Handle guests (no DB lookup needed)
     if (userId.startsWith("guest-")) {
+      const guestName = `Guest-${userId.slice(-6)}`
       return {
         id: userId,
-        email: `Guest-${userId.slice(-6)}`,
+        email: guestName,
+        userName: guestName,
         rating: this.guestRatings.get(userId) || 1000
       }
     }
 
     // Regular user DB fetch
     try {
-      const user = await User.findById(userId, "email _id rating").lean()
+      const user = await User.findById(userId, "email userName _id rating").lean()
       if (user) {
         return {
           id: user._id,
           email: user.email,
+          userName: user.userName || user.email,
           rating: user.rating || 1000
         }
       } else {
@@ -238,12 +242,13 @@ class WebSocketManager {
       const availableGuestIds = guestIds.filter((userId) => !usersInGames.has(userId))
 
       // Fetch registered users from DB
-      const registeredUsers = await User.find({ _id: { $in: availableRegisteredIds } }, "email rating").lean()
+      const registeredUsers = await User.find({ _id: { $in: availableRegisteredIds } }, "email userName rating").lean()
 
       // Create guest user objects (no DB)
       const guestUsers = availableGuestIds.map((guestId) => ({
         _id: guestId,
         email: `Guest-${guestId.slice(-6)}`,
+        userName: `Guest-${guestId.slice(-6)}`,
         rating: this.guestRatings.get(guestId) || 1000 // Use stored rating or default to 1000
       }))
 
@@ -342,18 +347,18 @@ class WebSocketManager {
       if (fromUser) {
         console.log(`Emitting 'receive-invite' to ${recipientSocketId} with data:`, {
           fromUserId: data.fromUserId,
-          fromUserName: fromUser.email
+          fromUserName: fromUser.userName
         })
         this.io.to(recipientSocketId).emit("receive-invite", {
           fromUserId: data.fromUserId,
-          fromUserName: fromUser.email
+          fromUserName: fromUser.userName
         })
 
         // Store the invite
         let invites = this.pendingInvites.get(data.toUserId) || []
         invites.push({
           fromUserId: data.fromUserId,
-          fromUserName: fromUser.email
+          fromUserName: fromUser.userName
         })
         this.pendingInvites.set(data.toUserId, invites)
 
@@ -431,6 +436,7 @@ class WebSocketManager {
             player1: {
               id: data.fromUserId,
               email: inviterDetails.email,
+              userName: inviterDetails.userName,
               score: 0,
               selectedCells: [],
               words: []
@@ -438,6 +444,7 @@ class WebSocketManager {
             player2: {
               id: data.toUserId,
               email: inviteeDetails.email,
+              userName: inviteeDetails.userName,
               score: 0,
               selectedCells: [],
               words: []
@@ -480,14 +487,16 @@ class WebSocketManager {
             player1: {
               id: data.fromUserId,
               email: inviterDetails.email,
+              userName: inviterDetails.userName,
               rating: inviterDetails.rating
             },
             player2: {
               id: data.toUserId,
               email: inviteeDetails.email,
+              userName: inviteeDetails.userName,
               rating: inviteeDetails.rating
             },
-            opponentUserName: inviteeDetails.email,
+            opponentUserName: inviteeDetails.userName,
             ratingChanges
           })
 
@@ -497,14 +506,16 @@ class WebSocketManager {
             player1: {
               id: data.fromUserId,
               email: inviterDetails.email,
+              userName: inviterDetails.userName,
               rating: inviterDetails.rating
             },
             player2: {
               id: data.toUserId,
               email: inviteeDetails.email,
+              userName: inviteeDetails.userName,
               rating: inviteeDetails.rating
             },
-            opponentUserName: inviterDetails.email,
+            opponentUserName: inviterDetails.userName,
             ratingChanges
           })
 
@@ -522,12 +533,12 @@ class WebSocketManager {
 
           this.acceptedInvites.set(data.fromUserId, {
             opponentUserId: socket.id,
-            opponentUserName: inviteeDetails.email
+            opponentUserName: inviteeDetails.userName
           })
 
           this.acceptedInvites.set(socket.id, {
             opponentUserId: data.fromUserId,
-            opponentUserName: inviterDetails.email
+            opponentUserName: inviterDetails.userName
           })
 
           // Clean up all invites for both players
@@ -761,8 +772,8 @@ class WebSocketManager {
     const isPlayer2 = game.player2.id === senderId
     if (!isPlayer1 && !isPlayer2) return
 
-    // Get sender email
-    const senderEmail = isPlayer1 ? game.player1.email : game.player2.email
+    // Get sender display name
+    const senderEmail = isPlayer1 ? game.player1.userName : game.player2.userName
 
     // Create chat message object
     const chatMessage: ChatMessage = {

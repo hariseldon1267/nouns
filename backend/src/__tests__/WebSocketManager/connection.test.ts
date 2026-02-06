@@ -243,7 +243,7 @@ describe('WebSocketManager - Connection', () => {
       // Verify
       expect(mockUser.find).toHaveBeenCalledWith(
         { _id: { $in: [registeredId] } },
-        'email rating'
+        'email userName rating'
       );
 
       const updateEvents = emitCalls.filter(c => c.event === 'online-users-update');
@@ -274,7 +274,7 @@ describe('WebSocketManager - Connection', () => {
       // Verify User.find NOT called for guests
       expect(mockUser.find).toHaveBeenCalledWith(
         { _id: { $in: [] } },
-        'email rating'
+        'email userName rating'
       );
 
       // Verify guest in broadcast
@@ -293,8 +293,8 @@ describe('WebSocketManager - Connection', () => {
 
       // Create active game
       games['game-active'] = {
-        player1: { id: user1Id, email: 'p1@test.com', score: 0, selectedCells: [], words: [] },
-        player2: { id: user2Id, email: 'p2@test.com', score: 0, selectedCells: [], words: [] },
+        player1: { id: user1Id, email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [] },
+        player2: { id: user2Id, email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [] },
         gameGrid: [],
         turn: user1Id,
         lastSubmittedWord: '',

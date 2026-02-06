@@ -3,6 +3,7 @@ import bcrypt from "bcrypt"
 
 export interface IUser extends Document {
   email: string
+  userName: string
   password: string
   wins: number
   draws: number
@@ -16,6 +17,14 @@ const userSchema = new Schema<IUser>({
     type: String,
     required: true,
     unique: true
+  },
+  userName: {
+    type: String,
+    required: true,
+    unique: true,
+    minlength: 3,
+    maxlength: 20,
+    match: /^[a-zA-Z0-9_]+$/
   },
   password: {
     type: String,

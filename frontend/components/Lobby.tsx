@@ -55,7 +55,7 @@ const Lobby: React.FC<LobbyProps> = ({
           {onlineUsers.filter((user) => user._id !== currentUserId).map((user) => (
             <li key={user._id} className="flex items-center justify-between gap-4 p-3 bg-gray-800 rounded-lg min-w-96">
               <div className="flex flex-col">
-                <span className="text-lg">{user.email}</span>
+                <span className="text-lg">{user.userName || user.email}</span>
                 <span className="text-sm text-gray-400">Rating: {user.rating}</span>
               </div>
               {waitingForResponse[user._id] ? (

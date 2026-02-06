@@ -4,6 +4,7 @@ declare global {
   namespace Express {
     interface User extends Document {
       email: string;
+      userName: string;
       password: string;
       wins: number;
       draws: number;

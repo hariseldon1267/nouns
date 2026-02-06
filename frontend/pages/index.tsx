@@ -138,7 +138,7 @@ const HomePage: FunctionComponent = () => {
       .then((res) => res.json())
       .then((data) => {
         setCurrentUserId(data.userId)
-        setCurrentUserEmail(data.email)
+        setCurrentUserEmail(data.userName || data.email)
         setCurrentUserStats({
           rating: data.rating || 1000,
           wins: data.wins || 0,
@@ -190,8 +190,8 @@ const HomePage: FunctionComponent = () => {
             setGamePhase("inGame") // Assume the game is in progress
             setGameGrid(game.gameGrid)
             setIsMyTurn(game.turn === currentUserId)
-            setPlayer1Email(game.player1.email)
-            setPlayer2Email(game.player2.email)
+            setPlayer1Email(game.player1.userName || game.player1.email)
+            setPlayer2Email(game.player2.userName || game.player2.email)
             setPlayer1Score(game.player1.score)
             setPlayer2Score(game.player2.score)
             setPlayer1Words(game.player1.words)
@@ -361,8 +361,8 @@ const HomePage: FunctionComponent = () => {
         setGamePhase("preGame")
         setPlayer1Id(data.player1.id)
         setPlayer2Id(data.player2.id)
-        setPlayer1Email(data.player1.email)
-        setPlayer2Email(data.player2.email)
+        setPlayer1Email(data.player1.userName || data.player1.email)
+        setPlayer2Email(data.player2.userName || data.player2.email)
         setPlayer1Rating(data.player1.rating)
         setPlayer2Rating(data.player2.rating)
         setRatingChanges(data.ratingChanges)
@@ -398,8 +398,8 @@ const HomePage: FunctionComponent = () => {
         setTurnPlayerId(data.gameData.turn)
         setPlayer1Id(data.gameData.player1.id)
         setPlayer2Id(data.gameData.player2.id)
-        setPlayer1Email(data.gameData.player1.email)
-        setPlayer2Email(data.gameData.player2.email)
+        setPlayer1Email(data.gameData.player1.userName || data.gameData.player1.email)
+        setPlayer2Email(data.gameData.player2.userName || data.gameData.player2.email)
         setPlayer1Score(data.gameData.player1.score)
         setPlayer2Score(data.gameData.player2.score)
         setPlayer1Words(data.gameData.player1.words)

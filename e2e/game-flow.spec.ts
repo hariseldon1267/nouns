@@ -24,8 +24,8 @@ test("two players can play a full game", async ({ browser }) => {
   await expect(player2.getByRole("heading", { name: "Online Users" })).toBeVisible()
 
   // Wait for players to see each other, then invite
-  await player1.locator("li", { hasText: "jane@test.com" }).getByRole("button", { name: "Invite" }).click()
-  await player2.locator("li", { hasText: "john@test.com" }).getByRole("button", { name: "Accept" }).click()
+  await player1.locator("li", { hasText: "jane" }).getByRole("button", { name: "Invite" }).click()
+  await player2.locator("li", { hasText: "john" }).getByRole("button", { name: "Accept" }).click()
 
   // Pre-game ready
   await player1.getByRole("button", { name: "Ready" }).click()
@@ -71,8 +71,8 @@ test("two players can play a full game", async ({ browser }) => {
   await expect(player2.getByRole("heading", { name: "Online Users" })).toBeVisible()
 
   // Can invite again
-  await expect(player1.locator("li", { hasText: "jane@test.com" }).getByRole("button", { name: "Invite" })).toBeVisible()
-  await expect(player2.locator("li", { hasText: "john@test.com" }).getByRole("button", { name: "Invite" })).toBeVisible()
+  await expect(player1.locator("li", { hasText: "jane" }).getByRole("button", { name: "Invite" })).toBeVisible()
+  await expect(player2.locator("li", { hasText: "john" }).getByRole("button", { name: "Invite" })).toBeVisible()
 
   await player1Context.close()
   await player2Context.close()

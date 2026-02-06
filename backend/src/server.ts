@@ -108,7 +108,25 @@ mongoose
 
 router.post("/register", async (req, res) => {
   try {
-    const user = new User(req.body)
+    const { email, password, userName } = req.body
+
+    if (!userName || typeof userName !== "string") {
+      return res.status(400).send({ error: "Username is required" })
+    }
+    const trimmedUserName = userName.trim()
+    if (trimmedUserName.length < 3 || trimmedUserName.length > 20) {
+      return res.status(400).send({ error: "Username must be between 3 and 20 characters" })
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(trimmedUserName)) {
+      return res.status(400).send({ error: "Username can only contain letters, numbers, and underscores" })
+    }
+
+    const existingUserName = await User.findOne({ userName: trimmedUserName })
+    if (existingUserName) {
+      return res.status(400).send({ error: "Username is already taken" })
+    }
+
+    const user = new User({ email, password, userName: trimmedUserName })
     await user.save()
     res.status(201).send({ user })
   } catch (error) {
@@ -118,7 +136,23 @@ router.post("/register", async (req, res) => {
 
 router.post("/register-guest", async (req, res) => {
   try {
-    const { email, password, guestStats } = req.body
+    const { email, password, userName, guestStats } = req.body
+
+    if (!userName || typeof userName !== "string") {
+      return res.status(400).send({ error: "Username is required" })
+    }
+    const trimmedUserName = userName.trim()
+    if (trimmedUserName.length < 3 || trimmedUserName.length > 20) {
+      return res.status(400).send({ error: "Username must be between 3 and 20 characters" })
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(trimmedUserName)) {
+      return res.status(400).send({ error: "Username can only contain letters, numbers, and underscores" })
+    }
+
+    const existingUserName = await User.findOne({ userName: trimmedUserName })
+    if (existingUserName) {
+      return res.status(400).send({ error: "Username is already taken" })
+    }
 
     // Security: Use backend's verified stats instead of trusting client
     // All stats from guestStats could be manipulated in localStorage
@@ -136,13 +170,19 @@ router.post("/register-guest", async (req, res) => {
       verifiedDraws = backendStats.draws
 
       console.log(`Guest registration - guestId: ${guestStats.guestId}`)
-      console.log(`  Verified (backend): rating=${verifiedRating}, W/L/D=${verifiedWins}/${verifiedLosses}/${verifiedDraws}`)
-      console.log(`  Claimed (client): rating=${guestStats.rating}, W/L/D=${guestStats.wins}/${guestStats.losses}/${guestStats.draws}`)
+      console.log(
+        `  Verified (backend): rating=${verifiedRating}, W/L/D=${verifiedWins}/${verifiedLosses}/${verifiedDraws}`
+      )
+      console.log(
+        `  Claimed (client): rating=${guestStats.rating}, W/L/D=${guestStats.wins}/${guestStats.losses}/${guestStats.draws}`
+      )
 
-      if (verifiedRating !== guestStats.rating ||
-          verifiedWins !== guestStats.wins ||
-          verifiedLosses !== guestStats.losses ||
-          verifiedDraws !== guestStats.draws) {
+      if (
+        verifiedRating !== guestStats.rating ||
+        verifiedWins !== guestStats.wins ||
+        verifiedLosses !== guestStats.losses ||
+        verifiedDraws !== guestStats.draws
+      ) {
         console.warn(`⚠️ CLIENT STATS MISMATCH DETECTED - possible manipulation attempt!`)
       }
     }
@@ -150,6 +190,7 @@ router.post("/register-guest", async (req, res) => {
     const user = new User({
       email,
       password,
+      userName: trimmedUserName,
       rating: verifiedRating,
       wins: verifiedWins,
       losses: verifiedLosses,
@@ -163,7 +204,7 @@ router.post("/register-guest", async (req, res) => {
       wsManager.clearGuestData(guestStats.guestId)
     }
 
-    res.status(201).send({ user: { _id: user._id, email: user.email } })
+    res.status(201).send({ user: { _id: user._id, email: user.email, userName: user.userName } })
   } catch (error) {
     res.status(400).send(error)
   }
@@ -177,7 +218,7 @@ router.post("/login", passport.authenticate("local"), (req, res) => {
     return res.status(401).send({ error: "Authentication failed" })
   }
 
-  const { _id, email } = req.user // Destructure the user object to get only the fields you want
+  const { _id, email, userName } = req.user // Destructure the user object to get only the fields you want
 
   // Force session modification to trigger Set-Cookie header
   req.session.lastActivity = Date.now()
@@ -186,7 +227,7 @@ router.post("/login", passport.authenticate("local"), (req, res) => {
   console.log("Is authenticated:", req.isAuthenticated())
   console.log("Response headers:", res.getHeaders())
   // Don't set onlineUsers here - it will be set when socket connects
-  res.send({ user: { _id, email } }) // Send only the selected fields
+  res.send({ user: { _id, email, userName } }) // Send only the selected fields
 })
 
 app.get("/logout", async (req, res) => {
@@ -210,7 +251,7 @@ app.get("/logout", async (req, res) => {
   try {
     const onlineUserIds = Array.from(onlineUsers.keys())
     // Filter out guest users (they don't exist in the database)
-    const realUserIds = onlineUserIds.filter(id => !id.startsWith('guest-'))
+    const realUserIds = onlineUserIds.filter((id) => !id.startsWith("guest-"))
     const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
     console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
 
@@ -242,11 +283,12 @@ app.get("/api/isAuthenticated", (req, res) => {
 app.get("/api/currentUserData", isAuthenticated, async (req: Request, res: Response) => {
   if (req.user && req.user._id) {
     // Fetch fresh user data from DB to get latest stats
-    const user = await User.findById(req.user._id, "email rating wins losses draws").lean()
+    const user = await User.findById(req.user._id, "email userName rating wins losses draws").lean()
     if (user) {
       res.json({
         userId: user._id,
         email: user.email,
+        userName: user.userName,
         rating: user.rating || 1000,
         wins: user.wins || 0,
         losses: user.losses || 0,
@@ -277,8 +319,8 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   const availableUserIds = onlineUserIds.filter((userId) => !usersInGames.has(userId))
 
   // Separate guests and registered users
-  const guestIds = availableUserIds.filter(id => id.startsWith('guest-'))
-  const realUserIds = availableUserIds.filter(id => !id.startsWith('guest-'))
+  const guestIds = availableUserIds.filter((id) => id.startsWith("guest-"))
+  const realUserIds = availableUserIds.filter((id) => !id.startsWith("guest-"))
 
   // Fetch registered users from database
   const registeredUsers = await User.find({ _id: { $in: realUserIds } }, "email rating").lean()
@@ -297,7 +339,7 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
     totalAvailable: allUsers.length,
     registeredCount: registeredUsers.length,
     guestCount: guestUsers.length,
-    users: allUsers.map(u => ({ id: u._id, email: u.email }))
+    users: allUsers.map((u) => ({ id: u._id, email: u.email }))
   })
 
   res.json({ onlineUsers: allUsers })
@@ -457,19 +499,13 @@ app.get("/api/admin/words", isAdmin, async (req: Request, res: Response) => {
     const skip = (page - 1) * limit
 
     // Build search query
-    const query = search
-      ? { word: { $regex: search, $options: "i" } }
-      : {}
+    const query = search ? { word: { $regex: search, $options: "i" } } : {}
 
     // Get total count for pagination
     const totalWords = await Word.countDocuments(query)
 
     // Fetch words with pagination
-    const words = await Word.find(query)
-      .sort({ word: 1 })
-      .skip(skip)
-      .limit(limit)
-      .lean()
+    const words = await Word.find(query).sort({ word: 1 }).skip(skip).limit(limit).lean()
 
     res.json({
       words,

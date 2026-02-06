@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(mv:*)",
-      "Bash(mongosh:*)"
+      "Bash(mongosh:*)",
+      "mcp__serena__search_for_pattern"
     ],
     "deny": []
   }
