@@ -18,4 +18,12 @@ export class LobbyPage {
   acceptButton(name: string) {
     return this.userRow(name).getByRole("button", { name: "Accept" })
   }
+
+  get findMatchButton() {
+    return this.page.getByTestId("find-match")
+  }
+
+  get cancelFindMatchButton() {
+    return this.page.getByTestId("cancel-find-match")
+  }
 }

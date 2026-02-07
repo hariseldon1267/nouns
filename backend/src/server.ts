@@ -383,59 +383,80 @@ function sanitizeGame(game: any): any {
   return sanitizedGame
 }
 
-// E2E test cleanup - removes user from any active games
-app.post("/api/test/reset", async (req: Request, res: Response) => {
+// ========== TEST-ONLY ENDPOINTS (disabled in production) ==========
+const testRouter = express.Router()
+
+testRouter.use((_req, res, next) => {
   if (process.env.NODE_ENV === "production") {
     return res.status(404).send({ error: "Not found" })
   }
-
-  const { email } = req.body
-
-  if (!email) {
-    return res.status(400).send({ error: "Email is required" })
-  }
-
-  // Find user
-  const user = await User.findOne({ email })
-  if (!user) {
-    return res.status(404).send({ error: "User not found" })
-  }
-
-  const userId = user._id.toString()
-
-  // Remove user from any active games
-  const gameIds = Object.keys(games)
-  for (const gameId of gameIds) {
-    const game = games[gameId]
-    if (game.player1.id === userId || game.player2.id === userId) {
-      // Clear any timers
-      if (game.turnTimer) {
-        clearTimeout(game.turnTimer)
-      }
-      delete games[gameId]
-    }
-  }
-
-  res.send({ message: `Reset complete for ${email}` })
+  next()
 })
 
-app.post("/api/test/updateGameState", async (req: Request, res: Response) => {
+// Creates or updates a user and cleans up any active game state
+testRouter.post("/seedUser", async (req: Request, res: Response) => {
+  const { email, userName, password, rating, wins, losses, draws } = req.body
+
+  if (!email || !password || !userName) {
+    return res.status(400).send({ error: "email, userName, and password are required" })
+  }
+
+  try {
+    let user = await User.findOne({ email })
+    if (user) {
+      if (rating !== undefined) user.rating = rating
+      if (wins !== undefined) user.wins = wins
+      if (losses !== undefined) user.losses = losses
+      if (draws !== undefined) user.draws = draws
+      if (userName) user.userName = userName
+      if (password) user.password = password
+      await user.save()
+    } else {
+      user = new User({
+        email,
+        userName,
+        password,
+        rating: rating ?? 1000,
+        wins: wins ?? 0,
+        losses: losses ?? 0,
+        draws: draws ?? 0
+      })
+      await user.save()
+    }
+
+    // Remove user from any active games
+    const userId = user._id.toString()
+    for (const gameId of Object.keys(games)) {
+      const game = games[gameId]
+      if (game.player1.id === userId || game.player2.id === userId) {
+        if (game.turnTimer) {
+          clearTimeout(game.turnTimer)
+        }
+        delete games[gameId]
+      }
+    }
+
+    res.send({ message: `Seeded user ${email}`, userId: user._id })
+  } catch (error) {
+    console.error("Error in seedUser:", error)
+    res.status(500).send({ error: "Failed to seed user" })
+  }
+})
+
+testRouter.post("/updateGameState", async (req: Request, res: Response) => {
   const { gameId, gameState } = req.body
 
   if (!gameId || !gameState) {
     return res.status(400).send({ error: "Game ID and game state are required" })
   }
 
-  // Ensure the game exists
   const game = games[gameId]
   if (!game) {
     return res.status(404).send({ error: "Game not found" })
   }
 
-  // Update the game state
   Object.assign(game, gameState)
 
-  // Notify players about the updated game state
   const player1SocketId = onlineUsers.get(game.player1.id)
   const player2SocketId = onlineUsers.get(game.player2.id)
 
@@ -448,6 +469,8 @@ app.post("/api/test/updateGameState", async (req: Request, res: Response) => {
 
   res.send({ message: "Game state updated", game })
 })
+
+app.use("/api/test", testRouter)
 
 // ADMIN ENDPOINTS
 app.get("/api/admin/check", isAuthenticated, async (req: Request, res: Response) => {

@@ -76,6 +76,8 @@ const HomePage: FunctionComponent = () => {
   const [ratingChange, setRatingChange] = useState<number>(0)
   const [wordError, setWordError] = useState<string | null>(null)
 
+  const [isSearching, setIsSearching] = useState(false)
+
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatOpen, setChatOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
@@ -357,6 +359,7 @@ const HomePage: FunctionComponent = () => {
       newSocket.on("pre-game", (data) => {
         console.log(`Pre game with ${data.opponentUserName}`)
         console.log(data)
+        setIsSearching(false)
         setGameId(data.gameId)
         setGamePhase("preGame")
         setPlayer1Id(data.player1.id)
@@ -493,6 +496,14 @@ const HomePage: FunctionComponent = () => {
         })
       })
 
+      newSocket.on("find-match-cancelled", () => {
+        setIsSearching(false)
+      })
+
+      newSocket.on("searching-for-match", () => {
+        setIsSearching(true)
+      })
+
       return () => {
         newSocket.off("connect")
         newSocket.off("receive-invite")
@@ -510,6 +521,8 @@ const HomePage: FunctionComponent = () => {
         newSocket.off("timer-update")
         newSocket.off("submit-word-failure")
         newSocket.off("receive-chat-message")
+        newSocket.off("find-match-cancelled")
+        newSocket.off("searching-for-match")
         if (timerWorkerRef.current) {
           timerWorkerRef.current.postMessage({ type: "stop" })
         }
@@ -555,6 +568,20 @@ const HomePage: FunctionComponent = () => {
       socket.emit("cancel-invite", { fromUserId: currentUserId, toUserId: userId })
     }
     setWaitingForResponse((prev) => ({ ...prev, [userId]: false }))
+  }
+
+  const handleFindMatch = () => {
+    if (socket && currentUserId) {
+      socket.emit("find-match", { userId: currentUserId })
+      setIsSearching(true)
+    }
+  }
+
+  const handleCancelFindMatch = () => {
+    if (socket && currentUserId) {
+      socket.emit("cancel-find-match", { userId: currentUserId })
+      setIsSearching(false)
+    }
   }
 
   const handleReady = () => {
@@ -949,6 +976,9 @@ const HomePage: FunctionComponent = () => {
                 currentUserId={currentUserId}
                 currentUserEmail={currentUserEmail}
                 currentUserStats={currentUserStats}
+                isSearching={isSearching}
+                onFindMatch={handleFindMatch}
+                onCancelFindMatch={handleCancelFindMatch}
               />
             </div>
           )}

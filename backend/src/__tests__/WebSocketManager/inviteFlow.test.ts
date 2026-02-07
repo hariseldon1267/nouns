@@ -375,12 +375,12 @@ describe('WebSocketManager - Invite Flow', () => {
       //    (Our mock always returns "APPLE" as the starting word)
       expect(games[gameId].gameGrid[2]).toEqual(['A', 'P', 'P', 'L', 'E']);
 
-      // 4. Verify pre-game event was sent to inviter via io.to()
+      // 4. Verify pre-game event was sent to both players via io.to()
       const preGameEvents = emitCalls.filter(c => c.event === 'pre-game');
-      expect(preGameEvents).toHaveLength(1);  // One to inviter
+      expect(preGameEvents).toHaveLength(2);  // One to each player
 
-      // 5. Verify pre-game event was sent directly to invitee's socket
-      expect(mockSocket.emit).toHaveBeenCalledWith('pre-game', expect.objectContaining({
+      // 5. Verify pre-game events contain correct data
+      expect(preGameEvents[0].data).toEqual(expect.objectContaining({
         gameId,
         player1: expect.objectContaining({ id: inviterId }),
         player2: expect.objectContaining({ id: inviteeId })
@@ -406,7 +406,12 @@ describe('WebSocketManager - Invite Flow', () => {
       mockSocket.emit = jest.fn();
 
       const mockIo = (wsManager as any).getIoInstance();
-      mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
+      const emitCalls: any[] = [];
+      mockIo.to = jest.fn((socketId) => ({
+        emit: jest.fn((event, data) => {
+          emitCalls.push({ socketId, event, data });
+        })
+      }));
 
       // Execute
       await (wsManager as any).handleAcceptInvite(mockSocket, {
@@ -414,8 +419,10 @@ describe('WebSocketManager - Invite Flow', () => {
         toUserId: inviteeId
       });
 
-      // Verify ratingChanges included
-      expect(mockSocket.emit).toHaveBeenCalledWith('pre-game', expect.objectContaining({
+      // Verify ratingChanges included in pre-game events
+      const preGameEvents = emitCalls.filter(c => c.event === 'pre-game');
+      expect(preGameEvents.length).toBeGreaterThan(0);
+      expect(preGameEvents[0].data).toEqual(expect.objectContaining({
         ratingChanges: expect.objectContaining({
           player1: expect.any(Object),
           player2: expect.any(Object)

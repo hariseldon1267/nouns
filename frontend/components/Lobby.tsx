@@ -11,6 +11,9 @@ type LobbyProps = {
   currentUserId: string | null
   currentUserEmail: string | null
   currentUserStats: { rating: number; wins: number; losses: number; draws: number }
+  isSearching: boolean
+  onFindMatch: () => void
+  onCancelFindMatch: () => void
 }
 
 const Lobby: React.FC<LobbyProps> = ({
@@ -22,7 +25,10 @@ const Lobby: React.FC<LobbyProps> = ({
   onAcceptInvite,
   currentUserId,
   currentUserEmail,
-  currentUserStats
+  currentUserStats,
+  isSearching,
+  onFindMatch,
+  onCancelFindMatch
 }) => {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
@@ -48,6 +54,29 @@ const Lobby: React.FC<LobbyProps> = ({
               <span className="font-bold text-gray-300">{currentUserStats.draws}</span>
             </div>
           </div>
+        </div>
+
+        <div className="mb-6">
+          {isSearching ? (
+            <div className="flex items-center justify-center gap-4">
+              <span className="text-lg text-yellow-400">Searching...</span>
+              <button
+                onClick={onCancelFindMatch}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded"
+                data-testid="cancel-find-match"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={onFindMatch}
+              className="px-6 py-3 bg-green-600 hover:bg-green-700 text-white text-lg font-semibold rounded-lg"
+              data-testid="find-match"
+            >
+              Find Match
+            </button>
+          )}
         </div>
 
         <h2 className="text-2xl font-bold mb-6">Online Users</h2>

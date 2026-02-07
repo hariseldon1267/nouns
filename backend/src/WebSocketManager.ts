@@ -56,6 +56,7 @@ class WebSocketManager {
   private guestStats: Map<string, { wins: number; losses: number; draws: number }> = new Map() // Store guest W/L/D
   private guestLastActivity: Map<string, number> = new Map() // Track last activity timestamp
   private cleanupInterval?: NodeJS.Timeout // Store interval for cleanup
+  private matchmakingQueue: string[] = [] // Array of user IDs waiting for a match
 
   constructor(httpServer: HTTPServer) {
     this.io = new SocketIOServer(httpServer, {
@@ -140,6 +141,8 @@ class WebSocketManager {
       socket.on("user-logout", () => this.handleUserLogout(socket))
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("cancel-invite", (data: any) => this.handleCancelInvite(socket, data))
+      socket.on("find-match", (data: any) => this.handleFindMatch(socket, data))
+      socket.on("cancel-find-match", (data: any) => this.handleCancelFindMatch(socket, data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
       socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(data))
@@ -296,6 +299,10 @@ class WebSocketManager {
       }
       // Update last activity timestamp
       this.guestLastActivity.set(userId, Date.now())
+      // Restore matchmaking queue state
+      if (this.matchmakingQueue.includes(userId)) {
+        socket.emit("searching-for-match")
+      }
       this.broadcastOnlineUsers()
       return
     }
@@ -310,6 +317,11 @@ class WebSocketManager {
     const sentInvites = this.sentInvites.get(userId)
     if (sentInvites) {
       socket.emit("sent-invites", { sentInviteUserIds: sentInvites })
+    }
+
+    // Restore matchmaking queue state
+    if (this.matchmakingQueue.includes(userId)) {
+      socket.emit("searching-for-match")
     }
 
     // Check if user is in an active game and restore timer state
@@ -405,6 +417,162 @@ class WebSocketManager {
     console.log(`Invite from ${fromUserId} to ${toUserId} cancelled successfully`)
   }
 
+  private async handleFindMatch(socket: Socket, data: any): Promise<void> {
+    const { userId } = data
+    console.log(`Find match request from ${userId}`)
+
+    // If user is already in queue, ignore
+    if (this.matchmakingQueue.includes(userId)) {
+      console.log(`User ${userId} is already in matchmaking queue`)
+      return
+    }
+
+    this.matchmakingQueue.push(userId)
+    console.log(`User ${userId} added to matchmaking queue. Queue size: ${this.matchmakingQueue.length}`)
+
+    // If queue has 2+ players, match the first two
+    if (this.matchmakingQueue.length >= 2) {
+      const player1Id = this.matchmakingQueue.shift()!
+      const player2Id = this.matchmakingQueue.shift()!
+      console.log(`Matchmaking: pairing ${player1Id} with ${player2Id}`)
+      await this.createPreGame(player1Id, player2Id)
+    }
+  }
+
+  private handleCancelFindMatch(socket: Socket, data: any): void {
+    const { userId } = data
+    console.log(`Cancel find match from ${userId}`)
+
+    const index = this.matchmakingQueue.indexOf(userId)
+    if (index !== -1) {
+      this.matchmakingQueue.splice(index, 1)
+      console.log(`User ${userId} removed from matchmaking queue. Queue size: ${this.matchmakingQueue.length}`)
+    }
+
+    // Confirm cancellation to the player
+    socket.emit("find-match-cancelled")
+  }
+
+  private async createPreGame(player1Id: string, player2Id: string): Promise<void> {
+    const player1Details = await this.getUserDetails(player1Id)
+    const player2Details = await this.getUserDetails(player2Id)
+
+    console.log(`Player1 ${JSON.stringify(player1Details)}`)
+    console.log(`Player2 ${JSON.stringify(player2Details)}`)
+
+    if (!player1Details || !player2Details) return
+
+    const player1SocketId = onlineUsers.get(player1Id)
+    const player2SocketId = onlineUsers.get(player2Id)
+
+    if (!player1SocketId || !player2SocketId) return
+
+    const gameId = `game-${Date.now()}`
+
+    const startingWord = (await getRandomWord()).toUpperCase()
+    const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
+    gameGrid[2] = startingWord.split("")
+
+    // Initialize game state
+    games[gameId] = {
+      player1: {
+        id: player1Id,
+        email: player1Details.email,
+        userName: player1Details.userName,
+        score: 0,
+        selectedCells: [],
+        words: []
+      },
+      player2: {
+        id: player2Id,
+        email: player2Details.email,
+        userName: player2Details.userName,
+        score: 0,
+        selectedCells: [],
+        words: []
+      },
+      gameGrid: gameGrid,
+      turn: player1Id,
+      lastSubmittedWord: "",
+      lastSubmittedCells: [],
+      lastNewLetterCell: null,
+      status: "inProgress",
+      startingWord: startingWord,
+      messages: []
+    }
+    console.log("Created new game:", JSON.stringify(games[gameId]))
+    console.log("All games:", JSON.stringify(games))
+
+    // Calculate potential rating changes
+    const kFactor = 32
+    const player1Rating = player1Details.rating
+    const player2Rating = player2Details.rating
+    const player1Expected = calculateEloExpectedScore(player1Rating, player2Rating)
+    const player2Expected = calculateEloExpectedScore(player2Rating, player1Rating)
+
+    const ratingChanges = {
+      player1: {
+        win: Math.round(kFactor * (1 - player1Expected)),
+        draw: Math.round(kFactor * (0.5 - player1Expected)),
+        loss: Math.round(kFactor * (0 - player1Expected))
+      },
+      player2: {
+        win: Math.round(kFactor * (1 - player2Expected)),
+        draw: Math.round(kFactor * (0.5 - player2Expected)),
+        loss: Math.round(kFactor * (0 - player2Expected))
+      }
+    }
+
+    // Notify player 1
+    this.io.to(player1SocketId).emit("pre-game", {
+      gameId,
+      player1: {
+        id: player1Id,
+        email: player1Details.email,
+        userName: player1Details.userName,
+        rating: player1Details.rating
+      },
+      player2: {
+        id: player2Id,
+        email: player2Details.email,
+        userName: player2Details.userName,
+        rating: player2Details.rating
+      },
+      opponentUserName: player2Details.userName,
+      ratingChanges
+    })
+
+    // Notify player 2
+    this.io.to(player2SocketId).emit("pre-game", {
+      gameId,
+      player1: {
+        id: player1Id,
+        email: player1Details.email,
+        userName: player1Details.userName,
+        rating: player1Details.rating
+      },
+      player2: {
+        id: player2Id,
+        email: player2Details.email,
+        userName: player2Details.userName,
+        rating: player2Details.rating
+      },
+      opponentUserName: player1Details.userName,
+      ratingChanges
+    })
+
+    // Clean up all invites for both players
+    this.cleanupInvitesForPlayer(player1Id)
+    this.cleanupInvitesForPlayer(player2Id)
+
+    // Notify all players about invite cleanup
+    this.broadcastInviteCleanup(player1Id)
+    this.broadcastInviteCleanup(player2Id)
+
+    // Update online users list to hide players who are now in pre-game
+    this.broadcastOnlineUsers()
+  }
+
   private async handleAcceptInvite(socket: Socket, data: any): Promise<void> {
     try {
       // Check if invite still exists (race condition protection)
@@ -417,142 +585,29 @@ class WebSocketManager {
         return
       }
 
-      const inviterSocketId = onlineUsers.get(data.fromUserId)
-      if (inviterSocketId) {
-        const inviterDetails = await this.getUserDetails(data.fromUserId)
-        const inviteeDetails = await this.getUserDetails(data.toUserId)
+      // Manage invites
+      this.pendingInvites.delete(data.toUserId)
 
-        console.log(`Invitee ${JSON.stringify(inviteeDetails)}`)
-        console.log(`Inviter ${JSON.stringify(inviterDetails)}`)
-        if (inviterDetails && inviteeDetails) {
-          const gameId = `game-${Date.now()}`
-
-          const startingWord = (await getRandomWord()).toUpperCase()
-          const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
-          gameGrid[2] = startingWord.split("")
-
-          // Initialize game state
-          games[gameId] = {
-            player1: {
-              id: data.fromUserId,
-              email: inviterDetails.email,
-              userName: inviterDetails.userName,
-              score: 0,
-              selectedCells: [],
-              words: []
-            },
-            player2: {
-              id: data.toUserId,
-              email: inviteeDetails.email,
-              userName: inviteeDetails.userName,
-              score: 0,
-              selectedCells: [],
-              words: []
-            },
-            gameGrid: gameGrid,
-            turn: data.fromUserId,
-            lastSubmittedWord: "",
-            lastSubmittedCells: [],
-            lastNewLetterCell: null,
-            status: "inProgress",
-            startingWord: startingWord,
-            messages: []
-          }
-          console.log("Created new game:", JSON.stringify(games[gameId]))
-          console.log("All games:", JSON.stringify(games))
-
-          // Calculate potential rating changes
-          const kFactor = 32
-          const player1Rating = inviterDetails.rating
-          const player2Rating = inviteeDetails.rating
-          const player1Expected = calculateEloExpectedScore(player1Rating, player2Rating)
-          const player2Expected = calculateEloExpectedScore(player2Rating, player1Rating)
-
-          const ratingChanges = {
-            player1: {
-              win: Math.round(kFactor * (1 - player1Expected)),
-              draw: Math.round(kFactor * (0.5 - player1Expected)),
-              loss: Math.round(kFactor * (0 - player1Expected))
-            },
-            player2: {
-              win: Math.round(kFactor * (1 - player2Expected)),
-              draw: Math.round(kFactor * (0.5 - player2Expected)),
-              loss: Math.round(kFactor * (0 - player2Expected))
-            }
-          }
-
-          // Notify the inviter that the invite was accepted
-          this.io.to(inviterSocketId).emit("pre-game", {
-            gameId,
-            player1: {
-              id: data.fromUserId,
-              email: inviterDetails.email,
-              userName: inviterDetails.userName,
-              rating: inviterDetails.rating
-            },
-            player2: {
-              id: data.toUserId,
-              email: inviteeDetails.email,
-              userName: inviteeDetails.userName,
-              rating: inviteeDetails.rating
-            },
-            opponentUserName: inviteeDetails.userName,
-            ratingChanges
-          })
-
-          // Notify the invitee as well
-          socket.emit("pre-game", {
-            gameId,
-            player1: {
-              id: data.fromUserId,
-              email: inviterDetails.email,
-              userName: inviterDetails.userName,
-              rating: inviterDetails.rating
-            },
-            player2: {
-              id: data.toUserId,
-              email: inviteeDetails.email,
-              userName: inviteeDetails.userName,
-              rating: inviteeDetails.rating
-            },
-            opponentUserName: inviterDetails.userName,
-            ratingChanges
-          })
-
-          // Manage invites
-          this.pendingInvites.delete(data.toUserId)
-
-          // Remove from sent invites
-          let sentInvites = this.sentInvites.get(data.fromUserId) || []
-          sentInvites = sentInvites.filter((userId) => userId !== data.toUserId)
-          if (sentInvites.length > 0) {
-            this.sentInvites.set(data.fromUserId, sentInvites)
-          } else {
-            this.sentInvites.delete(data.fromUserId)
-          }
-
-          this.acceptedInvites.set(data.fromUserId, {
-            opponentUserId: socket.id,
-            opponentUserName: inviteeDetails.userName
-          })
-
-          this.acceptedInvites.set(socket.id, {
-            opponentUserId: data.fromUserId,
-            opponentUserName: inviterDetails.userName
-          })
-
-          // Clean up all invites for both players
-          this.cleanupInvitesForPlayer(data.fromUserId)
-          this.cleanupInvitesForPlayer(data.toUserId)
-
-          // Notify all players about invite cleanup
-          this.broadcastInviteCleanup(data.fromUserId)
-          this.broadcastInviteCleanup(data.toUserId)
-
-          // Update online users list to hide players who are now in pre-game
-          this.broadcastOnlineUsers()
-        }
+      // Remove from sent invites
+      let sentInvites = this.sentInvites.get(data.fromUserId) || []
+      sentInvites = sentInvites.filter((userId) => userId !== data.toUserId)
+      if (sentInvites.length > 0) {
+        this.sentInvites.set(data.fromUserId, sentInvites)
+      } else {
+        this.sentInvites.delete(data.fromUserId)
       }
+
+      this.acceptedInvites.set(data.fromUserId, {
+        opponentUserId: socket.id,
+        opponentUserName: ""
+      })
+
+      this.acceptedInvites.set(socket.id, {
+        opponentUserId: data.fromUserId,
+        opponentUserName: ""
+      })
+
+      await this.createPreGame(data.fromUserId, data.toUserId)
     } catch (error) {
       console.error("Error in handleAcceptInvite:", error)
       socket.emit("accept-invite-failure", "An error occurred while processing the invite.")
@@ -845,6 +900,13 @@ class WebSocketManager {
       console.log(`Immediately removing user ${userIdToLogout} from online users (logout)`)
       onlineUsers.delete(userIdToLogout)
 
+      // Remove from matchmaking queue if present
+      const queueIndex = this.matchmakingQueue.indexOf(userIdToLogout)
+      if (queueIndex !== -1) {
+        this.matchmakingQueue.splice(queueIndex, 1)
+        console.log(`Removed ${userIdToLogout} from matchmaking queue on logout`)
+      }
+
       // Clear guest data if guest
       if (userIdToLogout.startsWith("guest-")) {
         this.guestRatings.delete(userIdToLogout)
@@ -886,6 +948,13 @@ class WebSocketManager {
         console.log(`Timeout expired, removing user ${userIdToDisconnect} from online users`)
         onlineUsers.delete(userIdToDisconnect)
         this.disconnectTimeouts.delete(userIdToDisconnect)
+
+        // Remove from matchmaking queue if present
+        const queueIndex = this.matchmakingQueue.indexOf(userIdToDisconnect)
+        if (queueIndex !== -1) {
+          this.matchmakingQueue.splice(queueIndex, 1)
+          console.log(`Removed ${userIdToDisconnect} from matchmaking queue on disconnect`)
+        }
 
         // DON'T clear guest data on disconnect - preserve it for potential registration
         // Guest data will be cleared on:

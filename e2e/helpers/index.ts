@@ -5,12 +5,21 @@ const API_URL = "http://localhost:4000"
 // Re-export playwright essentials
 export { test, expect }
 
-// Reset user's game state on backend
-export async function resetUser(email: string) {
+// Creates or updates a test user and cleans up any active game state
+export async function seedUser(data: {
+  email: string
+  userName: string
+  password: string
+  rating?: number
+  wins?: number
+  losses?: number
+  draws?: number
+}) {
   const context = await request.newContext()
-  await context.post(`${API_URL}/api/test/reset`, {
-    data: { email },
-  })
+  const response = await context.post(`${API_URL}/api/test/seedUser`, { data })
+  if (!response.ok()) {
+    throw new Error(`seedUser failed for ${data.email}: ${response.status()}`)
+  }
   await context.dispose()
 }
 
