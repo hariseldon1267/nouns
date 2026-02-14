@@ -1,4 +1,4 @@
-import React, { FunctionComponent } from "react"
+import React, { FunctionComponent, useState } from "react"
 
 interface SubmittedWordsProps {
   player1Words: string[]
@@ -10,6 +10,7 @@ interface SubmittedWordsProps {
   currentTurnPlayerId: string | null
   player1Id: string | null
   player2Id: string | null
+  wordDefinitions: Record<string, string>
 }
 
 const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
@@ -21,57 +22,89 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
   player2Score,
   currentTurnPlayerId,
   player1Id,
-  player2Id
+  player2Id,
+  wordDefinitions
 }) => {
+  const [selectedWord, setSelectedWord] = useState<string | null>(null)
+
   console.log("SubmittedWords:", { player1Id, player2Id, currentTurnPlayerId })
   const getTextColor = (playerId: string | null) => {
     return playerId === currentTurnPlayerId ? "bg-green-500 text-black" : "bg-transparent text-white"
   }
 
+  const handleWordClick = (word: string) => {
+    const definition = wordDefinitions[word.toLowerCase()]
+    if (definition) {
+      setSelectedWord(word)
+    }
+  }
+
+  const renderWordList = (words: string[]) => (
+    <ul className="text-white text-xs">
+      {words.map((word, index) => {
+        const hasDefinition = !!wordDefinitions[word.toLowerCase()]
+        return (
+          <li
+            key={index}
+            className={`flex justify-between px-3 py-1 border-b border-gray-600 last:border-b-0 ${hasDefinition ? "hover:bg-gray-700 cursor-pointer" : ""}`}
+            onClick={() => handleWordClick(word)}
+          >
+            <span className="font-medium uppercase">{word}</span>
+            <span className="text-gray-300">{word.length}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+
   return (
-    <div className="flex justify-between items-start w-3/4 mx-auto mt-4 gap-4">
-      <div className="flex-1">
-        <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player1Id)} flex justify-between font-bold`}>
-          <span className="text-sm truncate pr-2">{player1Email}</span>
-          <span>{player1Score}</span>
+    <>
+      <div className="flex justify-between items-start w-3/4 mx-auto mt-4 gap-4">
+        <div className="flex-1">
+          <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player1Id)} flex justify-between font-bold`}>
+            <span className="text-sm truncate pr-2">{player1Email}</span>
+            <span>{player1Score}</span>
+          </div>
+          <div className="border-2 border-t-0 border-white rounded-b-lg bg-gray-800 max-h-32 overflow-y-auto">
+            {player1Words.length > 0 ? (
+              renderWordList(player1Words)
+            ) : (
+              <div className="px-3 py-2 text-gray-400 text-xs text-center">No words yet</div>
+            )}
+          </div>
         </div>
-        <div className="border-2 border-t-0 border-white rounded-b-lg bg-gray-800 max-h-32 overflow-y-auto">
-          {player1Words.length > 0 ? (
-            <ul className="text-white text-xs">
-              {player1Words.map((word, index) => (
-                <li key={index} className="flex justify-between px-3 py-1 hover:bg-gray-700 border-b border-gray-600 last:border-b-0">
-                  <span className="font-medium uppercase">{word}</span>
-                  <span className="text-gray-300">{word.length}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="px-3 py-2 text-gray-400 text-xs text-center">No words yet</div>
-          )}
-        </div>
-      </div>
-      
-      <div className="flex-1">
-        <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player2Id)} flex justify-between font-bold`}>
-          <span className="text-sm truncate pr-2">{player2Email}</span>
-          <span>{player2Score}</span>
-        </div>
-        <div className="border-2 border-t-0 border-white rounded-b-lg bg-gray-800 max-h-32 overflow-y-auto">
-          {player2Words.length > 0 ? (
-            <ul className="text-white text-xs">
-              {player2Words.map((word, index) => (
-                <li key={index} className="flex justify-between px-3 py-1 hover:bg-gray-700 border-b border-gray-600 last:border-b-0">
-                  <span className="font-medium uppercase">{word}</span>
-                  <span className="text-gray-300">{word.length}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="px-3 py-2 text-gray-400 text-xs text-center">No words yet</div>
-          )}
+
+        <div className="flex-1">
+          <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player2Id)} flex justify-between font-bold`}>
+            <span className="text-sm truncate pr-2">{player2Email}</span>
+            <span>{player2Score}</span>
+          </div>
+          <div className="border-2 border-t-0 border-white rounded-b-lg bg-gray-800 max-h-32 overflow-y-auto">
+            {player2Words.length > 0 ? (
+              renderWordList(player2Words)
+            ) : (
+              <div className="px-3 py-2 text-gray-400 text-xs text-center">No words yet</div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+
+      {selectedWord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={() => setSelectedWord(null)}>
+          <div className="absolute inset-0 bg-black bg-opacity-50" />
+          <div className="relative bg-gray-800 border border-gray-600 rounded-lg px-6 py-4 max-w-sm mx-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-white text-lg font-bold uppercase mb-2">{selectedWord}</h3>
+            <p className="text-gray-300 text-sm leading-relaxed">{wordDefinitions[selectedWord.toLowerCase()]}</p>
+            <button
+              className="mt-3 text-gray-400 hover:text-white text-xs"
+              onClick={() => setSelectedWord(null)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 

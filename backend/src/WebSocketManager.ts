@@ -24,6 +24,7 @@ interface Game {
   status: string
   startingWord: string
   messages: ChatMessage[]
+  wordDefinitions: Record<string, string>
 }
 
 interface Player {
@@ -498,7 +499,8 @@ class WebSocketManager {
       lastNewLetterCell: null,
       status: "inProgress",
       startingWord: startingWord,
-      messages: []
+      messages: [],
+      wordDefinitions: {}
     }
     console.log("Created new game:", JSON.stringify(games[gameId]))
     console.log("All games:", JSON.stringify(games))
@@ -777,6 +779,7 @@ class WebSocketManager {
       const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
       currentPlayer.words.push(word)
       currentPlayer.score += word.length
+      game.wordDefinitions[word.toLowerCase()] = wordExists.description || "No definition available"
       game.lastSubmittedWord = word
       game.lastSubmittedCells = selectedCells || []
       game.lastNewLetterCell = newLetterCell || null

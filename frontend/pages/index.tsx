@@ -69,6 +69,7 @@ const HomePage: FunctionComponent = () => {
   const [ratingChanges, setRatingChanges] = useState<any>(null)
 
   const [player1Words, setPlayer1Words] = useState<string[]>([])
+  const [wordDefinitions, setWordDefinitions] = useState<Record<string, string>>({})
   const [player2Words, setPlayer2Words] = useState<string[]>([])
 
   const [gameResult, setGameResult] = useState<string | null>(null)
@@ -432,6 +433,7 @@ const HomePage: FunctionComponent = () => {
         setLastNewLetterCell(game.lastNewLetterCell || null)
         setPlayer1Words(game.player1.words) // Update player1's submitted words
         setPlayer2Words(game.player2.words) // Update player2's submitted words
+        setWordDefinitions(game.wordDefinitions || {})
         setPlayer1Id(game.player1.id) // Ensure player1Id is set
         setPlayer2Id(game.player2.id) // Ensure player2Id is set
 
@@ -1044,6 +1046,7 @@ const HomePage: FunctionComponent = () => {
                 player1Id={player1Id}
                 player2Id={player2Id}
                 currentTurnPlayerId={turnPlayerId}
+                wordDefinitions={wordDefinitions}
               />
               {/* Game End Modal - shows on top of game screen */}
               {gameResult && (

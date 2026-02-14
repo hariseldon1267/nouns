@@ -138,7 +138,8 @@ describe('WebSocketManager - Game Flow', () => {
         lastNewLetterCell: null,
         status: 'inProgress',
         startingWord: 'HELLO',
-        messages: []
+        messages: [],
+        wordDefinitions: {}
       };
 
       onlineUsers.set('user-1', 'socket-1');
@@ -360,7 +361,8 @@ describe('WebSocketManager - Game Flow', () => {
         lastNewLetterCell: null,
         status: 'inProgress',
         startingWord: 'HELLO',
-        messages: []
+        messages: [],
+        wordDefinitions: {}
       };
 
       onlineUsers.set('user-1', 'socket-1');
