@@ -1,4 +1,5 @@
 import React, { FunctionComponent, useState } from "react"
+import { countryCodeToFlag } from "../utils/countryUtils"
 
 interface SubmittedWordsProps {
   player1Words: string[]
@@ -10,6 +11,8 @@ interface SubmittedWordsProps {
   currentTurnPlayerId: string | null
   player1Id: string | null
   player2Id: string | null
+  player1Country: string | null
+  player2Country: string | null
   wordDefinitions: Record<string, string>
 }
 
@@ -23,6 +26,8 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
   currentTurnPlayerId,
   player1Id,
   player2Id,
+  player1Country,
+  player2Country,
   wordDefinitions
 }) => {
   const [selectedWord, setSelectedWord] = useState<string | null>(null)
@@ -62,7 +67,7 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
       <div className="flex justify-between items-start w-3/4 mx-auto mt-4 gap-4">
         <div className="flex-1">
           <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player1Id)} flex justify-between font-bold`}>
-            <span className="text-sm truncate pr-2">{player1Email}</span>
+            <span className="text-sm truncate pr-2">{player1Country ? countryCodeToFlag(player1Country) + " " : ""}{player1Email}</span>
             <span>{player1Score}</span>
           </div>
           <div className="border-2 border-t-0 border-white rounded-b-lg bg-gray-800 max-h-32 overflow-y-auto">
@@ -76,7 +81,7 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
 
         <div className="flex-1">
           <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player2Id)} flex justify-between font-bold`}>
-            <span className="text-sm truncate pr-2">{player2Email}</span>
+            <span className="text-sm truncate pr-2">{player2Country ? countryCodeToFlag(player2Country) + " " : ""}{player2Email}</span>
             <span>{player2Score}</span>
           </div>
           <div className="border-2 border-t-0 border-white rounded-b-lg bg-gray-800 max-h-32 overflow-y-auto">

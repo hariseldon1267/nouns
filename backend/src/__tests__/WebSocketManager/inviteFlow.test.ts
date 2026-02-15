@@ -44,7 +44,8 @@ jest.mock('../../state', () => ({
 jest.mock('../../utils', () => ({
   getRandomWord: jest.fn().mockResolvedValue('APPLE'),  // Always return "APPLE" as starting word
   calculateNewEloRatings: jest.fn().mockReturnValue({ winnerNewRating: 1016, loserNewRating: 984 }),
-  calculateEloExpectedScore: jest.fn().mockReturnValue(0.5)
+  calculateEloExpectedScore: jest.fn().mockReturnValue(0.5),
+  getCountryFromRequest: jest.fn().mockReturnValue(null)
 }));
 
 import { onlineUsers, games } from '../../state';
@@ -608,8 +609,8 @@ describe('WebSocketManager - Invite Flow', () => {
     it('should emit pre-game-cancelled to both players', () => {
       const gameId = 'game-pregame';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [] },
-        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [] },
+        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [], country: null },
+        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [], country: null },
         gameGrid: [],
         turn: 'user-1',
         lastSubmittedWord: '',

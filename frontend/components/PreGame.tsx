@@ -1,4 +1,5 @@
 import React from "react"
+import { countryCodeToFlag } from "../utils/countryUtils"
 
 type PreGameProps = {
   onReady: () => void
@@ -10,6 +11,8 @@ type PreGameProps = {
   player2Email: string
   player1Rating: number
   player2Rating: number
+  player1Country: string | null
+  player2Country: string | null
   ratingChanges: {
     player1: { win: number; draw: number; loss: number }
     player2: { win: number; draw: number; loss: number }
@@ -27,6 +30,8 @@ const PreGame: React.FC<PreGameProps> = ({
   player2Email,
   player1Rating,
   player2Rating,
+  player1Country,
+  player2Country,
   ratingChanges,
   currentUserId
 }) => {
@@ -37,6 +42,8 @@ const PreGame: React.FC<PreGameProps> = ({
   const opponentRating = isPlayer1 ? player2Rating : player1Rating
   const myEmail = isPlayer1 ? player1Email : player2Email
   const opponentEmail = isPlayer1 ? player2Email : player1Email
+  const myCountry = isPlayer1 ? player1Country : player2Country
+  const opponentCountry = isPlayer1 ? player2Country : player1Country
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
@@ -47,12 +54,14 @@ const PreGame: React.FC<PreGameProps> = ({
         <div className="mb-8 flex justify-center gap-8">
           <div className="text-center">
             <p className="text-sm text-gray-400">You</p>
+            {myCountry && <p className="text-3xl">{countryCodeToFlag(myCountry)}</p>}
             <p className="text-lg font-semibold">{myEmail}</p>
             <p className="text-yellow-400">Rating: {myRating}</p>
           </div>
           <div className="text-4xl text-gray-600">VS</div>
           <div className="text-center">
             <p className="text-sm text-gray-400">Opponent</p>
+            {opponentCountry && <p className="text-3xl">{countryCodeToFlag(opponentCountry)}</p>}
             <p className="text-lg font-semibold">{opponentEmail}</p>
             <p className="text-yellow-400">Rating: {opponentRating}</p>
           </div>

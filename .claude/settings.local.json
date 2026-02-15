@@ -3,7 +3,15 @@
     "allow": [
       "Bash(mv:*)",
       "Bash(mongosh:*)",
-      "mcp__serena__search_for_pattern"
+      "mcp__serena__search_for_pattern",
+      "mcp__serena__find_symbol",
+      "mcp__serena__read_memory",
+      "mcp__serena__get_symbols_overview",
+      "mcp__serena__think_about_collected_information",
+      "mcp__ide__getDiagnostics",
+      "mcp__serena__list_dir",
+      "WebSearch",
+      "Bash(npm install:*)"
     ],
     "deny": []
   }

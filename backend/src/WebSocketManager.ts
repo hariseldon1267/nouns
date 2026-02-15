@@ -5,7 +5,7 @@ import { Server as HTTPServer } from "http"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
-import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore } from "./utils"
+import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore, getCountryFromRequest } from "./utils"
 import TimerManager from "./TimerManager"
 
 interface Cell {
@@ -35,6 +35,7 @@ interface Player {
   selectedCells: any[]
   words: string[]
   isReady?: boolean
+  country: string | null
 }
 
 interface ChatMessage {
@@ -56,6 +57,7 @@ class WebSocketManager {
   private guestRatings: Map<string, number> = new Map() // Store guest ratings
   private guestStats: Map<string, { wins: number; losses: number; draws: number }> = new Map() // Store guest W/L/D
   private guestLastActivity: Map<string, number> = new Map() // Track last activity timestamp
+  private guestCountries: Map<string, string> = new Map() // Store guest country codes
   private cleanupInterval?: NodeJS.Timeout // Store interval for cleanup
   private matchmakingQueue: string[] = [] // Array of user IDs waiting for a match
 
@@ -88,6 +90,7 @@ class WebSocketManager {
             this.guestRatings.delete(guestId)
             this.guestStats.delete(guestId)
             this.guestLastActivity.delete(guestId)
+            this.guestCountries.delete(guestId)
             console.log(`Cleaned up stale guest data for ${guestId} (inactive for >24h)`)
           }
         }
@@ -122,11 +125,17 @@ class WebSocketManager {
     return { rating, ...stats }
   }
 
+  // Get guest country
+  getGuestCountry(guestId: string): string | null {
+    return this.guestCountries.get(guestId) || null
+  }
+
   // Clear guest data after successful registration
   clearGuestData(guestId: string): void {
     this.guestRatings.delete(guestId)
     this.guestStats.delete(guestId)
     this.guestLastActivity.delete(guestId)
+    this.guestCountries.delete(guestId)
     console.log(`Cleared guest data for ${guestId} after registration`)
   }
 
@@ -167,19 +176,21 @@ class WebSocketManager {
         id: userId,
         email: guestName,
         userName: guestName,
-        rating: this.guestRatings.get(userId) || 1000
+        rating: this.guestRatings.get(userId) || 1000,
+        country: this.guestCountries.get(userId) || null
       }
     }
 
     // Regular user DB fetch
     try {
-      const user = await User.findById(userId, "email userName _id rating").lean()
+      const user = await User.findById(userId, "email userName _id rating country").lean()
       if (user) {
         return {
           id: user._id,
           email: user.email,
           userName: user.userName || user.email,
-          rating: user.rating || 1000
+          rating: user.rating || 1000,
+          country: user.country || null
         }
       } else {
         console.error(`User with ID ${userId} not found.`)
@@ -246,14 +257,15 @@ class WebSocketManager {
       const availableGuestIds = guestIds.filter((userId) => !usersInGames.has(userId))
 
       // Fetch registered users from DB
-      const registeredUsers = await User.find({ _id: { $in: availableRegisteredIds } }, "email userName rating").lean()
+      const registeredUsers = await User.find({ _id: { $in: availableRegisteredIds } }, "email userName rating country").lean()
 
       // Create guest user objects (no DB)
       const guestUsers = availableGuestIds.map((guestId) => ({
         _id: guestId,
         email: `Guest-${guestId.slice(-6)}`,
         userName: `Guest-${guestId.slice(-6)}`,
-        rating: this.guestRatings.get(guestId) || 1000 // Use stored rating or default to 1000
+        rating: this.guestRatings.get(guestId) || 1000,
+        country: this.guestCountries.get(guestId) || null
       }))
 
       // Combine and broadcast
@@ -297,6 +309,17 @@ class WebSocketManager {
       if (guestRating !== undefined) {
         this.guestRatings.set(userId, guestRating)
         console.log(`Stored guest rating for ${userId}: ${guestRating}`)
+      }
+      // Detect guest country from socket handshake headers
+      if (!this.guestCountries.has(userId)) {
+        const country = getCountryFromRequest({
+          headers: socket.handshake.headers as Record<string, any>,
+          ip: socket.handshake.address
+        })
+        if (country) {
+          this.guestCountries.set(userId, country)
+          console.log(`Detected guest country for ${userId}: ${country}`)
+        }
       }
       // Update last activity timestamp
       this.guestLastActivity.set(userId, Date.now())
@@ -482,7 +505,8 @@ class WebSocketManager {
         userName: player1Details.userName,
         score: 0,
         selectedCells: [],
-        words: []
+        words: [],
+        country: player1Details.country
       },
       player2: {
         id: player2Id,
@@ -490,7 +514,8 @@ class WebSocketManager {
         userName: player2Details.userName,
         score: 0,
         selectedCells: [],
-        words: []
+        words: [],
+        country: player2Details.country
       },
       gameGrid: gameGrid,
       turn: player1Id,
@@ -532,13 +557,15 @@ class WebSocketManager {
         id: player1Id,
         email: player1Details.email,
         userName: player1Details.userName,
-        rating: player1Details.rating
+        rating: player1Details.rating,
+        country: player1Details.country
       },
       player2: {
         id: player2Id,
         email: player2Details.email,
         userName: player2Details.userName,
-        rating: player2Details.rating
+        rating: player2Details.rating,
+        country: player2Details.country
       },
       opponentUserName: player2Details.userName,
       ratingChanges
@@ -551,13 +578,15 @@ class WebSocketManager {
         id: player1Id,
         email: player1Details.email,
         userName: player1Details.userName,
-        rating: player1Details.rating
+        rating: player1Details.rating,
+        country: player1Details.country
       },
       player2: {
         id: player2Id,
         email: player2Details.email,
         userName: player2Details.userName,
-        rating: player2Details.rating
+        rating: player2Details.rating,
+        country: player2Details.country
       },
       opponentUserName: player1Details.userName,
       ratingChanges
@@ -915,6 +944,7 @@ class WebSocketManager {
         this.guestRatings.delete(userIdToLogout)
         this.guestStats.delete(userIdToLogout)
         this.guestLastActivity.delete(userIdToLogout)
+        this.guestCountries.delete(userIdToLogout)
         console.log(`Cleared guest data for ${userIdToLogout}`)
       }
 
@@ -1008,6 +1038,9 @@ class WebSocketManager {
       const result = isPlayer1Quitter ? "player2Wins" : "player1Wins"
       const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
 
+      // Passport collection: add quitter's country to winner's passports
+      await this.collectPassport(game, result)
+
       // Notify both players with appropriate results
       if (player1SocketId) {
         const player1Result = isPlayer1Quitter ? "lose" : "win"
@@ -1057,6 +1090,9 @@ class WebSocketManager {
 
       // Update user stats
       const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
+
+      // Passport collection: add loser's country to winner's passports
+      await this.collectPassport(game, result)
 
       // Notify players separately
       const player1SocketId = onlineUsers.get(game.player1.id)
@@ -1283,6 +1319,23 @@ class WebSocketManager {
     } catch (error) {
       console.error("Error updating user stats:", error)
       return null
+    }
+  }
+
+  private async collectPassport(game: Game, result: "draw" | "player1Wins" | "player2Wins"): Promise<void> {
+    if (result === "draw") return
+
+    const winner = result === "player1Wins" ? game.player1 : game.player2
+    const loser = result === "player1Wins" ? game.player2 : game.player1
+
+    // Only collect if loser has a country and winner is a registered user
+    if (!loser.country || winner.id.startsWith("guest-")) return
+
+    try {
+      await User.findByIdAndUpdate(winner.id, { $addToSet: { passports: loser.country } })
+      console.log(`Passport collected: ${winner.id} unlocked ${loser.country}`)
+    } catch (error) {
+      console.error("Error collecting passport:", error)
     }
   }
 

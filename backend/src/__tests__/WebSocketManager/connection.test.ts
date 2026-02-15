@@ -42,12 +42,14 @@ const mockUser = User as jest.Mocked<typeof User>;
 interface MockSocket {
   id: string;
   emit: jest.Mock;
+  handshake: { headers: Record<string, any>; address: string };
 }
 
 function createMockSocket(socketId: string): MockSocket {
   return {
     id: socketId,
-    emit: jest.fn()
+    emit: jest.fn(),
+    handshake: { headers: {}, address: '127.0.0.1' }
   };
 }
 
@@ -243,7 +245,7 @@ describe('WebSocketManager - Connection', () => {
       // Verify
       expect(mockUser.find).toHaveBeenCalledWith(
         { _id: { $in: [registeredId] } },
-        'email userName rating'
+        'email userName rating country'
       );
 
       const updateEvents = emitCalls.filter(c => c.event === 'online-users-update');
@@ -274,7 +276,7 @@ describe('WebSocketManager - Connection', () => {
       // Verify User.find NOT called for guests
       expect(mockUser.find).toHaveBeenCalledWith(
         { _id: { $in: [] } },
-        'email userName rating'
+        'email userName rating country'
       );
 
       // Verify guest in broadcast
@@ -293,8 +295,8 @@ describe('WebSocketManager - Connection', () => {
 
       // Create active game
       games['game-active'] = {
-        player1: { id: user1Id, email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [] },
-        player2: { id: user2Id, email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [] },
+        player1: { id: user1Id, email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [], country: null },
+        player2: { id: user2Id, email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [], country: null },
         gameGrid: [],
         turn: user1Id,
         lastSubmittedWord: '',

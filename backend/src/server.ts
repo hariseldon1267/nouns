@@ -11,6 +11,7 @@ import http from "http"
 import path from "path"
 import { Server as SocketIOServer, Socket } from "socket.io"
 import WebSocketManager from "./WebSocketManager"
+import { getCountryFromRequest } from "./utils"
 
 const passport = require("passport")
 const session = require("express-session")
@@ -126,7 +127,8 @@ router.post("/register", async (req, res) => {
       return res.status(400).send({ error: "Username is already taken" })
     }
 
-    const user = new User({ email, password, userName: trimmedUserName })
+    const country = getCountryFromRequest(req)
+    const user = new User({ email, password, userName: trimmedUserName, country })
     await user.save()
     res.status(201).send({ user })
   } catch (error) {
@@ -187,6 +189,7 @@ router.post("/register-guest", async (req, res) => {
       }
     }
 
+    const country = getCountryFromRequest(req)
     const user = new User({
       email,
       password,
@@ -194,7 +197,8 @@ router.post("/register-guest", async (req, res) => {
       rating: verifiedRating,
       wins: verifiedWins,
       losses: verifiedLosses,
-      draws: verifiedDraws
+      draws: verifiedDraws,
+      country
     })
 
     await user.save()
@@ -283,7 +287,7 @@ app.get("/api/isAuthenticated", (req, res) => {
 app.get("/api/currentUserData", isAuthenticated, async (req: Request, res: Response) => {
   if (req.user && req.user._id) {
     // Fetch fresh user data from DB to get latest stats
-    const user = await User.findById(req.user._id, "email userName rating wins losses draws").lean()
+    const user = await User.findById(req.user._id, "email userName rating wins losses draws country").lean()
     if (user) {
       res.json({
         userId: user._id,
@@ -292,7 +296,8 @@ app.get("/api/currentUserData", isAuthenticated, async (req: Request, res: Respo
         rating: user.rating || 1000,
         wins: user.wins || 0,
         losses: user.losses || 0,
-        draws: user.draws || 0
+        draws: user.draws || 0,
+        country: user.country || null
       })
     } else {
       res.status(404).send({ error: "User not found" })
@@ -323,13 +328,14 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   const realUserIds = availableUserIds.filter((id) => !id.startsWith("guest-"))
 
   // Fetch registered users from database
-  const registeredUsers = await User.find({ _id: { $in: realUserIds } }, "email rating").lean()
+  const registeredUsers = await User.find({ _id: { $in: realUserIds } }, "email rating country").lean()
 
   // Create guest user objects (no DB)
   const guestUsers = guestIds.map((guestId) => ({
     _id: guestId,
     email: `Guest-${guestId.slice(-6)}`,
-    rating: wsManager.getGuestRating(guestId)
+    rating: wsManager.getGuestRating(guestId),
+    country: wsManager.getGuestCountry(guestId)
   }))
 
   // Combine both
@@ -343,6 +349,54 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   })
 
   res.json({ onlineUsers: allUsers })
+})
+
+// COUNTRY SETTINGS
+const ISO_COUNTRY_CODES = new Set([
+  "AF","AX","AL","DZ","AS","AD","AO","AI","AQ","AG","AR","AM","AW","AU","AT","AZ",
+  "BS","BH","BD","BB","BY","BE","BZ","BJ","BM","BT","BO","BQ","BA","BW","BV","BR",
+  "IO","BN","BG","BF","BI","CV","KH","CM","CA","KY","CF","TD","CL","CN","CX","CC",
+  "CO","KM","CG","CD","CK","CR","CI","HR","CU","CW","CY","CZ","DK","DJ","DM","DO",
+  "EC","EG","SV","GQ","ER","EE","SZ","ET","FK","FO","FJ","FI","FR","GF","PF","TF",
+  "GA","GM","GE","DE","GH","GI","GR","GL","GD","GP","GU","GT","GG","GN","GW","GY",
+  "HT","HM","VA","HN","HK","HU","IS","IN","ID","IR","IQ","IE","IM","IL","IT","JM",
+  "JP","JE","JO","KZ","KE","KI","KP","KR","KW","KG","LA","LV","LB","LS","LR","LY",
+  "LI","LT","LU","MO","MG","MW","MY","MV","ML","MT","MH","MQ","MR","MU","YT","MX",
+  "FM","MD","MC","MN","ME","MS","MA","MZ","MM","NA","NR","NP","NL","NC","NZ","NI",
+  "NE","NG","NU","NF","MK","MP","NO","OM","PK","PW","PS","PA","PG","PY","PE","PH",
+  "PN","PL","PT","PR","QA","RE","RO","RU","RW","BL","SH","KN","LC","MF","PM","VC",
+  "WS","SM","ST","SA","SN","RS","SC","SL","SG","SX","SK","SI","SB","SO","ZA","GS",
+  "SS","ES","LK","SD","SR","SJ","SE","CH","SY","TW","TJ","TZ","TH","TL","TG","TK",
+  "TO","TT","TN","TR","TM","TC","TV","UG","UA","AE","GB","US","UM","UY","UZ","VU",
+  "VE","VN","VG","VI","WF","EH","YE","ZM","ZW"
+])
+
+app.put("/api/settings/country", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const { country } = req.body
+    if (!country || !ISO_COUNTRY_CODES.has(country)) {
+      return res.status(400).send({ error: "Invalid country code" })
+    }
+    await User.findByIdAndUpdate(req.user._id, { country })
+    res.json({ country })
+  } catch (error) {
+    console.error("Error updating country:", error)
+    res.status(500).send({ error: "Failed to update country" })
+  }
+})
+
+app.get("/api/passports", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const user = await User.findById(req.user._id, "passports").lean()
+    if (user) {
+      res.json({ passports: user.passports || [] })
+    } else {
+      res.status(404).send({ error: "User not found" })
+    }
+  } catch (error) {
+    console.error("Error fetching passports:", error)
+    res.status(500).send({ error: "Failed to fetch passports" })
+  }
 })
 
 // GAME STATE

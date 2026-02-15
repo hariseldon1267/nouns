@@ -1,5 +1,8 @@
-import React from "react"
+import React, { useState } from "react"
 import { User } from "../types/user"
+import { countryCodeToFlag } from "../utils/countryUtils"
+import PassportsModal from "./PassportsModal"
+import CountrySelect from "./CountrySelect"
 
 type LobbyProps = {
   onlineUsers: User[]
@@ -11,9 +14,11 @@ type LobbyProps = {
   currentUserId: string | null
   currentUserEmail: string | null
   currentUserStats: { rating: number; wins: number; losses: number; draws: number }
+  currentUserCountry: string | null
   isSearching: boolean
   onFindMatch: () => void
   onCancelFindMatch: () => void
+  isGuest: boolean
 }
 
 const Lobby: React.FC<LobbyProps> = ({
@@ -26,16 +31,35 @@ const Lobby: React.FC<LobbyProps> = ({
   currentUserId,
   currentUserEmail,
   currentUserStats,
+  currentUserCountry,
   isSearching,
   onFindMatch,
-  onCancelFindMatch
+  onCancelFindMatch,
+  isGuest
 }) => {
+  const [showPassports, setShowPassports] = useState(false)
+  const [showCountrySelect, setShowCountrySelect] = useState(false)
+
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-black text-white">
       <div className="text-center">
         {/* Player Stats */}
         <div className="mb-8 p-4 bg-gray-800 rounded-lg" data-testid="player-stats">
-          <p className="text-lg font-semibold mb-2">{currentUserEmail}</p>
+          <div className="flex items-center justify-center gap-2 mb-2">
+            {currentUserCountry && (
+              <span className="text-2xl">{countryCodeToFlag(currentUserCountry)}</span>
+            )}
+            <p className="text-lg font-semibold">{currentUserEmail}</p>
+            {!isGuest && (
+              <button
+                onClick={() => setShowCountrySelect(true)}
+                className="text-gray-400 hover:text-white text-xs"
+                title="Change country"
+              >
+                &#9998;
+              </button>
+            )}
+          </div>
           <div className="flex gap-6 justify-center text-sm">
             <div>
               <span className="text-gray-400">Rating:</span>{" "}
@@ -54,6 +78,14 @@ const Lobby: React.FC<LobbyProps> = ({
               <span className="font-bold text-gray-300">{currentUserStats.draws}</span>
             </div>
           </div>
+          {!isGuest && (
+            <button
+              onClick={() => setShowPassports(true)}
+              className="mt-3 px-4 py-1.5 bg-gray-700 hover:bg-gray-600 text-sm rounded transition-colors"
+            >
+              Passports
+            </button>
+          )}
         </div>
 
         <div className="mb-6">
@@ -84,7 +116,9 @@ const Lobby: React.FC<LobbyProps> = ({
           {onlineUsers.filter((user) => user._id !== currentUserId).map((user) => (
             <li key={user._id} className="flex items-center justify-between gap-4 p-3 bg-gray-800 rounded-lg min-w-96">
               <div className="flex flex-col">
-                <span className="text-lg">{user.userName || user.email}</span>
+                <span className="text-lg">
+                  {user.country ? countryCodeToFlag(user.country) + " " : ""}{user.userName || user.email}
+                </span>
                 <span className="text-sm text-gray-400">Rating: {user.rating}</span>
               </div>
               {waitingForResponse[user._id] ? (
@@ -104,6 +138,15 @@ const Lobby: React.FC<LobbyProps> = ({
           ))}
         </ul>
       </div>
+      {showPassports && (
+        <PassportsModal onClose={() => setShowPassports(false)} />
+      )}
+      {showCountrySelect && (
+        <CountrySelect
+          currentCountry={currentUserCountry}
+          onClose={() => setShowCountrySelect(false)}
+        />
+      )}
     </div>
   )
 }

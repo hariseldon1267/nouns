@@ -115,7 +115,8 @@ describe('WebSocketManager - Game Flow', () => {
           score: 0,
           selectedCells: [],
           words: [],
-          isReady: false
+          isReady: false,
+          country: null
         },
         player2: {
           id: 'user-2',
@@ -123,7 +124,8 @@ describe('WebSocketManager - Game Flow', () => {
           score: 0,
           selectedCells: [],
           words: [],
-          isReady: false
+          isReady: false,
+          country: null
         },
         gameGrid: [
           ['', '', '', '', ''],
@@ -339,14 +341,16 @@ describe('WebSocketManager - Game Flow', () => {
           email: 'player1@test.com', userName: 'player1',
           score: 0,
           selectedCells: [],
-          words: []
+          words: [],
+          country: null
         },
         player2: {
           id: 'user-2',
           email: 'player2@test.com', userName: 'player2',
           score: 0,
           selectedCells: [],
-          words: []
+          words: [],
+          country: null
         },
         gameGrid: [
           ['', '', '', '', ''],

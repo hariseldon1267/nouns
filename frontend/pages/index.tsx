@@ -9,6 +9,7 @@ import { useRouter } from "next/router"
 import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
 import { getGuestData, createGuest, updateGuestStats, isGuest as checkIsGuest, clearGuestData } from "../utils/guestStorage"
+import { countryCodeToFlag } from "../utils/countryUtils"
 // const TimerWorker = require("/workers/timerWorker.worker.js").default
 
 const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
@@ -66,6 +67,9 @@ const HomePage: FunctionComponent = () => {
 
   const [player1Rating, setPlayer1Rating] = useState(1000)
   const [player2Rating, setPlayer2Rating] = useState(1000)
+  const [player1Country, setPlayer1Country] = useState<string | null>(null)
+  const [player2Country, setPlayer2Country] = useState<string | null>(null)
+  const [currentUserCountry, setCurrentUserCountry] = useState<string | null>(null)
   const [ratingChanges, setRatingChanges] = useState<any>(null)
 
   const [player1Words, setPlayer1Words] = useState<string[]>([])
@@ -148,6 +152,7 @@ const HomePage: FunctionComponent = () => {
           losses: data.losses || 0,
           draws: data.draws || 0
         })
+        setCurrentUserCountry(data.country || null)
       })
       .catch((error) => console.error("Failed to fetch user data:", error))
   }
@@ -201,6 +206,8 @@ const HomePage: FunctionComponent = () => {
             setPlayer2Words(game.player2.words)
             setPlayer1Id(game.player1.id)
             setPlayer2Id(game.player2.id)
+            setPlayer1Country(game.player1.country || null)
+            setPlayer2Country(game.player2.country || null)
             setTurnPlayerId(game.turn)
           } else {
             console.error("No game found in response:", data)
@@ -369,6 +376,8 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Email(data.player2.userName || data.player2.email)
         setPlayer1Rating(data.player1.rating)
         setPlayer2Rating(data.player2.rating)
+        setPlayer1Country(data.player1.country || null)
+        setPlayer2Country(data.player2.country || null)
         setRatingChanges(data.ratingChanges)
         console.log(data)
         console.log(currentUserId)
@@ -389,6 +398,8 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Email("")
         setPlayer1Id(null)
         setPlayer2Id(null)
+        setPlayer1Country(null)
+        setPlayer2Country(null)
         setWaitingForResponse({})
         setReceivedInvites({})
       })
@@ -404,6 +415,8 @@ const HomePage: FunctionComponent = () => {
         setPlayer2Id(data.gameData.player2.id)
         setPlayer1Email(data.gameData.player1.userName || data.gameData.player1.email)
         setPlayer2Email(data.gameData.player2.userName || data.gameData.player2.email)
+        setPlayer1Country(data.gameData.player1.country || null)
+        setPlayer2Country(data.gameData.player2.country || null)
         setPlayer1Score(data.gameData.player1.score)
         setPlayer2Score(data.gameData.player2.score)
         setPlayer1Words(data.gameData.player1.words)
@@ -436,6 +449,8 @@ const HomePage: FunctionComponent = () => {
         setWordDefinitions(game.wordDefinitions || {})
         setPlayer1Id(game.player1.id) // Ensure player1Id is set
         setPlayer2Id(game.player2.id) // Ensure player2Id is set
+        setPlayer1Country(game.player1.country || null)
+        setPlayer2Country(game.player2.country || null)
 
         // Temporarily highlight the submitted word cells
         if (game.lastSubmittedCells && game.lastSubmittedCells.length > 0) {
@@ -609,6 +624,8 @@ const HomePage: FunctionComponent = () => {
     setPlayer2Email("")
     setPlayer1Id(null)
     setPlayer2Id(null)
+    setPlayer1Country(null)
+    setPlayer2Country(null)
     setWaitingForResponse({})
     setReceivedInvites({})
   }
@@ -694,6 +711,8 @@ const HomePage: FunctionComponent = () => {
     setPlayer2Email("")
     setPlayer1Id(null)
     setPlayer2Id(null)
+    setPlayer1Country(null)
+    setPlayer2Country(null)
     setOpponentReady(false)
     setGameResult(null)
     setGameEndReason(null)
@@ -978,9 +997,11 @@ const HomePage: FunctionComponent = () => {
                 currentUserId={currentUserId}
                 currentUserEmail={currentUserEmail}
                 currentUserStats={currentUserStats}
+                currentUserCountry={currentUserCountry}
                 isSearching={isSearching}
                 onFindMatch={handleFindMatch}
                 onCancelFindMatch={handleCancelFindMatch}
+                isGuest={isGuest}
               />
             </div>
           )}
@@ -995,6 +1016,8 @@ const HomePage: FunctionComponent = () => {
               player2Email={player2Email}
               player1Rating={player1Rating}
               player2Rating={player2Rating}
+              player1Country={player1Country}
+              player2Country={player2Country}
               ratingChanges={ratingChanges}
               currentUserId={currentUserId}
             />
@@ -1045,6 +1068,8 @@ const HomePage: FunctionComponent = () => {
                 player2Email={player2Email}
                 player1Id={player1Id}
                 player2Id={player2Id}
+                player1Country={player1Country}
+                player2Country={player2Country}
                 currentTurnPlayerId={turnPlayerId}
                 wordDefinitions={wordDefinitions}
               />
