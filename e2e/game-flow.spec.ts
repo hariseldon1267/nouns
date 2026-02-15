@@ -1,4 +1,4 @@
-import { test, expect, apiLogin, seedUser } from "./helpers"
+import { test, expect, apiLogin, seedUser, deleteUser, registerUser } from "./helpers"
 import { LobbyPage } from "./pages/LobbyPage"
 import { PreGamePage } from "./pages/PreGamePage"
 import { GamePage } from "./pages/GamePage"
@@ -29,64 +29,67 @@ test("two players can play a full game", async ({ browser }) => {
   const p1End = new GameEndPage(player1)
   const p2End = new GameEndPage(player2)
 
-  // Navigate and wait for page to fully load
-  await player1.goto("/", { waitUntil: "networkidle" })
-  await player2.goto("/", { waitUntil: "networkidle" })
+  await test.step("Both players navigate to lobby", async () => {
+    await player1.goto("/", { waitUntil: "networkidle" })
+    await player2.goto("/", { waitUntil: "networkidle" })
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
 
-  // Wait for lobby
-  await expect(p1Lobby.onlineUsersHeading).toBeVisible()
-  await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  await test.step("Player 1 invites Player 2, Player 2 accepts", async () => {
+    await p1Lobby.inviteButton("jane").click()
+    await p2Lobby.acceptButton("john").click()
+  })
 
-  // Wait for players to see each other, then invite
-  await p1Lobby.inviteButton("jane").click()
-  await p2Lobby.acceptButton("john").click()
+  await test.step("Both players ready up in pre-game", async () => {
+    await p1PreGame.readyButton.click()
+    await p2PreGame.readyButton.click()
+  })
 
-  // Pre-game ready
-  await p1PreGame.readyButton.click()
-  await p2PreGame.readyButton.click()
+  await test.step("Game starts, grid is visible", async () => {
+    await expect(p1Game.grid).toBeVisible()
+    await expect(p2Game.grid).toBeVisible()
+  })
 
-  // Game starts - wait for grid
-  await expect(p1Game.grid).toBeVisible()
-  await expect(p2Game.grid).toBeVisible()
+  await test.step("Fill grid with debug data", async () => {
+    await p1Game.debugFillGridButton.click()
+    await expect(p1Game.cell(0, 1)).toContainText("A")
+    await expect(p2Game.cell(0, 1)).toContainText("A")
+  })
 
-  // Debug fill grid
-  await p1Game.debugFillGridButton.click()
+  await test.step("Player 1 submits word CAT", async () => {
+    await p1Game.cell(0, 0).fill("C")
+    await p1Game.cell(0, 0).click()
+    await p1Game.cell(0, 1).click()
+    await p1Game.cell(0, 2).click()
+    await p1Game.submitButton.click()
+    await expect(p2Game.cell(0, 0)).toContainText("C")
+  })
 
-  // Wait for grid to populate
-  await expect(p1Game.cell(0, 1)).toContainText("A")
-  await expect(p2Game.cell(0, 1)).toContainText("A")
+  await test.step("Player 2 submits word DOG", async () => {
+    await p2Game.cell(4, 4).fill("G")
+    await p2Game.cell(4, 2).click()
+    await p2Game.cell(4, 3).click()
+    await p2Game.cell(4, 4).click()
+    await p2Game.submitButton.click()
+  })
 
-  // Player 1: CAT
-  await p1Game.cell(0, 0).fill("C")
-  await p1Game.cell(0, 0).click()
-  await p1Game.cell(0, 1).click()
-  await p1Game.cell(0, 2).click()
-  await p1Game.submitButton.click()
+  await test.step("Game ends, results shown", async () => {
+    await expect(p1End.resultText).toBeVisible()
+    await expect(p2End.resultText).toBeVisible()
+  })
 
-  // Wait for turn switch
-  await expect(p2Game.cell(0, 0)).toContainText("C")
+  await test.step("Both players return to lobby", async () => {
+    await p1End.lobbyButton.click()
+    await p2End.lobbyButton.click()
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
 
-  // Player 2: DOG
-  await p2Game.cell(4, 4).fill("G")
-  await p2Game.cell(4, 2).click()
-  await p2Game.cell(4, 3).click()
-  await p2Game.cell(4, 4).click()
-  await p2Game.submitButton.click()
-
-  // Game ends - modal appears on game screen
-  await expect(p1End.resultText).toBeVisible()
-  await expect(p2End.resultText).toBeVisible()
-
-  // Return to lobby
-  await p1End.lobbyButton.click()
-  await p2End.lobbyButton.click()
-
-  await expect(p1Lobby.onlineUsersHeading).toBeVisible()
-  await expect(p2Lobby.onlineUsersHeading).toBeVisible()
-
-  // Can invite again
-  await expect(p1Lobby.inviteButton("jane")).toBeVisible()
-  await expect(p2Lobby.inviteButton("john")).toBeVisible()
+  await test.step("Both players can invite again", async () => {
+    await expect(p1Lobby.inviteButton("jane")).toBeVisible()
+    await expect(p2Lobby.inviteButton("john")).toBeVisible()
+  })
 
   await player1Context.close()
   await player2Context.close()
@@ -111,90 +114,269 @@ test("two players can find match and play, third player is unaffected", async ({
   const p1End = new GameEndPage(player1)
   const p2End = new GameEndPage(player2)
 
-  // Navigate and wait for page to fully load
-  await player1.goto("/", { waitUntil: "networkidle" })
-  await player2.goto("/", { waitUntil: "networkidle" })
-  await player3.goto("/", { waitUntil: "networkidle" })
+  await test.step("All three players navigate to lobby", async () => {
+    await player1.goto("/", { waitUntil: "networkidle" })
+    await player2.goto("/", { waitUntil: "networkidle" })
+    await player3.goto("/", { waitUntil: "networkidle" })
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p3Lobby.onlineUsersHeading).toBeVisible()
+  })
 
-  // Wait for lobby
-  await expect(p1Lobby.onlineUsersHeading).toBeVisible()
-  await expect(p2Lobby.onlineUsersHeading).toBeVisible()
-  await expect(p3Lobby.onlineUsersHeading).toBeVisible()
+  await test.step("Player 1 invites Player 3 before finding match", async () => {
+    await p1Lobby.inviteButton("test").click()
+    await expect(p3Lobby.acceptButton("john")).toBeVisible()
+  })
 
-  // Player 1 invites player 3 before finding match
-  await p1Lobby.inviteButton("test").click()
-  await expect(p3Lobby.acceptButton("john")).toBeVisible()
+  await test.step("Player 1 clicks Find Match, Player 2 is not matched yet", async () => {
+    await p1Lobby.findMatchButton.click()
+    await expect(p1Lobby.cancelFindMatchButton).toBeVisible()
+    await player2.waitForTimeout(2000)
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
 
-  // Player 1 clicks Find Match
-  await p1Lobby.findMatchButton.click()
-  await expect(p1Lobby.cancelFindMatchButton).toBeVisible()
+  await test.step("Player 2 clicks Find Match, both get matched", async () => {
+    await p2Lobby.findMatchButton.click()
+  })
 
-  // Player 2 should NOT go to pre-game yet (only player 1 is searching)
-  await player2.waitForTimeout(2000)
-  await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  await test.step("Player 3 stays in lobby, invite from Player 1 is cleared", async () => {
+    await expect(p3Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p3Lobby.acceptButton("john")).not.toBeVisible()
+  })
 
-  // Player 2 clicks Find Match → both get matched
-  await p2Lobby.findMatchButton.click()
+  await test.step("Player 3 searches for match but nobody available, then cancels", async () => {
+    await p3Lobby.findMatchButton.click()
+    await expect(p3Lobby.cancelFindMatchButton).toBeVisible()
+    await player3.waitForTimeout(2000)
+    await expect(p3Lobby.cancelFindMatchButton).toBeVisible()
+    await p3Lobby.cancelFindMatchButton.click()
+    await expect(p3Lobby.findMatchButton).toBeVisible()
+  })
 
-  // Players 1 and 2 are now in pre-game
-  // Player 3 should still be in lobby, and invite from player 1 should be cleared
-  await expect(p3Lobby.onlineUsersHeading).toBeVisible()
-  await expect(p3Lobby.acceptButton("john")).not.toBeVisible()
+  await test.step("Both matched players ready up in pre-game", async () => {
+    await p1PreGame.readyButton.click()
+    await p2PreGame.readyButton.click()
+  })
 
-  // Player 3 clicks Find Match while players 1 and 2 are still in pre-game - no match available
-  await p3Lobby.findMatchButton.click()
-  await expect(p3Lobby.cancelFindMatchButton).toBeVisible()
-  await player3.waitForTimeout(2000)
-  await expect(p3Lobby.cancelFindMatchButton).toBeVisible()
+  await test.step("Game starts, grid is visible", async () => {
+    await expect(p1Game.grid).toBeVisible()
+    await expect(p2Game.grid).toBeVisible()
+  })
 
-  // Player 3 cancels search
-  await p3Lobby.cancelFindMatchButton.click()
-  await expect(p3Lobby.findMatchButton).toBeVisible()
+  await test.step("Fill grid with debug data", async () => {
+    await p1Game.debugFillGridButton.click()
+    await expect(p1Game.cell(0, 1)).toContainText("A")
+    await expect(p2Game.cell(0, 1)).toContainText("A")
+  })
 
-  // Pre-game ready
-  await p1PreGame.readyButton.click()
-  await p2PreGame.readyButton.click()
+  await test.step("Player 1 submits word CAT", async () => {
+    await p1Game.cell(0, 0).fill("C")
+    await p1Game.cell(0, 0).click()
+    await p1Game.cell(0, 1).click()
+    await p1Game.cell(0, 2).click()
+    await p1Game.submitButton.click()
+    await expect(p2Game.cell(0, 0)).toContainText("C")
+  })
 
-  // Game starts - wait for grid
-  await expect(p1Game.grid).toBeVisible()
-  await expect(p2Game.grid).toBeVisible()
+  await test.step("Player 2 submits word DOG", async () => {
+    await p2Game.cell(4, 4).fill("G")
+    await p2Game.cell(4, 2).click()
+    await p2Game.cell(4, 3).click()
+    await p2Game.cell(4, 4).click()
+    await p2Game.submitButton.click()
+  })
 
-  // Debug fill grid
-  await p1Game.debugFillGridButton.click()
+  await test.step("Game ends, results shown", async () => {
+    await expect(p1End.resultText).toBeVisible()
+    await expect(p2End.resultText).toBeVisible()
+  })
 
-  // Wait for grid to populate
-  await expect(p1Game.cell(0, 1)).toContainText("A")
-  await expect(p2Game.cell(0, 1)).toContainText("A")
-
-  // Player 1: CAT
-  await p1Game.cell(0, 0).fill("C")
-  await p1Game.cell(0, 0).click()
-  await p1Game.cell(0, 1).click()
-  await p1Game.cell(0, 2).click()
-  await p1Game.submitButton.click()
-
-  // Wait for turn switch
-  await expect(p2Game.cell(0, 0)).toContainText("C")
-
-  // Player 2: DOG
-  await p2Game.cell(4, 4).fill("G")
-  await p2Game.cell(4, 2).click()
-  await p2Game.cell(4, 3).click()
-  await p2Game.cell(4, 4).click()
-  await p2Game.submitButton.click()
-
-  // Game ends - modal appears on game screen
-  await expect(p1End.resultText).toBeVisible()
-  await expect(p2End.resultText).toBeVisible()
-
-  // Return to lobby
-  await p1End.lobbyButton.click()
-  await p2End.lobbyButton.click()
-
-  await expect(p1Lobby.onlineUsersHeading).toBeVisible()
-  await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  await test.step("Both players return to lobby", async () => {
+    await p1End.lobbyButton.click()
+    await p2End.lobbyButton.click()
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
 
   await player1Context.close()
   await player2Context.close()
   await player3Context.close()
+})
+
+test("country detection, passport collection, and country change", async ({ browser }) => {
+  const aliceEmail = "alice_country@test.com"
+  const bobEmail = "bob_country@test.com"
+
+  // Create contexts with different country headers
+  const aliceContext = await browser.newContext({ extraHTTPHeaders: { "cf-ipcountry": "US" } })
+  const bobContext = await browser.newContext({ extraHTTPHeaders: { "cf-ipcountry": "FR" } })
+
+  let alice: Awaited<ReturnType<typeof apiLogin>>
+  let bob: Awaited<ReturnType<typeof apiLogin>>
+
+  await test.step("Delete, register, and login both players with country headers", async () => {
+    await deleteUser(aliceEmail)
+    await deleteUser(bobEmail)
+    await registerUser(aliceContext, { email: aliceEmail, password: "password123", userName: "alice_cty" })
+    await registerUser(bobContext, { email: bobEmail, password: "password123", userName: "bob_cty" })
+    alice = await apiLogin(aliceContext, aliceEmail, "password123")
+    bob = await apiLogin(bobContext, bobEmail, "password123")
+  })
+
+  const aliceLobby = new LobbyPage(alice!)
+  const bobLobby = new LobbyPage(bob!)
+  const alicePreGame = new PreGamePage(alice!)
+  const bobPreGame = new PreGamePage(bob!)
+  const aliceGame = new GamePage(alice!)
+  const bobGame = new GamePage(bob!)
+  const aliceEnd = new GameEndPage(alice!)
+  const bobEnd = new GameEndPage(bob!)
+
+  await test.step("Both players navigate to lobby", async () => {
+    await alice.goto("/", { waitUntil: "networkidle" })
+    await bob.goto("/", { waitUntil: "networkidle" })
+    await expect(aliceLobby.onlineUsersHeading).toBeVisible()
+    await expect(bobLobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Verify country flags in lobby", async () => {
+    // Alice sees bob with French flag, Bob sees alice with US flag
+    await expect(aliceLobby.userRow("bob_cty")).toContainText("\u{1F1EB}\u{1F1F7}")
+    await expect(bobLobby.userRow("alice_cty")).toContainText("\u{1F1FA}\u{1F1F8}")
+  })
+
+  await test.step("Play game 1: invite, accept, ready", async () => {
+    await aliceLobby.inviteButton("bob_cty").click()
+    await bobLobby.acceptButton("alice_cty").click()
+    await alicePreGame.readyButton.click()
+    await bobPreGame.readyButton.click()
+  })
+
+  await test.step("Game 1 starts, grid is visible", async () => {
+    await expect(aliceGame.grid).toBeVisible()
+    await expect(bobGame.grid).toBeVisible()
+  })
+
+  await test.step("Fill grid with debug data", async () => {
+    await aliceGame.debugFillGridButton.click()
+    await expect(aliceGame.cell(0, 1)).toContainText("A")
+    await expect(bobGame.cell(0, 1)).toContainText("A")
+  })
+
+  await test.step("Alice submits CAT", async () => {
+    await aliceGame.cell(0, 0).fill("C")
+    await aliceGame.cell(0, 0).click()
+    await aliceGame.cell(0, 1).click()
+    await aliceGame.cell(0, 2).click()
+    await aliceGame.submitButton.click()
+    await expect(bobGame.cell(0, 0)).toContainText("C")
+  })
+
+  await test.step("Bob submits DOG", async () => {
+    await bobGame.cell(4, 4).fill("G")
+    await bobGame.cell(4, 2).click()
+    await bobGame.cell(4, 3).click()
+    await bobGame.cell(4, 4).click()
+    await bobGame.submitButton.click()
+  })
+
+  await test.step("Game 1 ends — Alice wins", async () => {
+    await expect(aliceEnd.resultText).toBeVisible()
+    await expect(bobEnd.resultText).toBeVisible()
+  })
+
+  await test.step("Both return to lobby", async () => {
+    await aliceEnd.lobbyButton.click()
+    await bobEnd.lobbyButton.click()
+    await expect(aliceLobby.onlineUsersHeading).toBeVisible()
+    await expect(bobLobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Alice has 1 passport (FR), Bob has 0", async () => {
+    // Alice opens Passports modal
+    await alice.getByRole("button", { name: "Passports" }).click()
+    await expect(alice.getByText(/Passports \(1\//)).toBeVisible()
+    await expect(alice.getByTestId("passport-FR")).toHaveAttribute("data-collected", "true")
+    // Close modal
+    await alice.locator(".fixed.inset-0.z-50").click({ position: { x: 10, y: 10 } })
+
+    // Bob opens Passports modal
+    await bob.getByRole("button", { name: "Passports" }).click()
+    await expect(bob.getByText(/Passports \(0\//)).toBeVisible()
+    // Close modal
+    await bob.locator(".fixed.inset-0.z-50").click({ position: { x: 10, y: 10 } })
+  })
+
+  await test.step("Bob changes country to Germany", async () => {
+    // Click pencil (change country) button
+    await bob.getByTitle("Change country").click()
+    // Search for Germany in the CountrySelect modal
+    await bob.getByPlaceholder("Search countries...").fill("Germany")
+    await bob.getByRole("button", { name: "Germany" }).click()
+    // Wait for page reload after country change
+    await bob.waitForLoadState("networkidle")
+    await expect(bobLobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Alice sees Bob's new German flag", async () => {
+    // Wait for online users to update with new country
+    await expect(aliceLobby.userRow("bob_cty")).toContainText("\u{1F1E9}\u{1F1EA}")
+  })
+
+  await test.step("Play game 2: invite, accept, ready", async () => {
+    await aliceLobby.inviteButton("bob_cty").click()
+    await bobLobby.acceptButton("alice_cty").click()
+    await alicePreGame.readyButton.click()
+    await bobPreGame.readyButton.click()
+  })
+
+  await test.step("Game 2 starts, grid is visible", async () => {
+    await expect(aliceGame.grid).toBeVisible()
+    await expect(bobGame.grid).toBeVisible()
+  })
+
+  await test.step("Fill grid with debug data", async () => {
+    await aliceGame.debugFillGridButton.click()
+    await expect(aliceGame.cell(0, 1)).toContainText("A")
+    await expect(bobGame.cell(0, 1)).toContainText("A")
+  })
+
+  await test.step("Alice submits CAT", async () => {
+    await aliceGame.cell(0, 0).fill("C")
+    await aliceGame.cell(0, 0).click()
+    await aliceGame.cell(0, 1).click()
+    await aliceGame.cell(0, 2).click()
+    await aliceGame.submitButton.click()
+    await expect(bobGame.cell(0, 0)).toContainText("C")
+  })
+
+  await test.step("Bob submits DOG", async () => {
+    await bobGame.cell(4, 4).fill("G")
+    await bobGame.cell(4, 2).click()
+    await bobGame.cell(4, 3).click()
+    await bobGame.cell(4, 4).click()
+    await bobGame.submitButton.click()
+  })
+
+  await test.step("Game 2 ends — Alice wins again", async () => {
+    await expect(aliceEnd.resultText).toBeVisible()
+    await expect(bobEnd.resultText).toBeVisible()
+  })
+
+  await test.step("Both return to lobby", async () => {
+    await aliceEnd.lobbyButton.click()
+    await bobEnd.lobbyButton.click()
+    await expect(aliceLobby.onlineUsersHeading).toBeVisible()
+    await expect(bobLobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Alice now has 2 passports (FR and DE)", async () => {
+    await alice.getByRole("button", { name: "Passports" }).click()
+    await expect(alice.getByText(/Passports \(2\//)).toBeVisible()
+    await expect(alice.getByTestId("passport-FR")).toHaveAttribute("data-collected", "true")
+    await expect(alice.getByTestId("passport-DE")).toHaveAttribute("data-collected", "true")
+  })
+
+  await aliceContext.close()
+  await bobContext.close()
 })

@@ -447,6 +447,13 @@ testRouter.use((_req, res, next) => {
   next()
 })
 
+testRouter.post("/deleteUser", async (req: Request, res: Response) => {
+  const { email } = req.body
+  if (!email) return res.status(400).send({ error: "email is required" })
+  await User.deleteOne({ email })
+  res.send({ message: `Deleted user ${email}` })
+})
+
 // Creates or updates a user and cleans up any active game state
 testRouter.post("/seedUser", async (req: Request, res: Response) => {
   const { email, userName, password, rating, wins, losses, draws } = req.body

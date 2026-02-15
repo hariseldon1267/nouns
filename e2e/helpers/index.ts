@@ -23,6 +23,28 @@ export async function seedUser(data: {
   await context.dispose()
 }
 
+// Deletes a user by email (for tests that need fresh registration)
+export async function deleteUser(email: string) {
+  const context = await request.newContext()
+  const response = await context.post(`${API_URL}/api/test/deleteUser`, { data: { email } })
+  if (!response.ok()) {
+    throw new Error(`deleteUser failed for ${email}: ${response.status()}`)
+  }
+  await context.dispose()
+}
+
+// Registers a new user via the given browser context (to preserve custom headers like cf-ipcountry)
+export async function registerUser(
+  context: BrowserContext,
+  data: { email: string; password: string; userName: string }
+) {
+  const response = await context.request.post(`${API_URL}/register`, { data })
+  if (!response.ok()) {
+    const body = await response.text()
+    throw new Error(`registerUser failed for ${data.email}: ${response.status()} - ${body}`)
+  }
+}
+
 // Auth helpers
 export async function apiLogin(
   context: BrowserContext,

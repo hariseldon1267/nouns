@@ -62,6 +62,8 @@ const PassportsModal: React.FC<PassportsModalProps> = ({ onClose }) => {
                 return (
                   <div
                     key={country.code}
+                    data-testid={`passport-${country.code}`}
+                    data-collected={String(collected)}
                     className={`flex flex-col items-center p-2 rounded ${collected ? "bg-gray-700" : "bg-gray-800"}`}
                   >
                     <span className={`text-2xl ${collected ? "" : "grayscale opacity-30"}`}>
