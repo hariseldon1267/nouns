@@ -13,7 +13,7 @@ async function seedWordDefinitions() {
     await wordnet.init()
     console.log("WordNet loaded")
 
-    await mongoose.connect(process.env.MONGODB_URI || "mongodb://localhost:27017/wordy-game")
+    await mongoose.connect(process.env.MONGODB_URI || "mongodb://localhost:27017/mygame")
     console.log("Connected to MongoDB")
 
     const wordsCollection = mongoose.connection.collection("words")
