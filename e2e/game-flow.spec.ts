@@ -8,12 +8,36 @@ import { GameEndPage } from "./pages/GameEndPage"
 test.setTimeout(60000)
 
 test.beforeEach(async () => {
-  await seedUser({ email: "john@test.com", userName: "john", password: "password123", rating: 1000, wins: 0, losses: 0, draws: 0 })
-  await seedUser({ email: "jane@test.com", userName: "jane", password: "password123", rating: 1000, wins: 0, losses: 0, draws: 0 })
-  await seedUser({ email: "test@test.com", userName: "testplayer", password: "password123", rating: 1000, wins: 0, losses: 0, draws: 0 })
+  await seedUser({
+    email: "john@test.com",
+    userName: "john",
+    password: "password123",
+    rating: 1000,
+    wins: 0,
+    losses: 0,
+    draws: 0
+  })
+  await seedUser({
+    email: "jane@test.com",
+    userName: "jane",
+    password: "password123",
+    rating: 1000,
+    wins: 0,
+    losses: 0,
+    draws: 0
+  })
+  await seedUser({
+    email: "test@test.com",
+    userName: "testplayer",
+    password: "password123",
+    rating: 1000,
+    wins: 0,
+    losses: 0,
+    draws: 0
+  })
 })
 
-test("two players can play a full game", async ({ browser }) => {
+test("Invite, accept, play", async ({ browser }) => {
   const player1Context = await browser.newContext()
   const player2Context = await browser.newContext()
 
@@ -95,7 +119,7 @@ test("two players can play a full game", async ({ browser }) => {
   await player2Context.close()
 })
 
-test("two players can find match and play, third player is unaffected", async ({ browser }) => {
+test("2 players find match, play. 3rd player is unaffected", async ({ browser }) => {
   const player1Context = await browser.newContext()
   const player2Context = await browser.newContext()
   const player3Context = await browser.newContext()
@@ -203,7 +227,7 @@ test("two players can find match and play, third player is unaffected", async ({
   await player3Context.close()
 })
 
-test("country detection, passport collection, and country change", async ({ browser }) => {
+test("Country - detection, collection, change", async ({ browser }) => {
   const aliceEmail = "alice_country@test.com"
   const bobEmail = "bob_country@test.com"
 

@@ -1,6 +1,6 @@
 Spec: e2e/game-flow.spec.ts:
 
-  Test: two players can play a full game
+  Test: Invite, accept, play
     1. Both players navigate to lobby
     2. Player 1 invites Player 2, Player 2 accepts
     3. Both players ready up in pre-game
@@ -12,7 +12,7 @@ Spec: e2e/game-flow.spec.ts:
     9. Both players return to lobby
     10. Both players can invite again
 
-  Test: two players can find match and play, third player is unaffected
+  Test: 2 players find match, play. 3rd player is unaffected
     1. All three players navigate to lobby
     2. Player 1 invites Player 3 before finding match
     3. Player 1 clicks Find Match, Player 2 is not matched yet
@@ -27,7 +27,7 @@ Spec: e2e/game-flow.spec.ts:
     12. Game ends, results shown
     13. Both players return to lobby
 
-  Test: country detection, passport collection, and country change
+  Test: Country - detection, collection, change
     1. Delete, register, and login both players with country headers
     2. Both players navigate to lobby
     3. Verify country flags in lobby
