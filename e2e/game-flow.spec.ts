@@ -98,6 +98,13 @@ test("Invite, accept, play", async ({ browser }) => {
     await p2Game.submitButton.click()
   })
 
+  await test.step("Player 1 clicks submitted word DOG and sees definition", async () => {
+    await player1.locator("li", { hasText: "DOG" }).click()
+    await expect(player1.locator("h3").filter({ hasText: "DOG" })).toBeVisible()
+    await expect(player1.locator("p").filter({ hasText: "a member of the genus Canis" })).toBeVisible()
+    await player1.getByRole("button", { name: "Close" }).click()
+  })
+
   await test.step("Game ends, results shown", async () => {
     await expect(p1End.resultText).toBeVisible()
     await expect(p2End.resultText).toBeVisible()

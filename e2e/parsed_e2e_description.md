@@ -8,9 +8,10 @@ Spec: e2e/game-flow.spec.ts:
     5. Fill grid with debug data
     6. Player 1 submits word CAT
     7. Player 2 submits word DOG
-    8. Game ends, results shown
-    9. Both players return to lobby
-    10. Both players can invite again
+    8. Player 1 clicks submitted word DOG and sees definition
+    9. Game ends, results shown
+    10. Both players return to lobby
+    11. Both players can invite again
 
   Test: 2 players find match, play. 3rd player is unaffected
     1. All three players navigate to lobby
