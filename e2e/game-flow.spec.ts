@@ -105,9 +105,11 @@ test("Invite, accept, play", async ({ browser }) => {
     await player1.getByRole("button", { name: "Close" }).click()
   })
 
-  await test.step("Game ends, results shown", async () => {
-    await expect(p1End.resultText).toBeVisible()
-    await expect(p2End.resultText).toBeVisible()
+  await test.step("Game ends — Player 1 wins with +16, Player 2 loses with -16", async () => {
+    await expect(p1End.resultText).toContainText("You Win!")
+    await expect(p1End.ratingChange).toContainText("+16")
+    await expect(p2End.resultText).toContainText("You Lose!")
+    await expect(p2End.ratingChange).toContainText("-16")
   })
 
   await test.step("Both players return to lobby", async () => {
@@ -115,6 +117,13 @@ test("Invite, accept, play", async ({ browser }) => {
     await p2End.lobbyButton.click()
     await expect(p1Lobby.onlineUsersHeading).toBeVisible()
     await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L", async () => {
+    await expect(p1Lobby.playerStats).toContainText("1016")
+    await expect(p1Lobby.playerStats).toContainText("W: 1")
+    await expect(p2Lobby.playerStats).toContainText("984")
+    await expect(p2Lobby.playerStats).toContainText("L: 1")
   })
 
   await test.step("Both players can invite again", async () => {
@@ -217,9 +226,11 @@ test("2 players find match, play. 3rd player is unaffected", async ({ browser })
     await p2Game.submitButton.click()
   })
 
-  await test.step("Game ends, results shown", async () => {
-    await expect(p1End.resultText).toBeVisible()
-    await expect(p2End.resultText).toBeVisible()
+  await test.step("Game ends — Player 1 wins with +16, Player 2 loses with -16", async () => {
+    await expect(p1End.resultText).toContainText("You Win!")
+    await expect(p1End.ratingChange).toContainText("+16")
+    await expect(p2End.resultText).toContainText("You Lose!")
+    await expect(p2End.ratingChange).toContainText("-16")
   })
 
   await test.step("Both players return to lobby", async () => {
@@ -227,6 +238,13 @@ test("2 players find match, play. 3rd player is unaffected", async ({ browser })
     await p2End.lobbyButton.click()
     await expect(p1Lobby.onlineUsersHeading).toBeVisible()
     await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L", async () => {
+    await expect(p1Lobby.playerStats).toContainText("1016")
+    await expect(p1Lobby.playerStats).toContainText("W: 1")
+    await expect(p2Lobby.playerStats).toContainText("984")
+    await expect(p2Lobby.playerStats).toContainText("L: 1")
   })
 
   await player1Context.close()
@@ -311,9 +329,11 @@ test("Country - detection, collection, change", async ({ browser }) => {
     await bobGame.submitButton.click()
   })
 
-  await test.step("Game 1 ends — Alice wins", async () => {
-    await expect(aliceEnd.resultText).toBeVisible()
-    await expect(bobEnd.resultText).toBeVisible()
+  await test.step("Game 1 ends — Alice wins with +16, Bob loses with -16", async () => {
+    await expect(aliceEnd.resultText).toContainText("You Win!")
+    await expect(aliceEnd.ratingChange).toContainText("+16")
+    await expect(bobEnd.resultText).toContainText("You Lose!")
+    await expect(bobEnd.ratingChange).toContainText("-16")
   })
 
   await test.step("Both return to lobby", async () => {
@@ -389,9 +409,11 @@ test("Country - detection, collection, change", async ({ browser }) => {
     await bobGame.submitButton.click()
   })
 
-  await test.step("Game 2 ends — Alice wins again", async () => {
-    await expect(aliceEnd.resultText).toBeVisible()
-    await expect(bobEnd.resultText).toBeVisible()
+  await test.step("Game 2 ends — Alice wins with +15, Bob loses with -15", async () => {
+    await expect(aliceEnd.resultText).toContainText("You Win!")
+    await expect(aliceEnd.ratingChange).toContainText("+15")
+    await expect(bobEnd.resultText).toContainText("You Lose!")
+    await expect(bobEnd.ratingChange).toContainText("-15")
   })
 
   await test.step("Both return to lobby", async () => {
@@ -452,10 +474,12 @@ test("Quit - right after game starts", async ({ browser }) => {
     await p1Game.confirmQuitButton.click()
   })
 
-  await test.step("Player 1 loses, Player 2 wins", async () => {
+  await test.step("Player 1 loses with -16, Player 2 wins with +16", async () => {
     await expect(p1End.resultText).toContainText("You Lose!")
+    await expect(p1End.ratingChange).toContainText("-16")
     await expect(player1.getByText("You quit the game")).toBeVisible()
     await expect(p2End.resultText).toContainText("You Win!")
+    await expect(p2End.ratingChange).toContainText("+16")
     await expect(player2.getByText("Opponent quit the game")).toBeVisible()
   })
 
@@ -464,6 +488,13 @@ test("Quit - right after game starts", async ({ browser }) => {
     await p2End.lobbyButton.click()
     await expect(p1Lobby.onlineUsersHeading).toBeVisible()
     await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W", async () => {
+    await expect(p1Lobby.playerStats).toContainText("984")
+    await expect(p1Lobby.playerStats).toContainText("L: 1")
+    await expect(p2Lobby.playerStats).toContainText("1016")
+    await expect(p2Lobby.playerStats).toContainText("W: 1")
   })
 
   await player1Context.close()
@@ -525,10 +556,12 @@ test("Quit - after submitting a word", async ({ browser }) => {
     await p1Game.confirmQuitButton.click()
   })
 
-  await test.step("Player 1 loses, Player 2 wins", async () => {
+  await test.step("Player 1 loses with -16, Player 2 wins with +16", async () => {
     await expect(p1End.resultText).toContainText("You Lose!")
+    await expect(p1End.ratingChange).toContainText("-16")
     await expect(player1.getByText("You quit the game")).toBeVisible()
     await expect(p2End.resultText).toContainText("You Win!")
+    await expect(p2End.ratingChange).toContainText("+16")
     await expect(player2.getByText("Opponent quit the game")).toBeVisible()
   })
 
@@ -537,6 +570,13 @@ test("Quit - after submitting a word", async ({ browser }) => {
     await p2End.lobbyButton.click()
     await expect(p1Lobby.onlineUsersHeading).toBeVisible()
     await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W", async () => {
+    await expect(p1Lobby.playerStats).toContainText("984")
+    await expect(p1Lobby.playerStats).toContainText("L: 1")
+    await expect(p2Lobby.playerStats).toContainText("1016")
+    await expect(p2Lobby.playerStats).toContainText("W: 1")
   })
 
   await player1Context.close()

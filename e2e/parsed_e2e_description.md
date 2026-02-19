@@ -9,9 +9,10 @@ Spec: e2e/game-flow.spec.ts:
     6. Player 1 submits word CAT
     7. Player 2 submits word DOG
     8. Player 1 clicks submitted word DOG and sees definition
-    9. Game ends, results shown
+    9. Game ends — Player 1 wins with +16, Player 2 loses with -16
     10. Both players return to lobby
-    11. Both players can invite again
+    11. Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L
+    12. Both players can invite again
 
   Test: 2 players find match, play. 3rd player is unaffected
     1. All three players navigate to lobby
@@ -25,8 +26,9 @@ Spec: e2e/game-flow.spec.ts:
     9. Fill grid with debug data
     10. Player 1 submits word CAT
     11. Player 2 submits word DOG
-    12. Game ends, results shown
+    12. Game ends — Player 1 wins with +16, Player 2 loses with -16
     13. Both players return to lobby
+    14. Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L
 
   Test: Country - detection, collection, change
     1. Delete, register, and login both players with country headers
@@ -37,7 +39,7 @@ Spec: e2e/game-flow.spec.ts:
     6. Fill grid with debug data
     7. Alice submits CAT
     8. Bob submits DOG
-    9. Game 1 ends — Alice wins
+    9. Game 1 ends — Alice wins with +16, Bob loses with -16
     10. Both return to lobby
     11. Alice has 1 passport (FR), Bob has 0
     12. Bob changes country to Germany
@@ -47,7 +49,7 @@ Spec: e2e/game-flow.spec.ts:
     16. Fill grid with debug data
     17. Alice submits CAT
     18. Bob submits DOG
-    19. Game 2 ends — Alice wins again
+    19. Game 2 ends — Alice wins with +15, Bob loses with -15
     20. Both return to lobby
     21. Alice now has 2 passports (FR and DE)
 
@@ -56,8 +58,9 @@ Spec: e2e/game-flow.spec.ts:
     2. Invite, accept, ready up
     3. Game starts
     4. Player 1 quits immediately
-    5. Player 1 loses, Player 2 wins
+    5. Player 1 loses with -16, Player 2 wins with +16
     6. Both return to lobby
+    7. Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W
 
   Test: Quit - after submitting a word
     1. Both players navigate to lobby
@@ -66,5 +69,6 @@ Spec: e2e/game-flow.spec.ts:
     4. Fill grid with debug data
     5. Player 1 submits word CAT
     6. Player 1 quits after submitting
-    7. Player 1 loses, Player 2 wins
+    7. Player 1 loses with -16, Player 2 wins with +16
     8. Both return to lobby
+    9. Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W

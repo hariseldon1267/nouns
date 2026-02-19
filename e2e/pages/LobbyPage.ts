@@ -19,6 +19,10 @@ export class LobbyPage {
     return this.userRow(name).getByRole("button", { name: "Accept" })
   }
 
+  get playerStats() {
+    return this.page.getByTestId("player-stats")
+  }
+
   get findMatchButton() {
     return this.page.getByTestId("find-match")
   }

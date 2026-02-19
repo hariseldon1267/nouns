@@ -1086,7 +1086,7 @@ const HomePage: FunctionComponent = () => {
                       )}
                     </div>
                     <div className="text-center">
-                      <span className={`text-lg font-bold ${ratingChange > 0 ? "text-green-400" : ratingChange < 0 ? "text-red-400" : "text-gray-400"}`}>
+                      <span data-testid="rating-change" className={`text-lg font-bold ${ratingChange > 0 ? "text-green-400" : ratingChange < 0 ? "text-red-400" : "text-gray-400"}`}>
                         {ratingChange > 0 ? "+" : ""}{ratingChange}
                       </span>
                     </div>

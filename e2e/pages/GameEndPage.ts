@@ -7,6 +7,10 @@ export class GameEndPage {
     return this.page.getByText(/You Win!|You Lose!|Draw!/i)
   }
 
+  get ratingChange() {
+    return this.page.getByTestId("rating-change")
+  }
+
   get lobbyButton() {
     return this.page.getByRole("button", { name: "Lobby" })
   }
