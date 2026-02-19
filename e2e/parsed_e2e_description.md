@@ -50,3 +50,21 @@ Spec: e2e/game-flow.spec.ts:
     19. Game 2 ends — Alice wins again
     20. Both return to lobby
     21. Alice now has 2 passports (FR and DE)
+
+  Test: Quit - right after game starts
+    1. Both players navigate to lobby
+    2. Invite, accept, ready up
+    3. Game starts
+    4. Player 1 quits immediately
+    5. Player 1 loses, Player 2 wins
+    6. Both return to lobby
+
+  Test: Quit - after submitting a word
+    1. Both players navigate to lobby
+    2. Invite, accept, ready up
+    3. Game starts
+    4. Fill grid with debug data
+    5. Player 1 submits word CAT
+    6. Player 1 quits after submitting
+    7. Player 1 loses, Player 2 wins
+    8. Both return to lobby

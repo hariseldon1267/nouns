@@ -18,4 +18,12 @@ export class GamePage {
   get debugFillGridButton() {
     return this.page.getByRole("button", { name: "[DEBUG] Fill Grid" })
   }
+
+  get quitGameButton() {
+    return this.page.getByRole("button", { name: "Quit Game" })
+  }
+
+  get confirmQuitButton() {
+    return this.page.getByRole("button", { name: "Quit" }).last()
+  }
 }
