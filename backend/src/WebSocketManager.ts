@@ -7,6 +7,9 @@ import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
 import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore, getCountryFromRequest } from "./utils"
 import TimerManager from "./TimerManager"
+import GuestManager from "./GuestManager"
+import InviteManager from "./InviteManager"
+import MatchmakingManager from "./MatchmakingManager"
 
 interface Cell {
   row: number
@@ -48,18 +51,12 @@ interface ChatMessage {
 class WebSocketManager {
   private io: SocketIOServer
   private games: { [key: string]: Game }
-  private pendingInvites: Map<string, any[]>
-  private sentInvites: Map<string, string[]>
-  private acceptedInvites: Map<string, any>
   private disconnectTimeouts: Map<string, NodeJS.Timeout>
   private timerManager: TimerManager
   private timerDuration: number = 90000 // 90 seconds in milliseconds
-  private guestRatings: Map<string, number> = new Map() // Store guest ratings
-  private guestStats: Map<string, { wins: number; losses: number; draws: number }> = new Map() // Store guest W/L/D
-  private guestLastActivity: Map<string, number> = new Map() // Track last activity timestamp
-  private guestCountries: Map<string, string> = new Map() // Store guest country codes
-  private cleanupInterval?: NodeJS.Timeout // Store interval for cleanup
-  private matchmakingQueue: string[] = [] // Array of user IDs waiting for a match
+  private guestManager: GuestManager
+  private inviteManager: InviteManager
+  private matchmakingManager: MatchmakingManager
 
   constructor(httpServer: HTTPServer) {
     this.io = new SocketIOServer(httpServer, {
@@ -69,42 +66,21 @@ class WebSocketManager {
       }
     })
     this.games = games
-    this.pendingInvites = new Map()
-    this.sentInvites = new Map()
-    this.acceptedInvites = new Map()
     this.disconnectTimeouts = new Map()
     this.timerManager = new TimerManager()
+    this.guestManager = new GuestManager()
+    this.inviteManager = new InviteManager(
+      this.io,
+      this.getUserDetails.bind(this),
+      this.createPreGame.bind(this)
+    )
+    this.matchmakingManager = new MatchmakingManager(this.createPreGame.bind(this))
     this.setupEvents()
-    this.startGuestDataCleanup()
-  }
-
-  // Periodically clean up stale guest data (24 hours of inactivity)
-  private startGuestDataCleanup(): void {
-    this.cleanupInterval = setInterval(
-      () => {
-        const now = Date.now()
-        const staleThreshold = 24 * 60 * 60 * 1000 // 24 hours
-
-        for (const [guestId, lastActivity] of this.guestLastActivity.entries()) {
-          if (now - lastActivity > staleThreshold) {
-            this.guestRatings.delete(guestId)
-            this.guestStats.delete(guestId)
-            this.guestLastActivity.delete(guestId)
-            this.guestCountries.delete(guestId)
-            console.log(`Cleaned up stale guest data for ${guestId} (inactive for >24h)`)
-          }
-        }
-      },
-      60 * 60 * 1000
-    ) // Run cleanup every hour
   }
 
   // FOR TESTS - Stop cleanup interval
   stopCleanup(): void {
-    if (this.cleanupInterval) {
-      clearInterval(this.cleanupInterval)
-      this.cleanupInterval = undefined
-    }
+    this.guestManager.stopCleanup()
   }
 
   // FOR TESTS //
@@ -113,46 +89,41 @@ class WebSocketManager {
   }
   // FOR TESTS //
 
-  // Get guest rating
+  getGuestManager(): GuestManager {
+    return this.guestManager
+  }
+
+  // Delegate guest methods to maintain public API for server.ts
   getGuestRating(guestId: string): number {
-    return this.guestRatings.get(guestId) || 1000
+    return this.guestManager.getRating(guestId)
   }
 
-  // Get guest stats (wins/losses/draws)
   getGuestStats(guestId: string): { rating: number; wins: number; losses: number; draws: number } {
-    const rating = this.guestRatings.get(guestId) || 1000
-    const stats = this.guestStats.get(guestId) || { wins: 0, losses: 0, draws: 0 }
-    return { rating, ...stats }
+    return this.guestManager.getStats(guestId)
   }
 
-  // Get guest country
   getGuestCountry(guestId: string): string | null {
-    return this.guestCountries.get(guestId) || null
+    return this.guestManager.getCountry(guestId)
   }
 
-  // Clear guest data after successful registration
   clearGuestData(guestId: string): void {
-    this.guestRatings.delete(guestId)
-    this.guestStats.delete(guestId)
-    this.guestLastActivity.delete(guestId)
-    this.guestCountries.delete(guestId)
-    console.log(`Cleared guest data for ${guestId} after registration`)
+    this.guestManager.clearData(guestId)
   }
 
   private setupEvents(): void {
     this.io.on("connection", (socket: Socket) => {
       console.log("User connected:", socket.id)
       socket.on("user-connected", (data: any) => this.handleUserConnected(socket, data))
-      socket.on("send-invite", (data: any) => this.handleSendInvite(socket, data))
-      socket.on("accept-invite", (data: any) => this.handleAcceptInvite(socket, data))
+      socket.on("send-invite", (data: any) => this.inviteManager.handleSendInvite(socket, data))
+      socket.on("accept-invite", (data: any) => this.inviteManager.handleAcceptInvite(socket, data))
       socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
       socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
       socket.on("send-chat-message", (data: any) => this.handleSendChatMessage(socket, data))
       socket.on("user-logout", (ack: any) => this.handleUserLogout(socket, ack))
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
-      socket.on("cancel-invite", (data: any) => this.handleCancelInvite(socket, data))
-      socket.on("find-match", (data: any) => this.handleFindMatch(socket, data))
-      socket.on("cancel-find-match", (data: any) => this.handleCancelFindMatch(socket, data))
+      socket.on("cancel-invite", (data: any) => this.inviteManager.handleCancelInvite(socket, data))
+      socket.on("find-match", (data: any) => this.matchmakingManager.handleFindMatch(socket, data))
+      socket.on("cancel-find-match", (data: any) => this.matchmakingManager.handleCancelFindMatch(socket, data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(data))
       socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(data))
@@ -176,8 +147,8 @@ class WebSocketManager {
         id: userId,
         email: guestName,
         userName: guestName,
-        rating: this.guestRatings.get(userId) || 1000,
-        country: this.guestCountries.get(userId) || null
+        rating: this.guestManager.getRating(userId),
+        country: this.guestManager.getCountry(userId)
       }
     }
 
@@ -199,41 +170,6 @@ class WebSocketManager {
     } catch (error) {
       console.error("Error fetching user details:", error)
       return null
-    }
-  }
-
-  private broadcastInviteCleanup(playerId: string): void {
-    // Notify all users to clear any invite states related to this player
-    onlineUsers.forEach((socketId) => {
-      this.io.to(socketId).emit("player-entered-game", { playerId })
-    })
-  }
-
-  private cleanupInvitesForPlayer(playerId: string): void {
-    // Remove all pending invites TO this player
-    this.pendingInvites.delete(playerId)
-
-    // Remove all sent invites FROM this player
-    this.sentInvites.delete(playerId)
-
-    // Remove this player from other players' sent invites
-    for (let [userId, sentInvites] of this.sentInvites.entries()) {
-      const filteredInvites = sentInvites.filter((inviteUserId) => inviteUserId !== playerId)
-      if (filteredInvites.length === 0) {
-        this.sentInvites.delete(userId)
-      } else {
-        this.sentInvites.set(userId, filteredInvites)
-      }
-    }
-
-    // Remove this player from other players' pending invites
-    for (let [userId, pendingInvites] of this.pendingInvites.entries()) {
-      const filteredInvites = pendingInvites.filter((invite) => invite.fromUserId !== playerId)
-      if (filteredInvites.length === 0) {
-        this.pendingInvites.delete(userId)
-      } else {
-        this.pendingInvites.set(userId, filteredInvites)
-      }
     }
   }
 
@@ -264,8 +200,8 @@ class WebSocketManager {
         _id: guestId,
         email: `Guest-${guestId.slice(-6)}`,
         userName: `Guest-${guestId.slice(-6)}`,
-        rating: this.guestRatings.get(guestId) || 1000,
-        country: this.guestCountries.get(guestId) || null
+        rating: this.guestManager.getRating(guestId),
+        country: this.guestManager.getCountry(guestId)
       }))
 
       // Combine and broadcast
@@ -307,44 +243,42 @@ class WebSocketManager {
       console.log("Guest user connected, skipping invite restoration and DB operations")
       // Store guest rating if provided
       if (guestRating !== undefined) {
-        this.guestRatings.set(userId, guestRating)
+        this.guestManager.setRating(userId, guestRating)
         console.log(`Stored guest rating for ${userId}: ${guestRating}`)
       }
       // Detect guest country from socket handshake headers
-      if (!this.guestCountries.has(userId)) {
-        const country = getCountryFromRequest({
-          headers: socket.handshake.headers as Record<string, any>,
-          ip: socket.handshake.address
-        })
-        if (country) {
-          this.guestCountries.set(userId, country)
-          console.log(`Detected guest country for ${userId}: ${country}`)
-        }
+      const country = getCountryFromRequest({
+        headers: socket.handshake.headers as Record<string, any>,
+        ip: socket.handshake.address
+      })
+      this.guestManager.setCountryIfMissing(userId, country)
+      if (country) {
+        console.log(`Detected guest country for ${userId}: ${country}`)
       }
       // Update last activity timestamp
-      this.guestLastActivity.set(userId, Date.now())
+      this.guestManager.updateActivity(userId)
       // Restore matchmaking queue state
-      if (this.matchmakingQueue.includes(userId)) {
+      if (this.matchmakingManager.isInQueue(userId)) {
         socket.emit("searching-for-match")
       }
       this.broadcastOnlineUsers()
       return
     }
 
-    const receivedInvites = this.pendingInvites.get(userId)
+    const receivedInvites = this.inviteManager.getPendingInvites(userId)
     if (receivedInvites) {
       receivedInvites.forEach((invite) => {
         socket.emit("receive-invite", invite)
       })
     }
 
-    const sentInvites = this.sentInvites.get(userId)
+    const sentInvites = this.inviteManager.getSentInvites(userId)
     if (sentInvites) {
       socket.emit("sent-invites", { sentInviteUserIds: sentInvites })
     }
 
     // Restore matchmaking queue state
-    if (this.matchmakingQueue.includes(userId)) {
+    if (this.matchmakingManager.isInQueue(userId)) {
       socket.emit("searching-for-match")
     }
 
@@ -370,111 +304,6 @@ class WebSocketManager {
 
     // Broadcast updated online users list to all connected users
     this.broadcastOnlineUsers()
-  }
-
-  private async handleSendInvite(socket: Socket, data: any): Promise<void> {
-    console.log("Received send-invite event with data:", data)
-    const recipientSocketId = onlineUsers.get(data.toUserId)
-    console.log(`Recipient socket ID for user ${data.toUserId}: ${recipientSocketId}`)
-
-    if (recipientSocketId) {
-      const fromUser = await this.getUserDetails(data.fromUserId)
-      console.log(`Retrieved fromUser details:`, fromUser)
-      if (fromUser) {
-        console.log(`Emitting 'receive-invite' to ${recipientSocketId} with data:`, {
-          fromUserId: data.fromUserId,
-          fromUserName: fromUser.userName
-        })
-        this.io.to(recipientSocketId).emit("receive-invite", {
-          fromUserId: data.fromUserId,
-          fromUserName: fromUser.userName
-        })
-
-        // Store the invite
-        let invites = this.pendingInvites.get(data.toUserId) || []
-        invites.push({
-          fromUserId: data.fromUserId,
-          fromUserName: fromUser.userName
-        })
-        this.pendingInvites.set(data.toUserId, invites)
-
-        // Track sent invites
-        let sentInvites = this.sentInvites.get(data.fromUserId) || []
-        sentInvites.push(data.toUserId)
-        this.sentInvites.set(data.fromUserId, sentInvites)
-      }
-    }
-  }
-
-  private handleCancelInvite(socket: Socket, data: any): void {
-    const { fromUserId, toUserId } = data
-    console.log(`Cancel invite from ${fromUserId} to ${toUserId}`)
-
-    // Remove from pending invites for the recipient
-    const pendingInvites = this.pendingInvites.get(toUserId)
-    if (pendingInvites) {
-      const filteredInvites = pendingInvites.filter((invite) => invite.fromUserId !== fromUserId)
-      if (filteredInvites.length > 0) {
-        this.pendingInvites.set(toUserId, filteredInvites)
-      } else {
-        this.pendingInvites.delete(toUserId)
-      }
-    }
-
-    // Remove from sent invites for the sender
-    const sentInvites = this.sentInvites.get(fromUserId)
-    if (sentInvites) {
-      const filteredSentInvites = sentInvites.filter((userId) => userId !== toUserId)
-      if (filteredSentInvites.length > 0) {
-        this.sentInvites.set(fromUserId, filteredSentInvites)
-      } else {
-        this.sentInvites.delete(fromUserId)
-      }
-    }
-
-    // Notify the recipient that the invite was cancelled
-    const recipientSocketId = onlineUsers.get(toUserId)
-    if (recipientSocketId) {
-      this.io.to(recipientSocketId).emit("invite-cancelled", { fromUserId })
-    }
-
-    console.log(`Invite from ${fromUserId} to ${toUserId} cancelled successfully`)
-  }
-
-  private async handleFindMatch(socket: Socket, data: any): Promise<void> {
-    const { userId } = data
-    console.log(`Find match request from ${userId}`)
-
-    // If user is already in queue, ignore
-    if (this.matchmakingQueue.includes(userId)) {
-      console.log(`User ${userId} is already in matchmaking queue`)
-      return
-    }
-
-    this.matchmakingQueue.push(userId)
-    console.log(`User ${userId} added to matchmaking queue. Queue size: ${this.matchmakingQueue.length}`)
-
-    // If queue has 2+ players, match the first two
-    if (this.matchmakingQueue.length >= 2) {
-      const player1Id = this.matchmakingQueue.shift()!
-      const player2Id = this.matchmakingQueue.shift()!
-      console.log(`Matchmaking: pairing ${player1Id} with ${player2Id}`)
-      await this.createPreGame(player1Id, player2Id)
-    }
-  }
-
-  private handleCancelFindMatch(socket: Socket, data: any): void {
-    const { userId } = data
-    console.log(`Cancel find match from ${userId}`)
-
-    const index = this.matchmakingQueue.indexOf(userId)
-    if (index !== -1) {
-      this.matchmakingQueue.splice(index, 1)
-      console.log(`User ${userId} removed from matchmaking queue. Queue size: ${this.matchmakingQueue.length}`)
-    }
-
-    // Confirm cancellation to the player
-    socket.emit("find-match-cancelled")
   }
 
   private async createPreGame(player1Id: string, player2Id: string): Promise<void> {
@@ -593,56 +422,15 @@ class WebSocketManager {
     })
 
     // Clean up all invites for both players
-    this.cleanupInvitesForPlayer(player1Id)
-    this.cleanupInvitesForPlayer(player2Id)
+    this.inviteManager.cleanupInvitesForPlayer(player1Id)
+    this.inviteManager.cleanupInvitesForPlayer(player2Id)
 
     // Notify all players about invite cleanup
-    this.broadcastInviteCleanup(player1Id)
-    this.broadcastInviteCleanup(player2Id)
+    this.inviteManager.broadcastInviteCleanup(player1Id)
+    this.inviteManager.broadcastInviteCleanup(player2Id)
 
     // Update online users list to hide players who are now in pre-game
     this.broadcastOnlineUsers()
-  }
-
-  private async handleAcceptInvite(socket: Socket, data: any): Promise<void> {
-    try {
-      // Check if invite still exists (race condition protection)
-      const pendingInvites = this.pendingInvites.get(data.toUserId) || []
-      const inviteExists = pendingInvites.some((invite) => invite.fromUserId === data.fromUserId)
-
-      if (!inviteExists) {
-        console.log(`Invite from ${data.fromUserId} to ${data.toUserId} no longer exists (likely cancelled)`)
-        socket.emit("accept-invite-failure", { message: "Invite was cancelled" })
-        return
-      }
-
-      // Manage invites
-      this.pendingInvites.delete(data.toUserId)
-
-      // Remove from sent invites
-      let sentInvites = this.sentInvites.get(data.fromUserId) || []
-      sentInvites = sentInvites.filter((userId) => userId !== data.toUserId)
-      if (sentInvites.length > 0) {
-        this.sentInvites.set(data.fromUserId, sentInvites)
-      } else {
-        this.sentInvites.delete(data.fromUserId)
-      }
-
-      this.acceptedInvites.set(data.fromUserId, {
-        opponentUserId: socket.id,
-        opponentUserName: ""
-      })
-
-      this.acceptedInvites.set(socket.id, {
-        opponentUserId: data.fromUserId,
-        opponentUserName: ""
-      })
-
-      await this.createPreGame(data.fromUserId, data.toUserId)
-    } catch (error) {
-      console.error("Error in handleAcceptInvite:", error)
-      socket.emit("accept-invite-failure", "An error occurred while processing the invite.")
-    }
   }
 
   private handlePlayerReady(socket: Socket, data: any): void {
@@ -933,18 +721,11 @@ class WebSocketManager {
       onlineUsers.delete(userIdToLogout)
 
       // Remove from matchmaking queue if present
-      const queueIndex = this.matchmakingQueue.indexOf(userIdToLogout)
-      if (queueIndex !== -1) {
-        this.matchmakingQueue.splice(queueIndex, 1)
-        console.log(`Removed ${userIdToLogout} from matchmaking queue on logout`)
-      }
+      this.matchmakingManager.removeFromQueue(userIdToLogout)
 
       // Clear guest data if guest
       if (userIdToLogout.startsWith("guest-")) {
-        this.guestRatings.delete(userIdToLogout)
-        this.guestStats.delete(userIdToLogout)
-        this.guestLastActivity.delete(userIdToLogout)
-        this.guestCountries.delete(userIdToLogout)
+        this.guestManager.clearData(userIdToLogout)
         console.log(`Cleared guest data for ${userIdToLogout}`)
       }
 
@@ -986,18 +767,10 @@ class WebSocketManager {
         this.disconnectTimeouts.delete(userIdToDisconnect)
 
         // Remove from matchmaking queue if present
-        const queueIndex = this.matchmakingQueue.indexOf(userIdToDisconnect)
-        if (queueIndex !== -1) {
-          this.matchmakingQueue.splice(queueIndex, 1)
-          console.log(`Removed ${userIdToDisconnect} from matchmaking queue on disconnect`)
-        }
+        this.matchmakingManager.removeFromQueue(userIdToDisconnect!)
 
         // DON'T clear guest data on disconnect - preserve it for potential registration
-        // Guest data will be cleared on:
-        // 1. Explicit logout (user-logout event)
-        // 2. Successful registration
-        // This allows guests to disconnect and still register with their earned stats
-        if (userIdToDisconnect.startsWith("guest-")) {
+        if (userIdToDisconnect!.startsWith("guest-")) {
           console.log(`Guest ${userIdToDisconnect} disconnected but preserving stats for potential registration`)
         }
 
@@ -1148,24 +921,21 @@ class WebSocketManager {
       // If both are guests, calculate rating changes but don't save to DB
       if (isPlayer1Guest && isPlayer2Guest) {
         console.log("Both players are guests, calculating rating changes without DB save")
-        const player1OldRating = this.guestRatings.get(player1Id) || 1000
-        const player2OldRating = this.guestRatings.get(player2Id) || 1000
+        const player1OldRating = this.guestManager.getRating(player1Id)
+        const player2OldRating = this.guestManager.getRating(player2Id)
 
         // Get current stats or initialize
-        const player1Stats = this.guestStats.get(player1Id) || { wins: 0, losses: 0, draws: 0 }
-        const player2Stats = this.guestStats.get(player2Id) || { wins: 0, losses: 0, draws: 0 }
+        const player1Stats = this.guestManager.getStats(player1Id)
+        const player2Stats = this.guestManager.getStats(player2Id)
 
         if (result === "player1Wins") {
           const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1OldRating, player2OldRating)
-          // Update stored guest ratings
-          this.guestRatings.set(player1Id, winnerNewRating)
-          this.guestRatings.set(player2Id, loserNewRating)
-          // Update W/L/D
-          this.guestStats.set(player1Id, { ...player1Stats, wins: player1Stats.wins + 1 })
-          this.guestStats.set(player2Id, { ...player2Stats, losses: player2Stats.losses + 1 })
-          // Update last activity
-          this.guestLastActivity.set(player1Id, Date.now())
-          this.guestLastActivity.set(player2Id, Date.now())
+          this.guestManager.setRating(player1Id, winnerNewRating)
+          this.guestManager.setRating(player2Id, loserNewRating)
+          this.guestManager.setStats(player1Id, { wins: player1Stats.wins + 1, losses: player1Stats.losses, draws: player1Stats.draws })
+          this.guestManager.setStats(player2Id, { wins: player2Stats.wins, losses: player2Stats.losses + 1, draws: player2Stats.draws })
+          this.guestManager.updateActivity(player1Id)
+          this.guestManager.updateActivity(player2Id)
           console.log(`Updated guest ratings: ${player1Id}=${winnerNewRating}, ${player2Id}=${loserNewRating}`)
           return {
             player1Change: winnerNewRating - player1OldRating,
@@ -1173,15 +943,12 @@ class WebSocketManager {
           }
         } else if (result === "player2Wins") {
           const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2OldRating, player1OldRating)
-          // Update stored guest ratings
-          this.guestRatings.set(player1Id, loserNewRating)
-          this.guestRatings.set(player2Id, winnerNewRating)
-          // Update W/L/D
-          this.guestStats.set(player1Id, { ...player1Stats, losses: player1Stats.losses + 1 })
-          this.guestStats.set(player2Id, { ...player2Stats, wins: player2Stats.wins + 1 })
-          // Update last activity
-          this.guestLastActivity.set(player1Id, Date.now())
-          this.guestLastActivity.set(player2Id, Date.now())
+          this.guestManager.setRating(player1Id, loserNewRating)
+          this.guestManager.setRating(player2Id, winnerNewRating)
+          this.guestManager.setStats(player1Id, { wins: player1Stats.wins, losses: player1Stats.losses + 1, draws: player1Stats.draws })
+          this.guestManager.setStats(player2Id, { wins: player2Stats.wins + 1, losses: player2Stats.losses, draws: player2Stats.draws })
+          this.guestManager.updateActivity(player1Id)
+          this.guestManager.updateActivity(player2Id)
           console.log(`Updated guest ratings: ${player1Id}=${loserNewRating}, ${player2Id}=${winnerNewRating}`)
           return {
             player1Change: loserNewRating - player1OldRating,
@@ -1189,11 +956,10 @@ class WebSocketManager {
           }
         } else {
           // Draw - no rating change
-          this.guestStats.set(player1Id, { ...player1Stats, draws: player1Stats.draws + 1 })
-          this.guestStats.set(player2Id, { ...player2Stats, draws: player2Stats.draws + 1 })
-          // Update last activity
-          this.guestLastActivity.set(player1Id, Date.now())
-          this.guestLastActivity.set(player2Id, Date.now())
+          this.guestManager.setStats(player1Id, { wins: player1Stats.wins, losses: player1Stats.losses, draws: player1Stats.draws + 1 })
+          this.guestManager.setStats(player2Id, { wins: player2Stats.wins, losses: player2Stats.losses, draws: player2Stats.draws + 1 })
+          this.guestManager.updateActivity(player1Id)
+          this.guestManager.updateActivity(player2Id)
           return { player1Change: 0, player2Change: 0 }
         }
       }
@@ -1211,10 +977,10 @@ class WebSocketManager {
         }
 
         const oldRating = registeredUser.rating
-        const guestOldRating = this.guestRatings.get(guestId) || 1000
+        const guestOldRating = this.guestManager.getRating(guestId)
 
-        // Get current guest stats or initialize
-        const guestStats = this.guestStats.get(guestId) || { wins: 0, losses: 0, draws: 0 }
+        // Get current guest stats
+        const guestStats = this.guestManager.getStats(guestId)
 
         // Determine if registered user won, lost, or drew
         const registeredUserWon =
@@ -1231,29 +997,25 @@ class WebSocketManager {
           registeredUser.rating = winnerNewRating
           guestNewRating = loserNewRating
           guestRatingChange = loserNewRating - guestOldRating
-          // Update guest W/L/D
-          this.guestStats.set(guestId, { ...guestStats, losses: guestStats.losses + 1 })
+          this.guestManager.setStats(guestId, { wins: guestStats.wins, losses: guestStats.losses + 1, draws: guestStats.draws })
         } else if (registeredUserLost) {
           registeredUser.losses += 1
           const { winnerNewRating, loserNewRating } = calculateNewEloRatings(guestOldRating, registeredUser.rating)
           guestNewRating = winnerNewRating
           registeredUser.rating = loserNewRating
           guestRatingChange = winnerNewRating - guestOldRating
-          // Update guest W/L/D
-          this.guestStats.set(guestId, { ...guestStats, wins: guestStats.wins + 1 })
+          this.guestManager.setStats(guestId, { wins: guestStats.wins + 1, losses: guestStats.losses, draws: guestStats.draws })
         } else {
           registeredUser.draws += 1
-          // No rating change for draws
           guestRatingChange = 0
-          // Update guest W/L/D
-          this.guestStats.set(guestId, { ...guestStats, draws: guestStats.draws + 1 })
+          this.guestManager.setStats(guestId, { wins: guestStats.wins, losses: guestStats.losses, draws: guestStats.draws + 1 })
         }
 
         await registeredUser.save()
 
         // Update stored guest rating and last activity
-        this.guestRatings.set(guestId, guestNewRating)
-        this.guestLastActivity.set(guestId, Date.now())
+        this.guestManager.setRating(guestId, guestNewRating)
+        this.guestManager.updateActivity(guestId)
         console.log(`Updated guest rating: ${guestId}=${guestNewRating} (change: ${guestRatingChange})`)
 
         const registeredUserRatingChange = registeredUser.rating - oldRating
@@ -1283,7 +1045,6 @@ class WebSocketManager {
       if (result === "player1Wins") {
         player1.wins += 1
         player2.losses += 1
-        // Update Elo ratings
         const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1.rating, player2.rating)
         console.log(
           `RATING DEBUG: Player1 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`
@@ -1293,7 +1054,6 @@ class WebSocketManager {
       } else if (result === "player2Wins") {
         player1.losses += 1
         player2.wins += 1
-        // Update Elo ratings
         const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2.rating, player1.rating)
         console.log(
           `RATING DEBUG: Player2 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`
@@ -1303,7 +1063,6 @@ class WebSocketManager {
       } else {
         player1.draws += 1
         player2.draws += 1
-        // No rating change for draws
       }
 
       await player1.save()
@@ -1391,8 +1150,6 @@ class WebSocketManager {
     console.log(`DEBUG: Filling grid for game ${gameId}`)
 
     // Hardcoded grid for predictable e2e testing
-    // Player 1 fills [0][0] with "C" to form "CAT" ([0][0]-[0][1]-[0][2])
-    // Player 2 fills [4][4] with "G" to form "DOG" ([4][2]-[4][3]-[4][4])
     const testGrid = [
       ["",  "A", "T", "S", "E"],
       ["B", "E", "D", "R", "N"],

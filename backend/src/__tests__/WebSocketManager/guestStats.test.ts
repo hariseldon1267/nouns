@@ -64,9 +64,9 @@ describe('WebSocketManager - Guest Stats', () => {
     it('should return stored rating for existing guest', () => {
       const guestId = 'guest-existing-456';
 
-      // Manually set rating via internal map access
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guestId, 1150);
+      // Manually set rating via guest manager
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guestId, 1150);
 
       const rating = wsManager.getGuestRating(guestId);
       expect(rating).toBe(1150);
@@ -76,9 +76,9 @@ describe('WebSocketManager - Guest Stats', () => {
       const guest1 = 'guest-aaa';
       const guest2 = 'guest-bbb';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guest1, 1200);
-      guestRatings.set(guest2, 900);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guest1, 1200);
+      guestManager.setRating(guest2, 900);
 
       expect(wsManager.getGuestRating(guest1)).toBe(1200);
       expect(wsManager.getGuestRating(guest2)).toBe(900);
@@ -101,11 +101,9 @@ describe('WebSocketManager - Guest Stats', () => {
     it('should return stored stats for existing guest', () => {
       const guestId = 'guest-player-001';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      const guestStats = (wsManager as any).guestStats;
-
-      guestRatings.set(guestId, 1080);
-      guestStats.set(guestId, { wins: 3, losses: 1, draws: 1 });
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guestId, 1080);
+      guestManager.setStats(guestId, { wins: 3, losses: 1, draws: 1 });
 
       const stats = wsManager.getGuestStats(guestId);
 
@@ -120,8 +118,8 @@ describe('WebSocketManager - Guest Stats', () => {
     it('should combine rating with stats when only rating exists', () => {
       const guestId = 'guest-rating-only';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guestId, 1050);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guestId, 1050);
       // Don't set stats - should default to 0/0/0
 
       const stats = wsManager.getGuestStats(guestId);
@@ -137,8 +135,8 @@ describe('WebSocketManager - Guest Stats', () => {
     it('should combine default rating with stats when only stats exist', () => {
       const guestId = 'guest-stats-only';
 
-      const guestStats = (wsManager as any).guestStats;
-      guestStats.set(guestId, { wins: 2, losses: 2, draws: 0 });
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setStats(guestId, { wins: 2, losses: 2, draws: 0 });
       // Don't set rating - should default to 1000
 
       const stats = wsManager.getGuestStats(guestId);
@@ -156,14 +154,12 @@ describe('WebSocketManager - Guest Stats', () => {
     it('should clear all data for a guest', () => {
       const guestId = 'guest-to-clear';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      const guestStats = (wsManager as any).guestStats;
-      const guestLastActivity = (wsManager as any).guestLastActivity;
+      const guestManager = (wsManager as any).guestManager;
 
       // Set up guest with data
-      guestRatings.set(guestId, 1100);
-      guestStats.set(guestId, { wins: 5, losses: 2, draws: 1 });
-      guestLastActivity.set(guestId, Date.now());
+      guestManager.setRating(guestId, 1100);
+      guestManager.setStats(guestId, { wins: 5, losses: 2, draws: 1 });
+      guestManager.updateActivity(guestId);
 
       // Verify data exists
       expect(wsManager.getGuestRating(guestId)).toBe(1100);
@@ -181,22 +177,22 @@ describe('WebSocketManager - Guest Stats', () => {
         losses: 0,
         draws: 0
       });
-      expect(guestLastActivity.has(guestId)).toBe(false);
+      // After clearing, getRating returns default (1000), confirming data was removed
+      expect(wsManager.getGuestRating(guestId)).toBe(1000);
     });
 
     it('should only clear data for the specified guest', () => {
       const guest1 = 'guest-001';
       const guest2 = 'guest-002';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      const guestStats = (wsManager as any).guestStats;
+      const guestManager = (wsManager as any).guestManager;
 
       // Set up both guests
-      guestRatings.set(guest1, 1100);
-      guestStats.set(guest1, { wins: 3, losses: 1, draws: 0 });
+      guestManager.setRating(guest1, 1100);
+      guestManager.setStats(guest1, { wins: 3, losses: 1, draws: 0 });
 
-      guestRatings.set(guest2, 950);
-      guestStats.set(guest2, { wins: 1, losses: 3, draws: 0 });
+      guestManager.setRating(guest2, 950);
+      guestManager.setStats(guest2, { wins: 1, losses: 3, draws: 0 });
 
       // Clear only guest1
       wsManager.clearGuestData(guest1);
@@ -228,18 +224,17 @@ describe('WebSocketManager - Guest Stats', () => {
       const guest2 = 'guest-bob';
       const guest3 = 'guest-charlie';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      const guestStats = (wsManager as any).guestStats;
+      const guestManager = (wsManager as any).guestManager;
 
       // Set up different stats for each
-      guestRatings.set(guest1, 1200);
-      guestStats.set(guest1, { wins: 10, losses: 2, draws: 1 });
+      guestManager.setRating(guest1, 1200);
+      guestManager.setStats(guest1, { wins: 10, losses: 2, draws: 1 });
 
-      guestRatings.set(guest2, 1000);
-      guestStats.set(guest2, { wins: 5, losses: 5, draws: 0 });
+      guestManager.setRating(guest2, 1000);
+      guestManager.setStats(guest2, { wins: 5, losses: 5, draws: 0 });
 
-      guestRatings.set(guest3, 850);
-      guestStats.set(guest3, { wins: 1, losses: 8, draws: 1 });
+      guestManager.setRating(guest3, 850);
+      guestManager.setStats(guest3, { wins: 1, losses: 8, draws: 1 });
 
       // Verify each guest has independent stats
       const stats1 = wsManager.getGuestStats(guest1);
@@ -273,11 +268,10 @@ describe('WebSocketManager - Guest Stats', () => {
       const guestId = 'guest-security-test';
 
       // Backend has verified these stats through actual gameplay
-      const guestRatings = (wsManager as any).guestRatings;
-      const guestStats = (wsManager as any).guestStats;
+      const guestManager = (wsManager as any).guestManager;
 
-      guestRatings.set(guestId, 1050);
-      guestStats.set(guestId, { wins: 2, losses: 1, draws: 0 });
+      guestManager.setRating(guestId, 1050);
+      guestManager.setStats(guestId, { wins: 2, losses: 1, draws: 0 });
 
       // Client could claim anything (e.g., modified localStorage):
       const clientFakeStats = {

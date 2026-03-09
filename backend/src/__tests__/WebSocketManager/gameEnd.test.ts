@@ -553,9 +553,9 @@ describe('WebSocketManager - Game End', () => {
       const guest2Id = 'guest-xyz';
 
       // Set initial guest ratings
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guest1Id, 1000);
-      guestRatings.set(guest2Id, 1000);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guest1Id, 1000);
+      guestManager.setRating(guest2Id, 1000);
 
       // Execute
       const result = await (wsManager as any).updateUserStats(guest1Id, guest2Id, 'player1Wins');
@@ -594,9 +594,9 @@ describe('WebSocketManager - Game End', () => {
       const guest1Id = 'guest-1';
       const guest2Id = 'guest-2';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guest1Id, 1000);
-      guestRatings.set(guest2Id, 1000);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guest1Id, 1000);
+      guestManager.setRating(guest2Id, 1000);
 
       // Execute
       await (wsManager as any).updateUserStats(guest1Id, guest2Id, 'player2Wins');
@@ -626,9 +626,9 @@ describe('WebSocketManager - Game End', () => {
       const guest1Id = 'guest-1';
       const guest2Id = 'guest-2';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guest1Id, 1000);
-      guestRatings.set(guest2Id, 1000);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guest1Id, 1000);
+      guestManager.setRating(guest2Id, 1000);
 
       // Execute
       const result = await (wsManager as any).updateUserStats(guest1Id, guest2Id, 'draw');
@@ -665,8 +665,8 @@ describe('WebSocketManager - Game End', () => {
       const guestId = 'guest-123';
       const registeredId = 'user-456';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guestId, 1000);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guestId, 1000);
 
       const mockRegistered = {
         _id: registeredId,
@@ -713,8 +713,8 @@ describe('WebSocketManager - Game End', () => {
       const registeredId = 'user-123';
       const guestId = 'guest-456';
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guestId, 1000);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guestId, 1000);
 
       const mockRegistered = {
         _id: registeredId,

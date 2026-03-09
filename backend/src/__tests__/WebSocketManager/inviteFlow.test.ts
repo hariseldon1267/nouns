@@ -166,9 +166,9 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(senderId, 'socket-1');      // Sender is connected via socket-1
       onlineUsers.set(recipientId, 'socket-2');   // Recipient is connected via socket-2
 
-      // Mock getUserDetails to return sender info
-      // (WebSocketManager calls this to get the sender's email/rating)
-      jest.spyOn(wsManager as any, 'getUserDetails').mockResolvedValue({
+      // Mock getUserDetails on inviteManager to return sender info
+      const inviteManager = (wsManager as any).inviteManager;
+      jest.spyOn(inviteManager as any, 'getUserDetails').mockResolvedValue({
         id: senderId,
         email: 'sender@test.com',
         userName: 'sender',
@@ -189,7 +189,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // ========== ACT (Execute the code we're testing) ==========
-      await (wsManager as any).handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(mockSocket, {
         fromUserId: senderId,
         toUserId: recipientId
       });
@@ -204,12 +204,12 @@ describe('WebSocketManager - Invite Flow', () => {
       expect(receiveInvites[0].data.fromUserName).toBe('sender');  // Contains sender username
 
       // 2. Verify invite was stored in pendingInvites (for persistence/reconnection)
-      const pendingInvites = (wsManager as any).pendingInvites.get(recipientId);
+      const pendingInvites = inviteManager.getPendingInvites(recipientId);
       expect(pendingInvites).toHaveLength(1);
       expect(pendingInvites[0].fromUserId).toBe(senderId);
 
       // 3. Verify invite was tracked in sentInvites (sender knows they sent it)
-      const sentInvites = (wsManager as any).sentInvites.get(senderId);
+      const sentInvites = inviteManager.getSentInvites(senderId);
       expect(sentInvites).toContain(recipientId);
     });
 
@@ -226,7 +226,8 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: emitSpy });
 
       // Execute
-      await (wsManager as any).handleSendInvite(mockSocket, {
+      const inviteManager = (wsManager as any).inviteManager;
+      await inviteManager.handleSendInvite(mockSocket, {
         fromUserId: senderId,
         toUserId: offlineUserId
       });
@@ -242,7 +243,8 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(guestId, 'socket-1');
       onlineUsers.set(recipientId, 'socket-2');
 
-      jest.spyOn(wsManager as any, 'getUserDetails').mockResolvedValue({
+      const inviteManager = (wsManager as any).inviteManager;
+      jest.spyOn(inviteManager as any, 'getUserDetails').mockResolvedValue({
         id: guestId,
         email: 'Guest-abc123',
         userName: 'Guest-abc123',
@@ -259,7 +261,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // Execute
-      await (wsManager as any).handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(mockSocket, {
         fromUserId: guestId,
         toUserId: recipientId
       });
@@ -279,7 +281,8 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(recipient1, 'socket-2');
       onlineUsers.set(recipient2, 'socket-3');
 
-      jest.spyOn(wsManager as any, 'getUserDetails').mockResolvedValue({
+      const inviteManager = (wsManager as any).inviteManager;
+      jest.spyOn(inviteManager as any, 'getUserDetails').mockResolvedValue({
         id: senderId,
         email: 'sender@test.com',
         userName: 'sender',
@@ -291,18 +294,18 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Send two invites
-      await (wsManager as any).handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(mockSocket, {
         fromUserId: senderId,
         toUserId: recipient1
       });
 
-      await (wsManager as any).handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(mockSocket, {
         fromUserId: senderId,
         toUserId: recipient2
       });
 
       // Verify both tracked
-      const sentInvites = (wsManager as any).sentInvites.get(senderId);
+      const sentInvites = inviteManager.getSentInvites(senderId);
       expect(sentInvites).toHaveLength(2);
       expect(sentInvites).toContain(recipient1);
       expect(sentInvites).toContain(recipient2);
@@ -333,9 +336,10 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(inviterId, 'socket-1');
       onlineUsers.set(inviteeId, 'socket-2');
 
-      // Set up pending invite (required for accept to work)
-      const pendingInvites = (wsManager as any).pendingInvites;
-      pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
+      // Set up pending invite via inviteManager (required for accept to work)
+      const inviteManager = (wsManager as any).inviteManager;
+      // Simulate a sent invite by directly setting internal state
+      (inviteManager as any).pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
 
       // Mock getUserDetails to return both users' info
       // mockResolvedValueOnce = first call returns this, second call returns next one
@@ -357,7 +361,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // ========== ACT (Execute) ==========
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -395,9 +399,9 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(inviterId, 'socket-1');
       onlineUsers.set(inviteeId, 'socket-2');
 
-      // Set up pending invite (required for accept to work)
-      const pendingInvites = (wsManager as any).pendingInvites;
-      pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
+      // Set up pending invite via inviteManager (required for accept to work)
+      const inviteManager = (wsManager as any).inviteManager;
+      (inviteManager as any).pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
         .mockResolvedValueOnce({ id: inviterId, email: 'inviter@test.com', userName: 'inviter', rating: 1200 })
@@ -415,7 +419,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // Execute
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -438,13 +442,13 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(registeredId, 'socket-1');
       onlineUsers.set(guestId, 'socket-2');
 
-      // Set up pending invite (required for accept to work)
-      const pendingInvites = (wsManager as any).pendingInvites;
-      pendingInvites.set(guestId, [{ fromUserId: registeredId, fromUserName: 'user@test.com' }]);
+      // Set up pending invite via inviteManager (required for accept to work)
+      const inviteManager = (wsManager as any).inviteManager;
+      (inviteManager as any).pendingInvites.set(guestId, [{ fromUserId: registeredId, fromUserName: 'user@test.com' }]);
 
-      // Set guest rating
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guestId, 1100);
+      // Set guest rating via guestManager
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guestId, 1100);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
         .mockResolvedValueOnce({ id: registeredId, email: 'user@test.com', userName: 'testuser', rating: 1000 })
@@ -457,7 +461,7 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Execute
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: registeredId,
         toUserId: guestId
       });
@@ -475,13 +479,13 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(guest1Id, 'socket-1');
       onlineUsers.set(guest2Id, 'socket-2');
 
-      // Set up pending invite (required for accept to work)
-      const pendingInvites = (wsManager as any).pendingInvites;
-      pendingInvites.set(guest2Id, [{ fromUserId: guest1Id, fromUserName: 'Guest-1' }]);
+      // Set up pending invite via inviteManager (required for accept to work)
+      const inviteManager = (wsManager as any).inviteManager;
+      (inviteManager as any).pendingInvites.set(guest2Id, [{ fromUserId: guest1Id, fromUserName: 'Guest-1' }]);
 
-      const guestRatings = (wsManager as any).guestRatings;
-      guestRatings.set(guest1Id, 1000);
-      guestRatings.set(guest2Id, 1000);
+      const guestManager = (wsManager as any).guestManager;
+      guestManager.setRating(guest1Id, 1000);
+      guestManager.setRating(guest2Id, 1000);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
         .mockResolvedValueOnce({ id: guest1Id, email: 'Guest-1', userName: 'Guest-1', rating: 1000 })
@@ -494,7 +498,7 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Execute
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: guest1Id,
         toUserId: guest2Id
       });
@@ -517,7 +521,8 @@ describe('WebSocketManager - Invite Flow', () => {
       const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
 
       // Execute
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      const inviteManager = (wsManager as any).inviteManager;
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -535,9 +540,9 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(inviterId, 'socket-1');
       onlineUsers.set(inviteeId, 'socket-2');
 
-      // Set up pending invite (required for accept to work)
-      const pendingInvites = (wsManager as any).pendingInvites;
-      pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
+      // Set up pending invite via inviteManager (required for accept to work)
+      const inviteManager = (wsManager as any).inviteManager;
+      (inviteManager as any).pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
 
       // Mock getUserDetails to throw an error
       jest.spyOn(wsManager as any, 'getUserDetails').mockRejectedValue(new Error('DB error'));
@@ -548,7 +553,7 @@ describe('WebSocketManager - Invite Flow', () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
 
       // Execute
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -570,20 +575,18 @@ describe('WebSocketManager - Invite Flow', () => {
       onlineUsers.set(inviterId, 'socket-1');
       onlineUsers.set(inviteeId, 'socket-2');
 
-      // Set up invites
-      const pendingInvites = (wsManager as any).pendingInvites;
-      pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'test' }]);
-
-      const sentInvites = (wsManager as any).sentInvites;
-      sentInvites.set(inviterId, [inviteeId]);
+      // Set up invites via inviteManager
+      const inviteManager = (wsManager as any).inviteManager;
+      (inviteManager as any).pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'test' }]);
+      (inviteManager as any).sentInvites.set(inviterId, [inviteeId]);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
         .mockResolvedValueOnce({ id: inviterId, email: 'inviter@test.com', userName: 'inviter', rating: 1000 })
         .mockResolvedValueOnce({ id: inviteeId, email: 'invitee@test.com', userName: 'invitee', rating: 1000 });
 
-      // Mock cleanup methods
-      const cleanupSpy = jest.spyOn(wsManager as any, 'cleanupInvitesForPlayer');
-      const broadcastCleanupSpy = jest.spyOn(wsManager as any, 'broadcastInviteCleanup');
+      // Mock cleanup methods on inviteManager
+      const cleanupSpy = jest.spyOn(inviteManager, 'cleanupInvitesForPlayer');
+      const broadcastCleanupSpy = jest.spyOn(inviteManager, 'broadcastInviteCleanup');
 
       const mockSocket = createMockSocket('socket-2');
       mockSocket.emit = jest.fn();
@@ -592,7 +595,7 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Execute
-      await (wsManager as any).handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(mockSocket, {
         fromUserId: inviterId,
         toUserId: inviteeId
       });

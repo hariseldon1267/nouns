@@ -3,20 +3,19 @@ import * as sessionTypes from "./types/express-session-types"
 import mongoose, { ConnectOptions } from "mongoose"
 import User from "../models/User"
 import Word from "../models/Word"
-import Game from "../models/Game"
 import { onlineUsers, games } from "./state"
-import express, { Request, Response, NextFunction } from "express"
+import express, { Request, Response } from "express"
 import cors from "cors"
 import http from "http"
 import path from "path"
-import { Server as SocketIOServer, Socket } from "socket.io"
 import WebSocketManager from "./WebSocketManager"
-import { getCountryFromRequest } from "./utils"
+import { isAuthenticated } from "./middleware/auth"
+import { createAuthRouter } from "./routes/auth"
+import adminRouter from "./routes/admin"
 
 const passport = require("passport")
 const session = require("express-session")
 const MongoStore = require("connect-mongo")
-const router = express.Router()
 
 const app = express()
 const port = process.env.PORT || 4000
@@ -65,31 +64,6 @@ app.use(passport.session())
 
 require("./passportConfig")
 
-function isAuthenticated(req: Request, res: Response, next: NextFunction) {
-  if (req.isAuthenticated()) {
-    return next()
-  }
-  res.status(401).send("Unauthorized")
-}
-
-async function isAdmin(req: Request, res: Response, next: NextFunction) {
-  if (!req.isAuthenticated()) {
-    return res.status(401).send("Unauthorized")
-  }
-
-  try {
-    const user = await User.findById(req.user._id)
-    if (!user || user.role !== "admin") {
-      return res.status(403).send("Forbidden")
-    }
-    next()
-  } catch (error) {
-    res.status(500).send("Server error")
-  }
-}
-
-app.use("/", router)
-
 // ============ DB CONNECTION ============ //
 mongoose
   .connect(process.env.MONGODB_URI || "mongodb://localhost:27017/mygame", {
@@ -103,212 +77,19 @@ mongoose
     console.error("Failed to connect to the MongoDB database:", error)
   })
 
+// ============ WEBSOCKETS (init early so routes can reference wsManager) ============ //
+const wsManager = new WebSocketManager(httpServer)
+const io = wsManager.getIoInstance()
+
 // ============ HTTP ROUTES ============ //
 
-// AUTH
+// AUTH ROUTES
+app.use("/", createAuthRouter(io, wsManager.getGuestManager()))
 
-router.post("/register", async (req, res) => {
-  try {
-    const { email, password, userName } = req.body
-
-    if (!userName || typeof userName !== "string") {
-      return res.status(400).send({ error: "Username is required" })
-    }
-    const trimmedUserName = userName.trim()
-    if (trimmedUserName.length < 3 || trimmedUserName.length > 20) {
-      return res.status(400).send({ error: "Username must be between 3 and 20 characters" })
-    }
-    if (!/^[a-zA-Z0-9_]+$/.test(trimmedUserName)) {
-      return res.status(400).send({ error: "Username can only contain letters, numbers, and underscores" })
-    }
-
-    const existingUserName = await User.findOne({ userName: trimmedUserName })
-    if (existingUserName) {
-      return res.status(400).send({ error: "Username is already taken" })
-    }
-
-    const country = getCountryFromRequest(req)
-    const user = new User({ email, password, userName: trimmedUserName, country })
-    await user.save()
-    res.status(201).send({ user })
-  } catch (error) {
-    res.status(400).send(error)
-  }
-})
-
-router.post("/register-guest", async (req, res) => {
-  try {
-    const { email, password, userName, guestStats } = req.body
-
-    if (!userName || typeof userName !== "string") {
-      return res.status(400).send({ error: "Username is required" })
-    }
-    const trimmedUserName = userName.trim()
-    if (trimmedUserName.length < 3 || trimmedUserName.length > 20) {
-      return res.status(400).send({ error: "Username must be between 3 and 20 characters" })
-    }
-    if (!/^[a-zA-Z0-9_]+$/.test(trimmedUserName)) {
-      return res.status(400).send({ error: "Username can only contain letters, numbers, and underscores" })
-    }
-
-    const existingUserName = await User.findOne({ userName: trimmedUserName })
-    if (existingUserName) {
-      return res.status(400).send({ error: "Username is already taken" })
-    }
-
-    // Security: Use backend's verified stats instead of trusting client
-    // All stats from guestStats could be manipulated in localStorage
-    let verifiedRating = 1000
-    let verifiedWins = 0
-    let verifiedLosses = 0
-    let verifiedDraws = 0
-
-    if (guestStats?.guestId) {
-      // Get the verified stats from WebSocketManager
-      const backendStats = wsManager.getGuestStats(guestStats.guestId)
-      verifiedRating = backendStats.rating
-      verifiedWins = backendStats.wins
-      verifiedLosses = backendStats.losses
-      verifiedDraws = backendStats.draws
-
-      console.log(`Guest registration - guestId: ${guestStats.guestId}`)
-      console.log(
-        `  Verified (backend): rating=${verifiedRating}, W/L/D=${verifiedWins}/${verifiedLosses}/${verifiedDraws}`
-      )
-      console.log(
-        `  Claimed (client): rating=${guestStats.rating}, W/L/D=${guestStats.wins}/${guestStats.losses}/${guestStats.draws}`
-      )
-
-      if (
-        verifiedRating !== guestStats.rating ||
-        verifiedWins !== guestStats.wins ||
-        verifiedLosses !== guestStats.losses ||
-        verifiedDraws !== guestStats.draws
-      ) {
-        console.warn(`⚠️ CLIENT STATS MISMATCH DETECTED - possible manipulation attempt!`)
-      }
-    }
-
-    const country = getCountryFromRequest(req)
-    const user = new User({
-      email,
-      password,
-      userName: trimmedUserName,
-      rating: verifiedRating,
-      wins: verifiedWins,
-      losses: verifiedLosses,
-      draws: verifiedDraws,
-      country
-    })
-
-    await user.save()
-
-    // Clear guest data from backend after successful registration
-    if (guestStats?.guestId) {
-      wsManager.clearGuestData(guestStats.guestId)
-    }
-
-    res.status(201).send({ user: { _id: user._id, email: user.email, userName: user.userName } })
-  } catch (error) {
-    res.status(400).send(error)
-  }
-})
-
-module.exports = router
-
-router.post("/login", passport.authenticate("local"), (req, res) => {
-  if (!req.user) {
-    console.error("Login handler called but req.user is undefined")
-    return res.status(401).send({ error: "Authentication failed" })
-  }
-
-  const { _id, email, userName } = req.user // Destructure the user object to get only the fields you want
-
-  // Force session modification to trigger Set-Cookie header
-  req.session.lastActivity = Date.now()
-
-  console.log("Login successful, session ID:", req.sessionID)
-  console.log("Is authenticated:", req.isAuthenticated())
-  console.log("Response headers:", res.getHeaders())
-  // Don't set onlineUsers here - it will be set when socket connects
-  res.send({ user: { _id, email, userName } }) // Send only the selected fields
-})
-
-app.get("/logout", async (req, res) => {
-  if (!req.user) {
-    console.log("Logout called but user is not authenticated")
-    req.session.destroy((err: any) => {
-      if (err) {
-        console.error("Error destroying session:", err)
-      }
-    })
-    return res.send({ message: "Logged out" })
-  }
-
-  const { _id } = req.user // Destructure the user object to get the user ID
-  console.log(`Logout called for user ID: ${_id}`)
-
-  onlineUsers.delete(_id) // Set the offline status of the user
-  console.log(`User ${_id} removed from onlineUsers. Current online users:`, Array.from(onlineUsers.keys()))
-
-  // Broadcast updated online users list to all connected users
-  try {
-    const onlineUserIds = Array.from(onlineUsers.keys())
-    // Filter out guest users (they don't exist in the database)
-    const realUserIds = onlineUserIds.filter((id) => !id.startsWith("guest-"))
-    const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
-    console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
-
-    onlineUsers.forEach((socketId) => {
-      io.to(socketId).emit("online-users-update", { onlineUsers: users })
-    })
-  } catch (error) {
-    console.error("Error broadcasting online users on logout:", error)
-  }
-
-  req.logout((err) => {
-    if (err) {
-      console.error("Error during logout:", err)
-      return res.status(500).send({ error: "Failed to logout" })
-    }
-    console.log(`Logout successful for user ${_id}`)
-    res.send({ message: "Logged out" })
-  })
-})
-
-app.get("/api/isAuthenticated", (req, res) => {
-  if (req.isAuthenticated()) {
-    res.json({ isAuthenticated: true })
-  } else {
-    res.json({ isAuthenticated: false })
-  }
-})
-
-app.get("/api/currentUserData", isAuthenticated, async (req: Request, res: Response) => {
-  if (req.user && req.user._id) {
-    // Fetch fresh user data from DB to get latest stats
-    const user = await User.findById(req.user._id, "email userName rating wins losses draws country").lean()
-    if (user) {
-      res.json({
-        userId: user._id,
-        email: user.email,
-        userName: user.userName,
-        rating: user.rating || 1000,
-        wins: user.wins || 0,
-        losses: user.losses || 0,
-        draws: user.draws || 0,
-        country: user.country || null
-      })
-    } else {
-      res.status(404).send({ error: "User not found" })
-    }
-  } else {
-    res.status(404).send({ error: "User not found" })
-  }
-})
+// ADMIN ROUTES
+app.use("/api/admin", adminRouter)
 
 // ONLINE USERS
-
 app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   // Convert the Map to an array of online user IDs
   const onlineUserIds = Array.from(onlineUsers.keys())
@@ -421,8 +202,8 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
   if (gameEntry) {
     const [gameId, game] = gameEntry
     const sanitizedGame = sanitizeGame(game)
-    console.log("Sanitized game state:", JSON.stringify(sanitizedGame, null, 2)) // Add this log
-    res.json({ game: { ...sanitizedGame, gameId } }) // Include gameId in the response
+    console.log("Sanitized game state:", JSON.stringify(sanitizedGame, null, 2))
+    res.json({ game: { ...sanitizedGame, gameId } })
   } else {
     res.status(404).send({ error: "No active game found for this user." })
   }
@@ -430,12 +211,27 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 
 // Helper function to remove circular references before emitting
 function sanitizeGame(game: any): any {
-  console.log("Sanitizing game state:", game) // Log before sanitization
+  console.log("Sanitizing game state:", game)
   const sanitizedGame = { ...game }
-  delete sanitizedGame.turnTimer // Remove the turnTimer to avoid circular reference issues
-  console.log("Sanitized game state:", sanitizedGame) // Log after sanitization
+  delete sanitizedGame.turnTimer
+  console.log("Sanitized game state:", sanitizedGame)
   return sanitizedGame
 }
+
+// WORD LOOKUP
+app.get("/api/word/:word", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const word = req.params.word.toLowerCase()
+    const found = await Word.findOne({ word })
+    if (!found) {
+      res.json({ exists: false, word })
+      return
+    }
+    res.json({ exists: true, word, description: found.description })
+  } catch (error) {
+    res.status(500).json({ error: "Failed to look up word" })
+  }
+})
 
 // ========== TEST-ONLY ENDPOINTS (disabled in production) ==========
 const testRouter = express.Router()
@@ -532,145 +328,6 @@ testRouter.post("/updateGameState", async (req: Request, res: Response) => {
 })
 
 app.use("/api/test", testRouter)
-
-// ADMIN ENDPOINTS
-app.get("/api/admin/check", isAuthenticated, async (req: Request, res: Response) => {
-  try {
-    const user = await User.findById(req.user._id)
-    res.json({ isAdmin: user?.role === "admin" })
-  } catch (error) {
-    console.error("Error checking admin status:", error)
-    res.status(500).send({ error: "Failed to check admin status" })
-  }
-})
-
-app.get("/api/admin/users", isAdmin, async (req: Request, res: Response) => {
-  try {
-    const users = await User.find({}, "-password").sort({ rating: -1 }).lean()
-    res.json({ users, count: users.length })
-  } catch (error) {
-    console.error("Error fetching users:", error)
-    res.status(500).send({ error: "Failed to fetch users" })
-  }
-})
-
-app.get("/api/admin/users/:userId", isAdmin, async (req: Request, res: Response) => {
-  const { userId } = req.params
-
-  if (!mongoose.Types.ObjectId.isValid(userId)) {
-    return res.status(400).send({ error: "Invalid user ID format" })
-  }
-
-  try {
-    const user = await User.findById(userId, "-password").lean()
-    if (!user) {
-      return res.status(404).send({ error: "User not found" })
-    }
-    res.json({ user })
-  } catch (error) {
-    console.error("Error fetching user:", error)
-    res.status(500).send({ error: "Failed to fetch user" })
-  }
-})
-
-// WORD LOOKUP
-app.get("/api/word/:word", isAuthenticated, async (req: Request, res: Response) => {
-  try {
-    const word = req.params.word.toLowerCase()
-    const found = await Word.findOne({ word })
-    if (!found) {
-      res.json({ exists: false, word })
-      return
-    }
-    res.json({ exists: true, word, description: found.description })
-  } catch (error) {
-    res.status(500).json({ error: "Failed to look up word" })
-  }
-})
-
-// WORD MANAGEMENT
-app.get("/api/admin/words", isAdmin, async (req: Request, res: Response) => {
-  try {
-    const page = parseInt(req.query.page as string) || 1
-    const limit = parseInt(req.query.limit as string) || 50
-    const search = (req.query.search as string) || ""
-
-    const skip = (page - 1) * limit
-
-    // Build search query
-    const query = search ? { word: { $regex: search, $options: "i" } } : {}
-
-    // Get total count for pagination
-    const totalWords = await Word.countDocuments(query)
-
-    // Fetch words with pagination
-    const words = await Word.find(query).sort({ word: 1 }).skip(skip).limit(limit).lean()
-
-    res.json({
-      words,
-      pagination: {
-        currentPage: page,
-        totalPages: Math.ceil(totalWords / limit),
-        totalWords,
-        limit
-      }
-    })
-  } catch (error) {
-    console.error("Error fetching words:", error)
-    res.status(500).send({ error: "Failed to fetch words" })
-  }
-})
-
-app.post("/api/admin/words", isAdmin, async (req: Request, res: Response) => {
-  try {
-    const { word, description } = req.body
-
-    if (!word || !description) {
-      return res.status(400).send({ error: "Word and description are required" })
-    }
-
-    // Check if word already exists
-    const existingWord = await Word.findOne({ word: word.toLowerCase() })
-    if (existingWord) {
-      return res.status(400).send({ error: "Word already exists in database" })
-    }
-
-    // Create new word
-    const newWord = new Word({
-      word: word.toLowerCase(),
-      description
-    })
-
-    await newWord.save()
-    res.status(201).json({ word: newWord })
-  } catch (error) {
-    console.error("Error adding word:", error)
-    res.status(500).send({ error: "Failed to add word" })
-  }
-})
-
-app.delete("/api/admin/words/:wordId", isAdmin, async (req: Request, res: Response) => {
-  const { wordId } = req.params
-
-  if (!mongoose.Types.ObjectId.isValid(wordId)) {
-    return res.status(400).send({ error: "Invalid word ID format" })
-  }
-
-  try {
-    const deletedWord = await Word.findByIdAndDelete(wordId)
-    if (!deletedWord) {
-      return res.status(404).send({ error: "Word not found" })
-    }
-    res.json({ message: "Word deleted successfully", word: deletedWord })
-  } catch (error) {
-    console.error("Error deleting word:", error)
-    res.status(500).send({ error: "Failed to delete word" })
-  }
-})
-
-// WEBSOCKETS
-const wsManager = new WebSocketManager(httpServer)
-const io = wsManager.getIoInstance()
 
 // DEBUGGING
 app.get("/api/debug/games", (req: Request, res: Response) => {
