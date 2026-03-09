@@ -148,7 +148,7 @@ class WebSocketManager {
       socket.on("player-ready", (data: any) => this.handlePlayerReady(socket, data))
       socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
       socket.on("send-chat-message", (data: any) => this.handleSendChatMessage(socket, data))
-      socket.on("user-logout", () => this.handleUserLogout(socket))
+      socket.on("user-logout", (ack: any) => this.handleUserLogout(socket, ack))
       socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
       socket.on("cancel-invite", (data: any) => this.handleCancelInvite(socket, data))
       socket.on("find-match", (data: any) => this.handleFindMatch(socket, data))
@@ -916,7 +916,7 @@ class WebSocketManager {
     }
   }
 
-  private handleUserLogout(socket: Socket): void {
+  private handleUserLogout(socket: Socket, ack?: Function): void {
     console.log(`User logout event received for socket ${socket.id}`)
 
     // Find the user ID associated with the socket
@@ -957,6 +957,9 @@ class WebSocketManager {
       // Immediately broadcast updated online users list
       this.broadcastOnlineUsers()
     }
+
+    // Acknowledge so the client knows it's safe to disconnect
+    if (typeof ack === "function") ack()
   }
 
   private handleDisconnect(socket: Socket): void {

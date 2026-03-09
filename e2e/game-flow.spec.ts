@@ -582,3 +582,33 @@ test("Quit - after submitting a word", async ({ browser }) => {
   await player1Context.close()
   await player2Context.close()
 })
+
+test("Logout - other player sees user disappear from lobby", async ({ browser }) => {
+  const player1Context = await browser.newContext()
+  const player2Context = await browser.newContext()
+
+  const player1 = await apiLogin(player1Context, "john@test.com", "password123")
+  const player2 = await apiLogin(player2Context, "jane@test.com", "password123")
+
+  const p1Lobby = new LobbyPage(player1)
+  const p2Lobby = new LobbyPage(player2)
+
+  await test.step("Both players navigate to lobby", async () => {
+    await player1.goto("/", { waitUntil: "networkidle" })
+    await player2.goto("/", { waitUntil: "networkidle" })
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Player 2 sees Player 1 in user list", async () => {
+    await expect(p2Lobby.userRow("john")).toBeVisible()
+  })
+
+  await test.step("Player 1 logs out, Player 2 sees them disappear", async () => {
+    await player1.getByRole("button", { name: "Logout" }).click()
+    await expect(p2Lobby.userRow("john")).not.toBeVisible()
+  })
+
+  await player1Context.close()
+  await player2Context.close()
+})

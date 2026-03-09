@@ -72,3 +72,8 @@ Spec: e2e/game-flow.spec.ts:
     7. Player 1 loses with -16, Player 2 wins with +16
     8. Both return to lobby
     9. Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W
+
+  Test: Logout - other player sees user disappear from lobby
+    1. Both players navigate to lobby
+    2. Player 2 sees Player 1 in user list
+    3. Player 1 logs out, Player 2 sees them disappear
