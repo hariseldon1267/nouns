@@ -11,6 +11,10 @@ export class GamePage {
     return this.page.locator(`[data-cell="${row}-${col}"]`)
   }
 
+  get currentWordButton() {
+    return this.page.locator(".current-word")
+  }
+
   get submitButton() {
     return this.page.getByRole("button", { name: "V" })
   }

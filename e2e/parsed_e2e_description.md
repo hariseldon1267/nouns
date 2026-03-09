@@ -7,7 +7,7 @@ Spec: e2e/game-flow.spec.ts:
     4. Game starts, grid is visible
     5. Fill grid with debug data
     6. Player 1 submits word CAT
-    7. Player 2 submits word DOG
+    7. Player 2 selects DOG and checks definition before submitting
     8. Player 1 clicks submitted word DOG and sees definition
     9. Game ends — Player 1 wins with +16, Player 2 loses with -16
     10. Both players return to lobby

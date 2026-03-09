@@ -90,11 +90,16 @@ test("Invite, accept, play", async ({ browser }) => {
     await expect(p2Game.cell(0, 0)).toContainText("C")
   })
 
-  await test.step("Player 2 submits word DOG", async () => {
+  await test.step("Player 2 selects DOG and checks definition before submitting", async () => {
     await p2Game.cell(4, 4).fill("G")
     await p2Game.cell(4, 2).click()
     await p2Game.cell(4, 3).click()
     await p2Game.cell(4, 4).click()
+    // Click the current word to check its definition before submitting
+    await p2Game.currentWordButton.click()
+    await expect(player2.locator("h3").filter({ hasText: "DOG" })).toBeVisible()
+    await expect(player2.locator("p").filter({ hasText: "a member of the genus Canis" })).toBeVisible()
+    await player2.getByRole("button", { name: "Close" }).click()
     await p2Game.submitButton.click()
   })
 

@@ -573,6 +573,21 @@ app.get("/api/admin/users/:userId", isAdmin, async (req: Request, res: Response)
   }
 })
 
+// WORD LOOKUP
+app.get("/api/word/:word", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const word = req.params.word.toLowerCase()
+    const found = await Word.findOne({ word })
+    if (!found) {
+      res.json({ exists: false, word })
+      return
+    }
+    res.json({ exists: true, word, description: found.description })
+  } catch (error) {
+    res.status(500).json({ error: "Failed to look up word" })
+  }
+})
+
 // WORD MANAGEMENT
 app.get("/api/admin/words", isAdmin, async (req: Request, res: Response) => {
   try {
