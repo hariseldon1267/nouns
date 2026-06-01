@@ -11,6 +11,11 @@ import GuestManager from "./GuestManager"
 import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 
+// Placeholder pushed into a player's word list when their turn expires without a
+// submission, so the missed turn is visible instead of silently leaving a gap.
+// The frontend renders this value specially (see SubmittedWords.tsx).
+export const MISSED_TURN_PLACEHOLDER = "---"
+
 interface Cell {
   row: number
   column: number
@@ -86,6 +91,11 @@ class WebSocketManager {
   // FOR TESTS //
   getIoInstance(): SocketIOServer {
     return this.io
+  }
+
+  // FOR TESTS - force the current turn to expire without waiting for the 90s timer
+  forceTurnExpiry(gameId: string): void {
+    this.handleTurnExpiry(gameId)
   }
   // FOR TESTS //
 
@@ -1105,18 +1115,30 @@ class WebSocketManager {
     const game = this.games[gameId]
     if (!game) return
 
+    // Record the miss: the player whose turn just expired gets a placeholder where
+    // their word would have appeared. No score is awarded.
+    const missedPlayer = game.turn === game.player1.id ? game.player1 : game.player2
+    missedPlayer.words.push(MISSED_TURN_PLACEHOLDER)
+
+    // Nothing was submitted, so clear the last-submitted highlight state.
+    game.lastSubmittedWord = ""
+    game.lastSubmittedCells = []
+    game.lastNewLetterCell = null
+
     // Logic to switch turns
     game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
 
-    // Notify players of turn change
+    // Notify players of turn change and broadcast the updated word lists
     const player1SocketId = onlineUsers.get(game.player1.id)
     const player2SocketId = onlineUsers.get(game.player2.id)
 
     if (player1SocketId) {
       this.io.to(player1SocketId).emit("turn-expired", { turn: game.turn })
+      this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
     }
     if (player2SocketId) {
       this.io.to(player2SocketId).emit("turn-expired", { turn: game.turn })
+      this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
     }
 
     console.log(`Turn expired for game ${gameId}. New turn: ${game.turn}`)

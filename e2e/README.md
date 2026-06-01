@@ -96,6 +96,10 @@ e2e/
   upsert a user directly. Used in `beforeEach`.
 - `deleteUser(email)` — remove a user.
 - `registerUser(context, { email, password, userName })` — register via API.
+- `getGameIdForPlayer(context, emailOrUserName)` → the id of the active game
+  containing that player (reads `GET /api/debug/games`).
+- `expireTurn(context, gameId)` — force the current turn to expire instead of
+  waiting out the 90s timer (see "Test-only backend endpoints" below).
 
 ### Typical test shape
 
@@ -116,6 +120,41 @@ test("...", async ({ browser }) => {
 Game flow exercised by the specs: lobby → invite/accept (or Find Match) →
 pre-game ready up → game (the `debugFillGridButton` fills the grid so a word can
 be submitted immediately) → game end (win/lose + rating change) → back to lobby.
+
+## Test-only backend endpoints (`/api/test/*`)
+
+The backend exposes a small `testRouter` (in `backend/src/server.ts`) that is
+**guarded — it returns 404 when `NODE_ENV=production`**, so it's only usable
+against the dev backend. It lets tests bypass real-world waits and set up state
+directly. Current endpoints:
+
+- `POST /api/test/seedUser` — upsert a user (used by `seedUser`).
+- `POST /api/test/deleteUser` — delete a user (used by `deleteUser`).
+- `POST /api/test/updateGameState` — overwrite an active game's state.
+- `POST /api/test/expireTurn` `{ gameId }` — force the current turn to expire
+  (used by `expireTurn`). Backed by `WebSocketManager.forceTurnExpiry()`.
+
+### Pattern: skipping the 90s turn timer
+
+A real missed turn takes 90s, which is too slow/flaky for e2e. Instead of racing
+a shortened timer, force the expiry deterministically:
+
+```ts
+const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+await expireTurn(player1Context, gameId)   // player whose turn it is "misses"
+// assert the "---" placeholder via the page object:
+await expect(p1Game.missedTurns("player1")).toHaveCount(1)
+```
+
+`GamePage` exposes `player1Words` / `player2Words` columns (testids
+`words-player1` / `words-player2`) and `missedTurns("player1"|"player2")`
+(the `missed-turn` rows within a column).
+
+> ⚠️ The dev backend runs under `ts-node` with **no watch/reload**. If you add or
+> change a `/api/test/*` endpoint (or any backend code), **restart the backend**
+> (`npm run dev:backend`) before re-running e2e — otherwise the running server
+> still has the old code. The frontend (`next dev`) hot-reloads, so UI/testid
+> changes are picked up automatically.
 
 ## Generated test description
 

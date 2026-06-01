@@ -18,7 +18,7 @@
  * - Database errors
  */
 
-import WebSocketManager from '../../WebSocketManager';
+import WebSocketManager, { MISSED_TURN_PLACEHOLDER } from '../../WebSocketManager';
 import { Server as HTTPServer } from 'http';
 import { EventEmitter } from 'events';
 import User from '../../../models/User';
@@ -819,6 +819,125 @@ describe('WebSocketManager - Game Flow', () => {
       expect(mockSocket.emit).toHaveBeenCalledWith('submit-word-failure', 'Game ID is missing');
 
       consoleErrorSpy.mockRestore();
+    });
+  });
+
+  describe('handleTurnExpiry()', () => {
+    beforeEach(() => {
+      // Setup active game, player 1 to move
+      games['game-active'] = {
+        player1: {
+          id: 'user-1',
+          email: 'player1@test.com', userName: 'player1',
+          score: 7,
+          selectedCells: [],
+          words: ['LETTER'],
+          country: null
+        },
+        player2: {
+          id: 'user-2',
+          email: 'player2@test.com', userName: 'player2',
+          score: 0,
+          selectedCells: [],
+          words: [],
+          country: null
+        },
+        gameGrid: [
+          ['', '', '', '', ''],
+          ['', '', '', '', ''],
+          ['H', 'E', 'L', 'L', 'O'],
+          ['', '', '', '', ''],
+          ['', '', '', '', '']
+        ],
+        turn: 'user-1',
+        lastSubmittedWord: 'LETTER',
+        lastSubmittedCells: [{ row: 0, column: 0 }],
+        lastNewLetterCell: { row: 0, column: 0 },
+        status: 'inProgress',
+        startingWord: 'HELLO',
+        messages: [],
+        wordDefinitions: {}
+      };
+
+      onlineUsers.set('user-1', 'socket-1');
+      onlineUsers.set('user-2', 'socket-2');
+    });
+
+    /**
+     * TEST: Missing a turn leaves a visible placeholder
+     *
+     * SCENARIO:
+     * - Game is active, it's player 1's turn
+     * - Player 1's timer expires without a submission
+     *
+     * EXPECTED BEHAVIOR:
+     * 1. A "---" placeholder is added to the player who missed (player 1)
+     * 2. The missed player's score is unchanged (no points for a miss)
+     * 3. Turn switches to player 2
+     * 4. The stale last-submitted highlight is cleared
+     * 5. Both players receive an updated game state so the placeholder renders
+     */
+    it('should add a placeholder for the player who missed their turn', () => {
+      // ========== ARRANGE ==========
+      const gameId = 'game-active';
+
+      const mockIo = (wsManager as any).getIoInstance();
+      const emitCalls: any[] = [];
+      mockIo.to = jest.fn((socketId) => ({
+        emit: jest.fn((event, data) => {
+          emitCalls.push({ socketId, event, data });
+        })
+      }));
+
+      const mockTimerManager = (wsManager as any).timerManager;
+      mockTimerManager.resetTimer = jest.fn();
+
+      // ========== ACT ==========
+      (wsManager as any).handleTurnExpiry(gameId);
+
+      // ========== ASSERT ==========
+
+      // 1. Placeholder added to the player who missed (player 1)
+      expect(games[gameId].player1.words).toEqual(['LETTER', MISSED_TURN_PLACEHOLDER]);
+
+      // 2. Player 2 (whose turn it now is) gets nothing
+      expect(games[gameId].player2.words).toEqual([]);
+
+      // 3. Score unchanged - a miss earns no points
+      expect(games[gameId].player1.score).toBe(7);
+
+      // 4. Turn switched to player 2
+      expect(games[gameId].turn).toBe('user-2');
+
+      // 5. Stale last-submitted highlight cleared
+      expect(games[gameId].lastSubmittedWord).toBe('');
+      expect(games[gameId].lastSubmittedCells).toEqual([]);
+      expect(games[gameId].lastNewLetterCell).toBeNull();
+
+      // 6. Both players received an updated game state
+      const stateUpdates = emitCalls.filter(c => c.event === 'game-state-update');
+      expect(stateUpdates).toHaveLength(2);
+
+      // 7. Both players were notified of the turn change
+      const turnExpired = emitCalls.filter(c => c.event === 'turn-expired');
+      expect(turnExpired).toHaveLength(2);
+      expect(turnExpired[0].data).toEqual({ turn: 'user-2' });
+    });
+
+    /**
+     * TEST: A second consecutive miss is attributed to the new current player
+     */
+    it('should attribute a second miss to player 2', () => {
+      const gameId = 'game-active';
+      const mockTimerManager = (wsManager as any).timerManager;
+      mockTimerManager.resetTimer = jest.fn();
+
+      (wsManager as any).handleTurnExpiry(gameId);  // player 1 misses
+      (wsManager as any).handleTurnExpiry(gameId);  // player 2 misses
+
+      expect(games[gameId].player1.words).toEqual(['LETTER', MISSED_TURN_PLACEHOLDER]);
+      expect(games[gameId].player2.words).toEqual([MISSED_TURN_PLACEHOLDER]);
+      expect(games[gameId].turn).toBe('user-1');  // back to player 1
     });
   });
 });

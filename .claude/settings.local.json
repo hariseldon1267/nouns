@@ -11,7 +11,25 @@
       "mcp__ide__getDiagnostics",
       "mcp__serena__list_dir",
       "WebSearch",
-      "Bash(npm install:*)"
+      "Bash(npm install:*)",
+      "Bash(node -e \"\nconst mongoose = require\\(''mongoose''\\);\nconst Word = require\\(''./models/Word''\\);\nmongoose.connect\\(''mongodb://localhost:27017/wordy''\\).then\\(async \\(\\) => {\n  const word = await Word.findOne\\({ word: ''dog'' }\\);\n  console.log\\(JSON.stringify\\({ word: word.word, description: word.description }\\)\\);\n  await mongoose.disconnect\\(\\);\n}\\);\n\")",
+      "Bash(npx ts-node:*)",
+      "Bash(node e2e/e2e_description_generator.js:*)",
+      "Bash(npx jest --testPathPattern=\"__tests__/WebSocketManager\" --no-coverage 2>&1)",
+      "Bash(npx jest --testPathPatterns=\"__tests__/WebSocketManager\" --no-coverage 2>&1)",
+      "Bash(npx jest --testPathPatterns=\"__tests__/WebSocketManager\" --no-coverage 2>&1 | tail -30)",
+      "Bash(echo \"rc=$?\")",
+      "Bash(echo \"RC=$?\")",
+      "Bash(awk '/Test accounts/{print NR\": \"$0}' CLAUDE.md)",
+      "Bash(awk '/test:e2e/{print \"E2E_ALREADY_PRESENT:\"NR}' CLAUDE.md)",
+      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\('./package.json'\\).scripts,null,2\\)\\)\")",
+      "Bash(node -e \"const p=require\\('./package.json'\\); const d={...p.dependencies,...p.devDependencies}; for\\(const k in d\\) if\\(/jest|mocha|vitest|chai|ts-jest|supertest|@types\\\\/jest|sinon|ava/.test\\(k\\)\\) console.log\\(k+': '+d[k]\\)\")",
+      "Bash(ls -la jest.config* vitest.config* .mocharc*)",
+      "Bash(ls README* TESTING*)",
+      "Bash(find . -path ./node_modules -prune -o \\\\\\( -name \"*.test.ts\" -o -name \"*.spec.ts\" -o -name \"*.test.js\" -o -name \"*.spec.js\" \\\\\\) -print)",
+      "Bash(find . -path ./node_modules -prune -o -type d \\\\\\( -name \"__tests__\" -o -name \"tests\" -o -name \"test\" \\\\\\) -print)",
+      "Bash(npm test *)",
+      "Bash(npm run *)"
     ],
     "deny": []
   }

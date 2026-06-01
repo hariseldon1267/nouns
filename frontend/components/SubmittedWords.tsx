@@ -1,6 +1,10 @@
 import React, { FunctionComponent, useState } from "react"
 import { countryCodeToFlag } from "../utils/countryUtils"
 
+// Must match MISSED_TURN_PLACEHOLDER in backend/src/WebSocketManager.ts.
+// Rendered as a "---" row scoring 0 (not clickable) to show a turn was missed.
+const MISSED_TURN_PLACEHOLDER = "---"
+
 interface SubmittedWordsProps {
   player1Words: string[]
   player2Words: string[]
@@ -47,6 +51,19 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
   const renderWordList = (words: string[]) => (
     <ul className="text-white text-xs">
       {words.map((word, index) => {
+        if (word === MISSED_TURN_PLACEHOLDER) {
+          return (
+            <li
+              key={index}
+              data-testid="missed-turn"
+              className="flex justify-between px-3 py-1 border-b border-gray-600 last:border-b-0 text-white"
+              title="Turn missed"
+            >
+              <span className="font-medium tracking-widest">{MISSED_TURN_PLACEHOLDER}</span>
+              <span className="text-gray-300">0</span>
+            </li>
+          )
+        }
         const hasDefinition = !!wordDefinitions[word.toLowerCase()]
         return (
           <li
@@ -65,7 +82,7 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
   return (
     <>
       <div className="flex justify-between items-start w-3/4 mx-auto mt-4 gap-4">
-        <div className="flex-1">
+        <div className="flex-1" data-testid="words-player1">
           <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player1Id)} flex justify-between font-bold`}>
             <span className="text-sm truncate pr-2">{player1Country ? countryCodeToFlag(player1Country) + " " : ""}{player1Email}</span>
             <span>{player1Score}</span>
@@ -79,7 +96,7 @@ const SubmittedWords: FunctionComponent<SubmittedWordsProps> = ({
           </div>
         </div>
 
-        <div className="flex-1">
+        <div className="flex-1" data-testid="words-player2">
           <div className={`px-3 py-2 rounded-t-lg border-2 border-white ${getTextColor(player2Id)} flex justify-between font-bold`}>
             <span className="text-sm truncate pr-2">{player2Country ? countryCodeToFlag(player2Country) + " " : ""}{player2Email}</span>
             <span>{player2Score}</span>

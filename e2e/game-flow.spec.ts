@@ -1,4 +1,4 @@
-import { test, expect, apiLogin, seedUser, deleteUser, registerUser } from "./helpers"
+import { test, expect, apiLogin, seedUser, deleteUser, registerUser, getGameIdForPlayer, expireTurn } from "./helpers"
 import { LobbyPage } from "./pages/LobbyPage"
 import { PreGamePage } from "./pages/PreGamePage"
 import { GamePage } from "./pages/GamePage"
@@ -582,6 +582,70 @@ test("Quit - after submitting a word", async ({ browser }) => {
     await expect(p1Lobby.playerStats).toContainText("L: 1")
     await expect(p2Lobby.playerStats).toContainText("1016")
     await expect(p2Lobby.playerStats).toContainText("W: 1")
+  })
+
+  await player1Context.close()
+  await player2Context.close()
+})
+
+test("Missed turn - placeholder appears for the player who timed out", async ({ browser }) => {
+  const player1Context = await browser.newContext()
+  const player2Context = await browser.newContext()
+
+  const player1 = await apiLogin(player1Context, "john@test.com", "password123")
+  const player2 = await apiLogin(player2Context, "jane@test.com", "password123")
+
+  const p1Lobby = new LobbyPage(player1)
+  const p2Lobby = new LobbyPage(player2)
+  const p1PreGame = new PreGamePage(player1)
+  const p2PreGame = new PreGamePage(player2)
+  const p1Game = new GamePage(player1)
+  const p2Game = new GamePage(player2)
+
+  await test.step("Both players navigate to lobby", async () => {
+    await player1.goto("/", { waitUntil: "networkidle" })
+    await player2.goto("/", { waitUntil: "networkidle" })
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Invite, accept, ready up", async () => {
+    await p1Lobby.inviteButton("jane").click()
+    await p2Lobby.acceptButton("john").click()
+    await p1PreGame.readyButton.click()
+    await p2PreGame.readyButton.click()
+  })
+
+  await test.step("Game starts", async () => {
+    await expect(p1Game.grid).toBeVisible()
+    await expect(p2Game.grid).toBeVisible()
+  })
+
+  // It is player 1's (john's) turn first. Force the timer to expire instead of
+  // waiting 90s, simulating a missed turn.
+  await test.step("Player 1 misses their turn", async () => {
+    const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+    await expireTurn(player1Context, gameId)
+  })
+
+  await test.step("A '---' placeholder appears in player 1's column for both players", async () => {
+    // Player 1 sees their own missed turn
+    await expect(p1Game.missedTurns("player1")).toHaveCount(1)
+    await expect(p1Game.player1Words.getByText("---")).toBeVisible()
+    // Player 2 sees it too (synced via game-state-update)
+    await expect(p2Game.missedTurns("player1")).toHaveCount(1)
+    // Player 2's column has no placeholder yet
+    await expect(p1Game.missedTurns("player2")).toHaveCount(0)
+  })
+
+  await test.step("Player 2 misses their turn too", async () => {
+    const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+    await expireTurn(player1Context, gameId)
+  })
+
+  await test.step("Player 2's column now shows a placeholder, player 1 still has one", async () => {
+    await expect(p1Game.missedTurns("player2")).toHaveCount(1)
+    await expect(p1Game.missedTurns("player1")).toHaveCount(1)
   })
 
   await player1Context.close()

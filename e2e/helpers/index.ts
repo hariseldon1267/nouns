@@ -45,6 +45,30 @@ export async function registerUser(
   }
 }
 
+// Finds the active game id containing the given user (by email or userName)
+export async function getGameIdForPlayer(context: BrowserContext, identifier: string): Promise<string> {
+  const response = await context.request.get(`${API_URL}/api/debug/games`)
+  if (!response.ok()) {
+    throw new Error(`getGameIdForPlayer failed: ${response.status()}`)
+  }
+  const games = await response.json()
+  for (const [gameId, game] of Object.entries<any>(games)) {
+    const players = [game.player1, game.player2]
+    if (players.some((p) => p?.email === identifier || p?.userName === identifier)) {
+      return gameId
+    }
+  }
+  throw new Error(`No active game found for ${identifier}`)
+}
+
+// Forces the current turn to expire (simulates a missed turn without the 90s wait)
+export async function expireTurn(context: BrowserContext, gameId: string) {
+  const response = await context.request.post(`${API_URL}/api/test/expireTurn`, { data: { gameId } })
+  if (!response.ok()) {
+    throw new Error(`expireTurn failed for game ${gameId}: ${response.status()}`)
+  }
+}
+
 // Auth helpers
 export async function apiLogin(
   context: BrowserContext,
