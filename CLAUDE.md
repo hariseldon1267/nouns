@@ -131,6 +131,8 @@ frontend/
 - Seed words database: `npx ts-node dbscript.ts`
 - Seed test users: `npx ts-node seedUsers.ts`
 - Test accounts: john@test.com, jane@test.com, test@test.com (all use password123)
+- Backend unit tests: `cd backend && npm test` (also `test:watch`, `test:coverage`). Jest + ts-jest, fully mocked — **no DB or server needed**. Tests in `backend/src/__tests__/`; full details in [`backend/src/__tests__/README.md`](backend/src/__tests__/README.md).
+- E2E tests: `npm run test:e2e` (also `:headed`, `:ui`, `:debug`). **Start backend + frontend first** — the Playwright config has no `webServer` and tests expect `http://localhost:3000`. Full setup, structure, and helpers in [`e2e/README.md`](e2e/README.md).
 
 ## Recent Changes
 - Added registration system for new users and guest account conversion

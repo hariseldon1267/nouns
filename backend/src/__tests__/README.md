@@ -1,0 +1,97 @@
+# Backend Unit Tests (Jest)
+
+Unit tests for the Wordy backend. These are **pure, isolated unit tests** — they
+mock Mongoose models, the in-memory game `state`, and `TimerManager`, so there is
+**no MongoDB, no HTTP server, and no network required**. Just run them.
+
+> For agents: this file is the source of truth for *how to run* the backend
+> tests — you shouldn't need to scan the test code just to run them.
+
+## Running
+
+All scripts live in `backend/package.json`. Run from the `backend/` directory:
+
+```bash
+cd backend
+npm test                # run the whole suite once
+npm run test:watch      # jest --watch (re-run on change)
+npm run test:coverage   # jest --coverage
+```
+
+No servers, no DB seeding, no env vars needed — everything external is mocked.
+
+Pass-through flags (everything after `--` goes to `jest`):
+
+```bash
+npm test -- WebSocketManager/gameEnd          # one suite (path substring match)
+npm test -- -t "Elo"                          # tests whose name matches
+npm test -- src/__tests__/utils.test.ts       # a single file
+npm test -- --watch -t "guest"                # watch a subset
+```
+
+## Config (`backend/jest.config.js`)
+
+- Preset: **ts-jest** (`createDefaultPreset`) — TypeScript runs directly, no build step.
+- `testEnvironment: "node"`.
+- `testPathIgnorePatterns: ["/node_modules/", "/dist/"]` — only `src/` tests run
+  (the compiled copies under `dist/` are ignored, so a stale `dist/` won't cause
+  duplicate runs).
+- No `setupFiles` / `globalSetup` — each test file is self-contained.
+
+## Structure
+
+```
+src/__tests__/
+├── utils.test.ts                   # Elo rating math (calculateEloExpectedScore, calculateNewEloRatings)
+└── WebSocketManager/
+    ├── connection.test.ts          # connect/reconnect/disconnect/logout, online-users list
+    ├── inviteFlow.test.ts          # send/accept invite, create game, cancel pre-game
+    ├── gameFlow.test.ts            # player-ready → game start, submit-word validation/scoring/turns
+    ├── gameEnd.test.ts             # board-full + quit, winner detection, Elo + stats updates
+    └── guestStats.test.ts          # in-memory guest rating/stats storage + isolation
+```
+
+~90 tests total. Each `WebSocketManager/*` file opens with a doc-comment
+explaining its purpose and which methods it covers — read that header first.
+
+## How the WebSocketManager tests are written
+
+Every `WebSocketManager/*` suite follows the same pattern:
+
+```ts
+import WebSocketManager from '../../WebSocketManager';
+import User from '../../../models/User';
+
+jest.mock('../../../models/User');     // Mongoose models → mocked
+jest.mock('../../../models/Word');
+jest.mock('../../TimerManager');       // timers → mocked (no real 90s waits)
+jest.mock('../../state', () => ({ onlineUsers: new Map(), games: {} }));
+
+const mockUser = User as jest.Mocked<typeof User>;
+
+beforeEach(() => {
+  onlineUsers.clear();
+  Object.keys(games).forEach(k => delete games[k]);
+  jest.clearAllMocks();
+  // re-stub Mongoose chains, e.g. User.find().lean()
+  mockUser.find = jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
+});
+```
+
+Key points when adding/editing tests:
+- **Sockets are hand-rolled mocks** (`createMockSocket` → `{ id, emit: jest.fn(), handshake }`),
+  not a real Socket.io connection. Assert on `socket.emit` calls to check what the
+  server sends to clients.
+- **Shared state is the module `state` (`onlineUsers` map + `games` object)** — it's
+  mocked to fresh empty collections and reset in `beforeEach`. Mutate/inspect it
+  directly to set up and verify scenarios.
+- **Mongoose calls are chained mocks** — when the code under test does
+  `User.find().lean()` or `User.findById()...`, re-stub the whole chain in the test.
+- `utils.test.ts` needs none of this — it tests pure functions directly.
+
+## Conventions
+
+- New backend tests go in `src/__tests__/` mirroring the source layout
+  (e.g. tests for `src/Foo.ts` → `src/__tests__/Foo.test.ts`).
+- Don't add tests under `dist/` — those are build output and Jest ignores them.
+- Keep tests DB-free: mock the model, don't connect to MongoDB.
