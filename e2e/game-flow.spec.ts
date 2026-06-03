@@ -652,6 +652,72 @@ test("Missed turn - placeholder appears for the player who timed out", async ({ 
   await player2Context.close()
 })
 
+test("Missed turns - missing 2 turns forfeits the game (lose, like a quit)", async ({ browser }) => {
+  const player1Context = await browser.newContext()
+  const player2Context = await browser.newContext()
+
+  const player1 = await apiLogin(player1Context, "john@test.com", "password123")
+  const player2 = await apiLogin(player2Context, "jane@test.com", "password123")
+
+  const p1Lobby = new LobbyPage(player1)
+  const p2Lobby = new LobbyPage(player2)
+  const p1PreGame = new PreGamePage(player1)
+  const p2PreGame = new PreGamePage(player2)
+  const p1Game = new GamePage(player1)
+  const p2Game = new GamePage(player2)
+  const p1End = new GameEndPage(player1)
+  const p2End = new GameEndPage(player2)
+
+  await test.step("Both players navigate to lobby", async () => {
+    await player1.goto("/", { waitUntil: "networkidle" })
+    await player2.goto("/", { waitUntil: "networkidle" })
+    await expect(p1Lobby.onlineUsersHeading).toBeVisible()
+    await expect(p2Lobby.onlineUsersHeading).toBeVisible()
+  })
+
+  await test.step("Invite, accept, ready up", async () => {
+    await p1Lobby.inviteButton("jane").click()
+    await p2Lobby.acceptButton("john").click()
+    await p1PreGame.readyButton.click()
+    await p2PreGame.readyButton.click()
+  })
+
+  await test.step("Game starts", async () => {
+    await expect(p1Game.grid).toBeVisible()
+    await expect(p2Game.grid).toBeVisible()
+  })
+
+  // Player 1 (john) moves first. Force alternating misses so player 1 reaches
+  // 2 missed turns (cumulative) and forfeits, while player 2 has only missed once.
+  await test.step("Player 1 misses twice (player 2 once) via forced timeouts", async () => {
+    const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+    await expireTurn(player1Context, gameId)  // player 1 miss #1 -> player 2's turn
+    await expireTurn(player1Context, gameId)  // player 2 miss #1 -> player 1's turn
+    await expireTurn(player1Context, gameId)  // player 1 miss #2 -> forfeit
+  })
+
+  await test.step("Player 1 loses with -16, Player 2 wins with +16", async () => {
+    await expect(p1End.resultText).toContainText("You Lose!")
+    await expect(p1End.ratingChange).toContainText("-16")
+    await expect(player1.getByText("You missed 2 turns")).toBeVisible()
+    await expect(p2End.resultText).toContainText("You Win!")
+    await expect(p2End.ratingChange).toContainText("+16")
+    await expect(player2.getByText("Opponent missed 2 turns")).toBeVisible()
+  })
+
+  await test.step("Both return to lobby with updated stats", async () => {
+    await p1End.lobbyButton.click()
+    await p2End.lobbyButton.click()
+    await expect(p1Lobby.playerStats).toContainText("984")
+    await expect(p1Lobby.playerStats).toContainText("L: 1")
+    await expect(p2Lobby.playerStats).toContainText("1016")
+    await expect(p2Lobby.playerStats).toContainText("W: 1")
+  })
+
+  await player1Context.close()
+  await player2Context.close()
+})
+
 test("Logout - other player sees user disappear from lobby", async ({ browser }) => {
   const player1Context = await browser.newContext()
   const player2Context = await browser.newContext()

@@ -16,6 +16,10 @@ import MatchmakingManager from "./MatchmakingManager"
 // The frontend renders this value specially (see SubmittedWords.tsx).
 export const MISSED_TURN_PLACEHOLDER = "---"
 
+// Total missed turns (cumulative, not necessarily consecutive) that forfeit the
+// game. Reaching this loses, like quitting — keeps players from stalling.
+export const MAX_MISSED_TURNS = 2
+
 interface Cell {
   row: number
   column: number
@@ -94,8 +98,8 @@ class WebSocketManager {
   }
 
   // FOR TESTS - force the current turn to expire without waiting for the 90s timer
-  forceTurnExpiry(gameId: string): void {
-    this.handleTurnExpiry(gameId)
+  async forceTurnExpiry(gameId: string): Promise<void> {
+    await this.handleTurnExpiry(gameId)
   }
   // FOR TESTS //
 
@@ -801,64 +805,68 @@ class WebSocketManager {
   private async handleQuitGame(data: any): Promise<void> {
     console.log("QUIT GAME - Received data:", data)
     const game = games[data.gameId]
-    if (game) {
-      console.log("QUIT GAME - Game found:", {
-        gameId: data.gameId,
-        player1: game.player1.id,
-        player2: game.player2.id
-      })
-      const player1SocketId = onlineUsers.get(game.player1.id)
-      const player2SocketId = onlineUsers.get(game.player2.id)
-
-      // Determine who quit (the player who sent the quit event)
-      const quitterId = data.playerId || data.userId
-      const isPlayer1Quitter = game.player1.id === quitterId
-      console.log("QUIT GAME - Quitter determined:", {
-        quitterId,
-        isPlayer1Quitter,
-        player1Id: game.player1.id,
-        player2Id: game.player2.id
-      })
-
-      // Update ratings: quitter loses, other player wins
-      const result = isPlayer1Quitter ? "player2Wins" : "player1Wins"
-      const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
-
-      // Passport collection: add quitter's country to winner's passports
-      await this.collectPassport(game, result)
-
-      // Notify both players with appropriate results
-      if (player1SocketId) {
-        const player1Result = isPlayer1Quitter ? "lose" : "win"
-        this.io.to(player1SocketId).emit("game-ended", {
-          result: player1Result,
-          ratingChange: ratingChanges?.player1Change || 0,
-          reason: isPlayer1Quitter ? "You quit the game" : "Opponent quit the game"
-        })
-      }
-      if (player2SocketId) {
-        const player2Result = isPlayer1Quitter ? "win" : "lose"
-        this.io.to(player2SocketId).emit("game-ended", {
-          result: player2Result,
-          ratingChange: ratingChanges?.player2Change || 0,
-          reason: isPlayer1Quitter ? "Opponent quit the game" : "You quit the game"
-        })
-      }
-
-      // Stop the timer before cleanup
-      this.timerManager.clearTimer(data.gameId)
-
-      // Perform cleanup
-      delete games[data.gameId]
-
-      // Update online users list to show players as available again
-      this.broadcastOnlineUsers()
-    } else {
+    if (!game) {
       console.error("QUIT GAME - Game not found:", {
         gameId: data.gameId,
         availableGames: Object.keys(games)
       })
+      return
     }
+
+    // The player who sent the quit event forfeits.
+    const quitterId = data.playerId || data.userId
+    await this.endGameByForfeit(data.gameId, quitterId, "You quit the game", "Opponent quit the game")
+  }
+
+  /**
+   * Ends a game by forfeit: the loser loses, the opponent wins (same outcome as a
+   * full board would produce for the winner). Used for both quitting and running
+   * out of missed turns. Updates ratings, emits `game-ended` with a per-player
+   * reason, clears the timer, and cleans up the game.
+   */
+  private async endGameByForfeit(
+    gameId: string,
+    loserId: string,
+    loserReason: string,
+    winnerReason: string
+  ): Promise<void> {
+    const game = this.games[gameId]
+    if (!game) return
+
+    const isPlayer1Loser = game.player1.id === loserId
+    const result = isPlayer1Loser ? "player2Wins" : "player1Wins"
+
+    const ratingChanges = await this.updateUserStats(game.player1.id, game.player2.id, result)
+
+    // Passport collection: add loser's country to winner's passports
+    await this.collectPassport(game, result)
+
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("game-ended", {
+        result: isPlayer1Loser ? "lose" : "win",
+        ratingChange: ratingChanges?.player1Change || 0,
+        reason: isPlayer1Loser ? loserReason : winnerReason
+      })
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("game-ended", {
+        result: isPlayer1Loser ? "win" : "lose",
+        ratingChange: ratingChanges?.player2Change || 0,
+        reason: isPlayer1Loser ? winnerReason : loserReason
+      })
+    }
+
+    // Stop the timer before cleanup
+    this.timerManager.clearTimer(gameId)
+
+    // Perform cleanup
+    delete this.games[gameId]
+
+    // Update online users list to show players as available again
+    this.broadcastOnlineUsers()
   }
 
   private async checkGameEnd(gameId: string): Promise<void> {
@@ -1111,7 +1119,7 @@ class WebSocketManager {
     }
   }
 
-  private handleTurnExpiry(gameId: string): void {
+  private async handleTurnExpiry(gameId: string): Promise<void> {
     const game = this.games[gameId]
     if (!game) return
 
@@ -1125,13 +1133,30 @@ class WebSocketManager {
     game.lastSubmittedCells = []
     game.lastNewLetterCell = null
 
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    // Forfeit once a player has missed too many turns (cumulative). Push the final
+    // placeholder to both clients first so the miss is visible behind the result.
+    const missedTurns = missedPlayer.words.filter((word) => word === MISSED_TURN_PLACEHOLDER).length
+    if (missedTurns >= MAX_MISSED_TURNS) {
+      if (player1SocketId) this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
+      if (player2SocketId) this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
+
+      console.log(`Game ${gameId} forfeited: ${missedPlayer.id} missed ${missedTurns} turns`)
+      await this.endGameByForfeit(
+        gameId,
+        missedPlayer.id,
+        `You missed ${MAX_MISSED_TURNS} turns`,
+        `Opponent missed ${MAX_MISSED_TURNS} turns`
+      )
+      return
+    }
+
     // Logic to switch turns
     game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
 
     // Notify players of turn change and broadcast the updated word lists
-    const player1SocketId = onlineUsers.get(game.player1.id)
-    const player2SocketId = onlineUsers.get(game.player2.id)
-
     if (player1SocketId) {
       this.io.to(player1SocketId).emit("turn-expired", { turn: game.turn })
       this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))

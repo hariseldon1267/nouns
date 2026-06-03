@@ -18,7 +18,7 @@
  * - Database errors
  */
 
-import WebSocketManager, { MISSED_TURN_PLACEHOLDER } from '../../WebSocketManager';
+import WebSocketManager, { MISSED_TURN_PLACEHOLDER, MAX_MISSED_TURNS } from '../../WebSocketManager';
 import { Server as HTTPServer } from 'http';
 import { EventEmitter } from 'events';
 import User from '../../../models/User';
@@ -938,6 +938,71 @@ describe('WebSocketManager - Game Flow', () => {
       expect(games[gameId].player1.words).toEqual(['LETTER', MISSED_TURN_PLACEHOLDER]);
       expect(games[gameId].player2.words).toEqual([MISSED_TURN_PLACEHOLDER]);
       expect(games[gameId].turn).toBe('user-1');  // back to player 1
+    });
+
+    /**
+     * TEST: Reaching the missed-turn limit forfeits the game
+     *
+     * SCENARIO:
+     * - Player 1 has already missed once and it is their turn again
+     * - Player 1's timer expires a second time (MAX_MISSED_TURNS = 2)
+     *
+     * EXPECTED BEHAVIOR (same outcome as quitting):
+     * 1. Player 1 loses, player 2 wins (updateUserStats with 'player2Wins')
+     * 2. Both players get "game-ended" with a missed-turns reason
+     * 3. Timer is cleared and NOT restarted
+     * 4. Game is cleaned up
+     */
+    it('should forfeit the game when a player reaches the missed-turn limit', async () => {
+      const gameId = 'game-active';
+      // Player 1 already missed once earlier; it is their turn again.
+      games[gameId].player1.words = ['LETTER', MISSED_TURN_PLACEHOLDER];
+      games[gameId].turn = 'user-1';
+
+      const mockIo = (wsManager as any).getIoInstance();
+      const emitCalls: any[] = [];
+      mockIo.to = jest.fn((socketId) => ({
+        emit: jest.fn((event, data) => emitCalls.push({ socketId, event, data }))
+      }));
+
+      const mockTimerManager = (wsManager as any).timerManager;
+      mockTimerManager.clearTimer = jest.fn();
+      mockTimerManager.resetTimer = jest.fn();
+
+      const updateStatsSpy = jest.spyOn(wsManager as any, 'updateUserStats')
+        .mockResolvedValue({ player1Change: -16, player2Change: 16 });
+      const collectPassportSpy = jest.spyOn(wsManager as any, 'collectPassport')
+        .mockResolvedValue(undefined);
+
+      // ========== ACT ==========
+      await (wsManager as any).handleTurnExpiry(gameId);
+
+      // ========== ASSERT ==========
+
+      // 1. Player 1 (who missed twice) loses, player 2 wins
+      expect(updateStatsSpy).toHaveBeenCalledWith('user-1', 'user-2', 'player2Wins');
+
+      // 2. Both players notified with a missed-turns reason
+      const gameEndEvents = emitCalls.filter(c => c.event === 'game-ended');
+      expect(gameEndEvents).toHaveLength(2);
+
+      const p1Event = gameEndEvents.find(e => e.socketId === 'socket-1');
+      expect(p1Event.data.result).toBe('lose');
+      expect(p1Event.data.reason).toContain(`missed ${MAX_MISSED_TURNS} turns`);
+
+      const p2Event = gameEndEvents.find(e => e.socketId === 'socket-2');
+      expect(p2Event.data.result).toBe('win');
+      expect(p2Event.data.reason).toContain(`missed ${MAX_MISSED_TURNS} turns`);
+
+      // 3. Timer cleared, no new turn timer started
+      expect(mockTimerManager.clearTimer).toHaveBeenCalledWith(gameId);
+      expect(mockTimerManager.resetTimer).not.toHaveBeenCalled();
+
+      // 4. Game cleaned up
+      expect(games[gameId]).toBeUndefined();
+
+      updateStatsSpy.mockRestore();
+      collectPassportSpy.mockRestore();
     });
   });
 });

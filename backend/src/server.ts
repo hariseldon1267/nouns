@@ -328,14 +328,14 @@ testRouter.post("/updateGameState", async (req: Request, res: Response) => {
 })
 
 // Force the current turn to expire (simulates a missed turn without the 90s wait)
-testRouter.post("/expireTurn", (req: Request, res: Response) => {
+testRouter.post("/expireTurn", async (req: Request, res: Response) => {
   const { gameId } = req.body
   if (!gameId) return res.status(400).send({ error: "gameId is required" })
 
   const game = games[gameId]
   if (!game) return res.status(404).send({ error: "Game not found" })
 
-  wsManager.forceTurnExpiry(gameId)
+  await wsManager.forceTurnExpiry(gameId)
   res.send({ message: "Turn expired", gameId })
 })
 
