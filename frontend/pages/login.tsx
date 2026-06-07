@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { getGuestData, createGuest } from '../utils/guestStorage';
-
-const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
+import { login as apiLogin } from '../utils/apiClient';
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');
@@ -13,22 +12,13 @@ const LoginPage = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Send a POST request to the login endpoint
-    fetch(`${baseUrl}/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ email, password }),
-      credentials: 'include', // Include cookies
-    })
-      .then((response) => response.json())
-      .then((data) => {
-        if (data.user) {
-          // Redirect to the home page if login is successful
+    // Token-based login: stores the access token in memory, refresh token in an
+    // httpOnly cookie.
+    apiLogin(email, password)
+      .then(({ ok }) => {
+        if (ok) {
           router.push('/');
         } else {
-          // Handle login failure
           alert('Login failed. Please try again.');
         }
       })

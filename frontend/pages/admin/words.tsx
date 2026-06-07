@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react"
 import { useRouter } from "next/router"
 import AddWordModal from "../../components/AddWordModal"
+import { apiFetch, refresh, logout } from "../../utils/apiClient"
 
 interface Word {
   _id: string
@@ -14,8 +15,6 @@ interface Pagination {
   totalWords: number
   limit: number
 }
-
-const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
 const AdminWordsPage: React.FC = () => {
   const router = useRouter()
@@ -45,19 +44,14 @@ const AdminWordsPage: React.FC = () => {
 
   const checkAdminStatus = async () => {
     try {
-      const authRes = await fetch(`${baseUrl}/api/isAuthenticated`, {
-        credentials: "include"
-      })
-      const authData = await authRes.json()
-
-      if (!authData.isAuthenticated) {
+      // Mint an access token from the refresh cookie; no token => not logged in.
+      const token = await refresh()
+      if (!token) {
         router.push("/login")
         return
       }
 
-      const adminRes = await fetch(`${baseUrl}/api/admin/check`, {
-        credentials: "include"
-      })
+      const adminRes = await apiFetch("/api/admin/check")
       const adminData = await adminRes.json()
 
       if (!adminData.isAdmin) {
@@ -78,9 +72,8 @@ const AdminWordsPage: React.FC = () => {
     setError(null)
 
     try {
-      const response = await fetch(
-        `${baseUrl}/api/admin/words?page=${page}&limit=50&search=${encodeURIComponent(search)}`,
-        { credentials: "include" }
+      const response = await apiFetch(
+        `/api/admin/words?page=${page}&limit=50&search=${encodeURIComponent(search)}`
       )
 
       if (!response.ok) {
@@ -114,9 +107,8 @@ const AdminWordsPage: React.FC = () => {
     setDeletingWordId(wordId)
 
     try {
-      const response = await fetch(`${baseUrl}/api/admin/words/${wordId}`, {
-        method: "DELETE",
-        credentials: "include"
+      const response = await apiFetch(`/api/admin/words/${wordId}`, {
+        method: "DELETE"
       })
 
       if (!response.ok) {
@@ -139,9 +131,7 @@ const AdminWordsPage: React.FC = () => {
 
   const handleLogout = async () => {
     try {
-      await fetch(`${baseUrl}/logout`, {
-        credentials: "include"
-      })
+      await logout()
       router.push("/login")
     } catch (error) {
       console.error("Error logging out:", error)

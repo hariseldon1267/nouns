@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react"
 import { countryCodeToFlag, COUNTRIES } from "../utils/countryUtils"
-
-const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
+import { apiFetch } from "../utils/apiClient"
 
 type PassportsModalProps = {
   onClose: () => void
@@ -12,7 +11,7 @@ const PassportsModal: React.FC<PassportsModalProps> = ({ onClose }) => {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch(`${baseUrl}/api/passports`, { method: "GET", credentials: "include" })
+    apiFetch("/api/passports", { method: "GET" })
       .then((res) => res.json())
       .then((data) => {
         setPassports(data.passports || [])

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react"
 import { useRouter } from "next/router"
 import AdminUserCard from "../../components/AdminUserCard"
+import { apiFetch, refresh, logout } from "../../utils/apiClient"
 
 interface User {
   _id: string
@@ -11,8 +12,6 @@ interface User {
   rating: number
   role: "user" | "admin"
 }
-
-const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
 const AdminUsersPage: React.FC = () => {
   const router = useRouter()
@@ -30,21 +29,15 @@ const AdminUsersPage: React.FC = () => {
 
   const checkAdminStatus = async () => {
     try {
-      // Check if authenticated
-      const authRes = await fetch(`${baseUrl}/api/isAuthenticated`, {
-        credentials: "include"
-      })
-      const authData = await authRes.json()
-
-      if (!authData.isAuthenticated) {
+      // Mint an access token from the refresh cookie; no token => not logged in.
+      const token = await refresh()
+      if (!token) {
         router.push("/login")
         return
       }
 
       // Check if admin
-      const adminRes = await fetch(`${baseUrl}/api/admin/check`, {
-        credentials: "include"
-      })
+      const adminRes = await apiFetch("/api/admin/check")
       const adminData = await adminRes.json()
 
       if (!adminData.isAdmin) {
@@ -63,9 +56,7 @@ const AdminUsersPage: React.FC = () => {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch(`${baseUrl}/api/admin/users`, {
-        credentials: "include"
-      })
+      const response = await apiFetch("/api/admin/users")
 
       if (!response.ok) {
         throw new Error("Failed to fetch users")
@@ -96,9 +87,7 @@ const AdminUsersPage: React.FC = () => {
 
   const handleLogout = async () => {
     try {
-      await fetch(`${baseUrl}/logout`, {
-        credentials: "include"
-      })
+      await logout()
       router.push("/login")
     } catch (error) {
       console.error("Error logging out:", error)

@@ -10,6 +10,7 @@ import { User } from "../types/user"
 import { io, Socket } from "socket.io-client"
 import { getGuestData, createGuest, updateGuestStats, isGuest as checkIsGuest, clearGuestData } from "../utils/guestStorage"
 import { countryCodeToFlag } from "../utils/countryUtils"
+import { apiFetch, refresh as refreshToken, logout as apiLogout, getAccessToken, getGuestToken } from "../utils/apiClient"
 // const TimerWorker = require("/workers/timerWorker.worker.js").default
 
 const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
@@ -93,15 +94,11 @@ const HomePage: FunctionComponent = () => {
 
   // Authentication
   useEffect(() => {
-    // Check regular authentication first
-    fetch(`${baseUrl}/api/isAuthenticated`, { method: "GET", credentials: "include" })
-      .then((res) => {
-        console.log("Response from /api/isAuthenticated:", res)
-        return res.json()
-      })
-      .then((data) => {
-        console.log("Data from /api/isAuthenticated:", data)
-        if (data.isAuthenticated) {
+    // Silently mint an access token from the refresh cookie (set at login). A
+    // returned token means a valid registered-user session.
+    refreshToken()
+      .then((token) => {
+        if (token) {
           // User is logged in as registered user
           setIsAuthenticated(true)
           setIsGuest(false)
@@ -141,7 +138,7 @@ const HomePage: FunctionComponent = () => {
       return
     }
 
-    fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
+    apiFetch("/api/currentUserData", { method: "GET" })
       .then((res) => res.json())
       .then((data) => {
         setCurrentUserId(data.userId)
@@ -168,7 +165,7 @@ const HomePage: FunctionComponent = () => {
     if (!isAuthenticated) return
 
     console.log("[ONLINE USERS] Fetching initial online users list")
-    fetch(`${baseUrl}/api/getOnlineUsers`, { method: "GET", credentials: "include" })
+    apiFetch("/api/getOnlineUsers", { method: "GET" })
       .then((res) => res.json())
       .then((data) => {
         console.log("[ONLINE USERS] Initial fetch result:", data)
@@ -182,7 +179,7 @@ const HomePage: FunctionComponent = () => {
     if (isAuthenticated) {
       console.log("Fetching current game state...")
 
-      fetch(`${baseUrl}/api/getCurrentGameState`, { method: "GET", credentials: "include" })
+      apiFetch("/api/getCurrentGameState", { method: "GET" })
         .then((res) => {
           console.log("Received response from /api/getCurrentGameState:", res)
           return res.json()
@@ -289,7 +286,23 @@ const HomePage: FunctionComponent = () => {
   // ========== SOCKET LISTENERS ========== //
   useEffect(() => {
     if (isAuthenticated) {
-      const newSocket = io(baseUrl)
+      // Provide the auth token on every (re)connect. Registered users send their
+      // access token (refreshed if expired); guests send a minted guest token.
+      const newSocket = io(baseUrl, {
+        auth: async (cb: (data: { token: string | null }) => void) => {
+          if (isGuest) {
+            const guestData = getGuestData()
+            const token = guestData ? await getGuestToken(guestData.guestId) : null
+            cb({ token })
+          } else {
+            let token = getAccessToken()
+            if (!token) {
+              token = await refreshToken()
+            }
+            cb({ token })
+          }
+        }
+      })
       setSocket(newSocket)
 
       newSocket.on("connect", () => {
@@ -308,7 +321,7 @@ const HomePage: FunctionComponent = () => {
           }
 
           // Fetch the current user's email
-          fetch(`${baseUrl}/api/currentUserData`, { method: "GET", credentials: "include" })
+          apiFetch("/api/currentUserData", { method: "GET" })
             .then((response) => response.json())
             .then((data) => {
               console.log(`Current user's email: ${data.email}`)
@@ -946,12 +959,9 @@ const HomePage: FunctionComponent = () => {
       socket.disconnect()
     }
 
-    fetch(`${baseUrl}/logout`, { method: "GET", credentials: "include" })
-      .then((response) => response.json())
-      .then((data) => {
-        if (data.message === "Logged out") {
-          window.location.href = "/login" // Redirect to the login page
-        }
+    apiLogout()
+      .then(() => {
+        window.location.href = "/login" // Redirect to the login page
       })
       .catch((error) => {
         console.error("Error during logout:", error)

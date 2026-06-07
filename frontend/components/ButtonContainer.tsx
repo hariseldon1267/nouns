@@ -1,8 +1,7 @@
 // components/ButtonContainer.tsx
 
 import React, { FunctionComponent, useState } from "react"
-
-const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
+import { apiFetch } from "../utils/apiClient"
 
 interface ButtonContainerProps {
   handleSubmit: () => void
@@ -29,9 +28,7 @@ const ButtonContainer: FunctionComponent<ButtonContainerProps> = ({
     if (!wordToDisplay) return
     setLoading(true)
     try {
-      const res = await fetch(`${baseUrl}/api/word/${wordToDisplay.toLowerCase()}`, {
-        credentials: "include"
-      })
+      const res = await apiFetch(`/api/word/${wordToDisplay.toLowerCase()}`)
       const data = await res.json()
       if (data.exists) {
         setDefinitionWord(wordToDisplay)

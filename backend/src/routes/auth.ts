@@ -2,11 +2,46 @@ import express, { Request, Response } from "express"
 import User from "../../models/User"
 import { onlineUsers } from "../state"
 import { getCountryFromRequest } from "../utils"
-import { isAuthenticated } from "../middleware/auth"
+import { requireAuth } from "../middleware/auth"
 import { Server as SocketIOServer } from "socket.io"
 import GuestManager from "../GuestManager"
+import { issueAccessToken, verifyAccessToken, issueGuestToken, REFRESH_TTL_DAYS, AccessTokenPayload } from "../auth/tokens"
+import { issueRefreshToken, rotateRefreshToken, revokeRefreshToken } from "../auth/refreshTokenService"
 
 const passport = require("passport")
+
+const REFRESH_COOKIE = "refreshToken"
+
+// Web stores the refresh token in an httpOnly cookie (XSS-safe). Native clients
+// ignore the cookie and read the token from the JSON body instead.
+function setRefreshCookie(res: Response, token: string) {
+  res.cookie(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
+    path: "/"
+  })
+}
+
+function clearRefreshCookie(res: Response) {
+  res.clearCookie(REFRESH_COOKIE, { path: "/" })
+}
+
+async function resolveRole(userId: string): Promise<"user" | "admin"> {
+  const user = await User.findById(userId, "role").lean()
+  return user?.role === "admin" ? "admin" : "user"
+}
+
+// Issue a token pair, set the web cookie, and return the body shape both web and
+// native clients consume.
+async function issueTokenPair(res: Response, userId: string, role: "user" | "admin", user: any) {
+  const payload: AccessTokenPayload = { sub: userId, role }
+  const accessToken = issueAccessToken(payload)
+  const refreshToken = await issueRefreshToken(userId)
+  setRefreshCookie(res, refreshToken)
+  return { user, accessToken, refreshToken }
+}
 
 export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager): express.Router {
   const router = express.Router()
@@ -34,7 +69,14 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
       const country = getCountryFromRequest(req)
       const user = new User({ email, password, userName: trimmedUserName, country })
       await user.save()
-      res.status(201).send({ user })
+
+      // Auto-login the new user by issuing a token pair.
+      const body = await issueTokenPair(res, user._id.toString(), "user", {
+        _id: user._id,
+        email: user.email,
+        userName: user.userName
+      })
+      res.status(201).send(body)
     } catch (error) {
       res.status(400).send(error)
     }
@@ -110,81 +152,105 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
         guestManager.clearData(guestStats.guestId)
       }
 
-      res.status(201).send({ user: { _id: user._id, email: user.email, userName: user.userName } })
+      const body = await issueTokenPair(res, user._id.toString(), "user", {
+        _id: user._id,
+        email: user.email,
+        userName: user.userName
+      })
+      res.status(201).send(body)
     } catch (error) {
       res.status(400).send(error)
     }
   })
 
-  router.post("/login", passport.authenticate("local"), (req, res) => {
+  // passport verifies credentials only (session: false) — we issue tokens, not a
+  // server-side session.
+  router.post("/login", passport.authenticate("local", { session: false }), async (req, res) => {
     if (!req.user) {
       console.error("Login handler called but req.user is undefined")
       return res.status(401).send({ error: "Authentication failed" })
     }
 
-    const { _id, email, userName } = req.user
+    const { _id, email, userName, role } = req.user as any
 
-    // Force session modification to trigger Set-Cookie header
-    req.session.lastActivity = Date.now()
-
-    console.log("Login successful, session ID:", req.sessionID)
-    console.log("Is authenticated:", req.isAuthenticated())
-    console.log("Response headers:", res.getHeaders())
-    res.send({ user: { _id, email, userName } })
+    const body = await issueTokenPair(res, _id.toString(), role === "admin" ? "admin" : "user", {
+      _id,
+      email,
+      userName
+    })
+    res.send(body)
   })
 
+  // Exchange a valid refresh token (cookie for web, body for native) for a new
+  // access token, rotating the refresh token.
+  router.post("/auth/refresh", async (req, res) => {
+    const presented = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken
+    const result = await rotateRefreshToken(presented, resolveRole)
+    if (!result) {
+      clearRefreshCookie(res)
+      return res.status(401).send({ error: "Invalid refresh token" })
+    }
+    setRefreshCookie(res, result.refreshToken)
+    res.send({ accessToken: result.accessToken, refreshToken: result.refreshToken })
+  })
+
+  // Mint a token for a guest so the socket layer can verify them like any other
+  // client. Guests are anonymous/ephemeral, so this only requires a guest id
+  // (the security goal is preventing impersonation of registered users).
+  router.post("/auth/guest-token", (req, res) => {
+    const { guestId } = req.body || {}
+    if (!guestId || typeof guestId !== "string" || !guestId.startsWith("guest-")) {
+      return res.status(400).send({ error: "Valid guestId required" })
+    }
+    res.send({ token: issueGuestToken(guestId) })
+  })
+
+  // Token-based logout: revoke the refresh token and clear the cookie.
+  router.post("/auth/logout", async (req, res) => {
+    const presented = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken
+    await revokeRefreshToken(presented)
+    clearRefreshCookie(res)
+    res.send({ message: "Logged out" })
+  })
+
+  // Legacy logout endpoint, now token-based. The canonical path is
+  // POST /auth/logout; this is kept for older clients. It revokes the refresh
+  // token and best-effort cleans up the online-users list for the bearer.
   router.get("/logout", async (req, res) => {
-    if (!req.user) {
-      console.log("Logout called but user is not authenticated")
-      req.session.destroy((err: any) => {
-        if (err) {
-          console.error("Error destroying session:", err)
-        }
-      })
-      return res.send({ message: "Logged out" })
-    }
+    await revokeRefreshToken(req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken)
+    clearRefreshCookie(res)
 
-    const { _id } = req.user
-    console.log(`Logout called for user ID: ${_id}`)
+    const header = req.headers.authorization
+    const token = header && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined
+    const payload = verifyAccessToken(token)
 
-    onlineUsers.delete(_id)
-    console.log(`User ${_id} removed from onlineUsers. Current online users:`, Array.from(onlineUsers.keys()))
+    if (payload && !payload.guest) {
+      const userId = payload.sub
+      onlineUsers.delete(userId)
 
-    // Broadcast updated online users list to all connected users
-    try {
-      const onlineUserIds = Array.from(onlineUsers.keys())
-      const realUserIds = onlineUserIds.filter((id) => !id.startsWith("guest-"))
-      const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
-      console.log(`Broadcasting online users update to ${onlineUsers.size} connected users`)
-
-      onlineUsers.forEach((socketId) => {
-        io.to(socketId).emit("online-users-update", { onlineUsers: users })
-      })
-    } catch (error) {
-      console.error("Error broadcasting online users on logout:", error)
-    }
-
-    req.logout((err) => {
-      if (err) {
-        console.error("Error during logout:", err)
-        return res.status(500).send({ error: "Failed to logout" })
+      try {
+        const realUserIds = Array.from(onlineUsers.keys()).filter((id) => !id.startsWith("guest-"))
+        const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
+        onlineUsers.forEach((socketId) => {
+          io.to(socketId).emit("online-users-update", { onlineUsers: users })
+        })
+      } catch (error) {
+        console.error("Error broadcasting online users on logout:", error)
       }
-      console.log(`Logout successful for user ${_id}`)
-      res.send({ message: "Logged out" })
-    })
+    }
+
+    res.send({ message: "Logged out" })
   })
 
   router.get("/api/isAuthenticated", (req, res) => {
-    if (req.isAuthenticated()) {
-      res.json({ isAuthenticated: true })
-    } else {
-      res.json({ isAuthenticated: false })
-    }
+    const header = req.headers.authorization
+    const token = header && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined
+    res.json({ isAuthenticated: !!verifyAccessToken(token) })
   })
 
-  router.get("/api/currentUserData", isAuthenticated, async (req: Request, res: Response) => {
-    if (req.user && req.user._id) {
-      const user = await User.findById(req.user._id, "email userName rating wins losses draws country").lean()
+  router.get("/api/currentUserData", requireAuth, async (req: Request, res: Response) => {
+    if (req.user && (req.user as any)._id) {
+      const user = await User.findById((req.user as any)._id, "email userName rating wins losses draws country").lean()
       if (user) {
         res.json({
           userId: user._id,

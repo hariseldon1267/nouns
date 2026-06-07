@@ -130,6 +130,25 @@ describe('WebSocketManager - Connection', () => {
     });
 
     /**
+     * TEST: A token-verified id overrides a spoofed client-supplied id.
+     *
+     * The handshake middleware stamps socket.data.userId from a verified token.
+     * handleUserConnected must trust that over whatever the client claims, so a
+     * malicious client cannot impersonate another user by sending their id.
+     */
+    it('should prefer the token-verified id over the claimed id', () => {
+      const verifiedId = 'real-user-id';
+      const mockSocket: any = createMockSocket('socket-1');
+      mockSocket.data = { userId: verifiedId };
+
+      // Client tries to claim someone else's id.
+      (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
+
+      expect(onlineUsers.get(verifiedId)).toBe('socket-1');
+      expect(onlineUsers.has('victim-user-id')).toBe(false);
+    });
+
+    /**
      * TEST: Guest connects WITHOUT rating (legacy format)
      *
      * SCENARIO:

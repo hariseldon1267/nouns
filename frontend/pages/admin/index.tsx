@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/router"
-
-const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
+import { apiFetch, refresh, logout } from "../../utils/apiClient"
 
 const AdminIndex = () => {
   const router = useRouter()
@@ -14,19 +13,14 @@ const AdminIndex = () => {
 
   const checkAdminStatus = async () => {
     try {
-      const authRes = await fetch(`${baseUrl}/api/isAuthenticated`, {
-        credentials: "include"
-      })
-      const authData = await authRes.json()
-
-      if (!authData.isAuthenticated) {
+      // Mint an access token from the refresh cookie; no token => not logged in.
+      const token = await refresh()
+      if (!token) {
         router.push("/login")
         return
       }
 
-      const adminRes = await fetch(`${baseUrl}/api/admin/check`, {
-        credentials: "include"
-      })
+      const adminRes = await apiFetch("/api/admin/check")
       const adminData = await adminRes.json()
 
       if (!adminData.isAdmin) {
@@ -44,9 +38,7 @@ const AdminIndex = () => {
 
   const handleLogout = async () => {
     try {
-      await fetch(`${baseUrl}/logout`, {
-        credentials: "include"
-      })
+      await logout()
       router.push("/login")
     } catch (error) {
       console.error("Error logging out:", error)

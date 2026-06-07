@@ -1,11 +1,10 @@
 import React, { useState } from "react"
+import { apiFetch } from "../utils/apiClient"
 
 interface AddWordModalProps {
   onClose: () => void
   onWordAdded: () => void
 }
-
-const baseUrl = process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000'
 
 const AddWordModal: React.FC<AddWordModalProps> = ({ onClose, onWordAdded }) => {
   const [word, setWord] = useState("")
@@ -25,12 +24,11 @@ const AddWordModal: React.FC<AddWordModalProps> = ({ onClose, onWordAdded }) => 
     setLoading(true)
 
     try {
-      const response = await fetch(`${baseUrl}/api/admin/words`, {
+      const response = await apiFetch("/api/admin/words", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
-        credentials: "include",
         body: JSON.stringify({
           word: word.trim(),
           description: description.trim()

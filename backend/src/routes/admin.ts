@@ -8,7 +8,7 @@ const router = express.Router()
 
 router.get("/check", isAuthenticated, async (req: Request, res: Response) => {
   try {
-    const user = await User.findById(req.user._id)
+    const user = await User.findById((req.user as any)._id)
     res.json({ isAdmin: user?.role === "admin" })
   } catch (error) {
     console.error("Error checking admin status:", error)

@@ -27,16 +27,5 @@ passport.use(
   )
 )
 
-// Serialize user into the session
-passport.serializeUser((user, done) => {
-  done(null, user.id)
-})
-
-passport.deserializeUser(async (id, done) => {
-  try {
-    const user = await User.findById(id)
-    done(null, user)
-  } catch (e) {
-    done(e)
-  }
-})
+// No serialize/deserialize: auth is token-based (no server-side session).
+// The LocalStrategy above is used only to verify credentials on /login.

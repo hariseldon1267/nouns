@@ -105,21 +105,37 @@ frontend/
 - `submit-word-failure` - Word validation error with reason
 - `accept-invite-failure` - Error processing invite acceptance
 
+## Authentication (token-based)
+Auth is **JWT token-based** (migrated off cookie sessions). Flow:
+- **Access token**: short-lived JWT (default 15m), sent as `Authorization: Bearer <token>`. Held in memory on the client (never localStorage).
+- **Refresh token**: long-lived (default 30d), opaque, stored **hashed** in the `RefreshToken` collection (revocable). Rotated on every refresh with **reuse detection** (replaying a rotated token revokes the whole token family). Delivered as an httpOnly cookie for web and in the JSON body for native clients.
+- **Guests**: get a signed guest token (`POST /auth/guest-token`) so the socket layer can verify them too.
+- **Sockets**: authenticated via a Socket.io handshake middleware (`socket.handshake.auth.token`); the verified id is authoritative (prevents impersonation). Client passes the token via `io(url, { auth: { token } })`.
+- Backend token logic lives in `backend/src/auth/` (`tokens.ts`, `refreshTokenService.ts`); the guard is `requireAuth` in `middleware/auth.ts`. Frontend uses `frontend/utils/apiClient.ts` (`apiFetch` attaches the Bearer header and silently refreshes on 401).
+- **ts-node gotcha**: `req.user` is cast `(req.user as any)._id` because ts-node ignores `declare global` augmentation of `Express.User` (tsc honors it). Don't reintroduce a global augmentation for it.
+
 ## Production Environment Variables
 - `MONGODB_URI`: MongoDB Atlas connection string
-- `SESSION_SECRET`: Session encryption key
+- `JWT_ACCESS_SECRET`: signing secret for access tokens (falls back to `SESSION_SECRET` in dev)
+- `JWT_REFRESH_SECRET`: signing secret for refresh-token-related ops (falls back to `SESSION_SECRET` in dev)
+- `ACCESS_TTL`: access token lifetime (default `15m`)
+- `REFRESH_TTL_DAYS`: refresh token lifetime in days (default `30`)
+- `SESSION_SECRET`: legacy; still used as the JWT secret fallback in dev
 - `FRONTEND_URL`: Frontend origin for CORS
-- `NODE_ENV=production`: Enables production session store and cookie settings
+- `NODE_ENV=production`: Enables secure/sameSite=none cookie settings for the refresh cookie
 
 ## API Endpoints
 
 ### Authentication
-- `POST /register` - Register new user (email, password)
-- `POST /register-guest` - Convert guest to registered user (email, password, guestStats)
-- `POST /login` - Login with email/password
-- `GET /logout` - Logout current user
-- `GET /api/isAuthenticated` - Check if user is authenticated
-- `GET /api/currentUserData` - Get current user's data (requires auth)
+- `POST /register` - Register new user (email, password, userName); returns `{ user, accessToken, refreshToken }` and sets refresh cookie
+- `POST /register-guest` - Convert guest to registered user (email, password, guestStats); returns tokens like `/register`
+- `POST /login` - Login with email/password; returns `{ user, accessToken, refreshToken }` and sets refresh cookie
+- `POST /auth/refresh` - Rotate refresh token (cookie or body) → new access token
+- `POST /auth/logout` - Revoke refresh token + clear cookie (canonical logout)
+- `POST /auth/guest-token` - Mint a guest token (`{ guestId }`) for socket auth
+- `GET /logout` - Legacy logout (token-based; kept for older clients)
+- `GET /api/isAuthenticated` - Check if the Bearer token is valid
+- `GET /api/currentUserData` - Get current user's data (requires Bearer token)
 
 ### Game
 - `GET /api/getOnlineUsers` - Get list of available online users (requires auth)

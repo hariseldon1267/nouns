@@ -1,5 +1,3 @@
-import * as sessionTypes from "./types/express-session-types"
-
 import mongoose, { ConnectOptions } from "mongoose"
 import User from "../models/User"
 import Word from "../models/Word"
@@ -14,14 +12,14 @@ import { createAuthRouter } from "./routes/auth"
 import adminRouter from "./routes/admin"
 
 const passport = require("passport")
-const session = require("express-session")
-const MongoStore = require("connect-mongo")
+const cookieParser = require("cookie-parser")
 
 const app = express()
 const port = process.env.PORT || 4000
 const httpServer = http.createServer(app)
 
 app.use(express.json())
+app.use(cookieParser())
 app.use(
   cors({
     origin: process.env.FRONTEND_URL || "http://localhost:3000",
@@ -37,30 +35,11 @@ async function isNoun(word) {
   return await wordpos.isNoun(word)
 }
 
-// ============ SESSION ============ //
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || "your-secret-key-change-in-production",
-    resave: false,
-    saveUninitialized: true, // Force session save
-    proxy: process.env.NODE_ENV === "production", // Trust reverse proxy (Cloudflare)
-    store:
-      process.env.NODE_ENV === "production"
-        ? MongoStore.create({
-            mongoUrl: process.env.MONGODB_URI
-          })
-        : undefined,
-    cookie: {
-      secure: process.env.NODE_ENV === "production",
-      httpOnly: true,
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
-      sameSite: "lax"
-    }
-  })
-)
-
+// ============ AUTH ============ //
+// Token-based auth (see src/auth + routes/auth). passport.initialize() is kept
+// only so the LocalStrategy can verify credentials on /login; there is no
+// server-side session.
 app.use(passport.initialize())
-app.use(passport.session())
 
 require("./passportConfig")
 
@@ -158,7 +137,7 @@ app.put("/api/settings/country", isAuthenticated, async (req: Request, res: Resp
     if (!country || !ISO_COUNTRY_CODES.has(country)) {
       return res.status(400).send({ error: "Invalid country code" })
     }
-    await User.findByIdAndUpdate(req.user._id, { country })
+    await User.findByIdAndUpdate((req.user as any)._id, { country })
     res.json({ country })
   } catch (error) {
     console.error("Error updating country:", error)
@@ -168,7 +147,7 @@ app.put("/api/settings/country", isAuthenticated, async (req: Request, res: Resp
 
 app.get("/api/passports", isAuthenticated, async (req: Request, res: Response) => {
   try {
-    const user = await User.findById(req.user._id, "passports").lean()
+    const user = await User.findById((req.user as any)._id, "passports").lean()
     if (user) {
       res.json({ passports: user.passports || [] })
     } else {
@@ -184,12 +163,12 @@ app.get("/api/passports", isAuthenticated, async (req: Request, res: Response) =
 app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: Response) => {
   console.log("Received request for /api/getCurrentGameState")
 
-  if (!req.user || !req.user._id) {
+  if (!req.user || !(req.user as any)._id) {
     console.log("No user ID found in request")
     return res.status(401).send({ error: "Unauthorized" })
   }
 
-  const userId = req.user._id.toString()
+  const userId = (req.user as any)._id.toString()
   console.log(`User ID: ${userId}`)
 
   console.log("Current games:", JSON.stringify(games, null, 2))

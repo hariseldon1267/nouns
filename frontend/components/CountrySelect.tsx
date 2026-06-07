@@ -1,7 +1,6 @@
 import React, { useState } from "react"
 import { countryCodeToFlag, COUNTRIES } from "../utils/countryUtils"
-
-const baseUrl = process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"
+import { apiFetch } from "../utils/apiClient"
 
 type CountrySelectProps = {
   currentCountry: string | null
@@ -19,9 +18,8 @@ const CountrySelect: React.FC<CountrySelectProps> = ({ currentCountry, onClose }
   const handleSelect = async (code: string) => {
     setSaving(true)
     try {
-      const res = await fetch(`${baseUrl}/api/settings/country`, {
+      const res = await apiFetch("/api/settings/country", {
         method: "PUT",
-        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ country: code })
       })

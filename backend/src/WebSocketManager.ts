@@ -10,6 +10,7 @@ import TimerManager from "./TimerManager"
 import GuestManager from "./GuestManager"
 import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
+import { verifyAccessToken } from "./auth/tokens"
 
 // Placeholder pushed into a player's word list when their turn expires without a
 // submission, so the missed turn is visible instead of silently leaving a gap.
@@ -84,7 +85,25 @@ class WebSocketManager {
       this.createPreGame.bind(this)
     )
     this.matchmakingManager = new MatchmakingManager(this.createPreGame.bind(this))
+    this.setupAuthMiddleware()
     this.setupEvents()
+  }
+
+  // Verify the handshake token and stamp the authenticated id onto the socket.
+  // The id from a valid token is authoritative: handleUserConnected prefers it
+  // over any client-supplied id, which closes the impersonation hole. During the
+  // migration this is lenient (a missing/invalid token still connects and falls
+  // back to the client id) so older clients keep working.
+  private setupAuthMiddleware(): void {
+    this.io.use((socket: Socket, next: (err?: Error) => void) => {
+      const token = socket.handshake.auth?.token
+      const payload = verifyAccessToken(token)
+      if (payload) {
+        socket.data.userId = payload.sub
+        socket.data.guest = !!payload.guest
+      }
+      next()
+    })
   }
 
   // FOR TESTS - Stop cleanup interval
@@ -239,7 +258,10 @@ class WebSocketManager {
 
   private handleUserConnected(socket: Socket, data: any): void {
     // Handle both old format (string) and new format (object)
-    const userId = typeof data === "string" ? data : data.userId
+    const claimedId = typeof data === "string" ? data : data.userId
+    // A token-verified id (set by the handshake middleware) is authoritative and
+    // overrides whatever the client claims, preventing impersonation.
+    const userId = socket.data?.userId || claimedId
     const guestRating = typeof data === "object" ? data.rating : undefined
 
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
