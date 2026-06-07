@@ -69,9 +69,14 @@ class WebSocketManager {
   private matchmakingManager: MatchmakingManager
 
   constructor(httpServer: HTTPServer) {
+    // Allow the existing Next.js app (:3000), the Expo web build (:8081), and the
+    // deployed frontend (FRONTEND_URL). Native apps send no Origin, so they connect
+    // regardless of this list.
+    const allowedOrigins = ["http://localhost:3000", "http://localhost:8081"]
+    if (process.env.FRONTEND_URL) allowedOrigins.push(process.env.FRONTEND_URL)
     this.io = new SocketIOServer(httpServer, {
       cors: {
-        origin: "http://localhost:3000",
+        origin: allowedOrigins,
         methods: ["GET", "POST"]
       }
     })

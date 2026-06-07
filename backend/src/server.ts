@@ -20,9 +20,15 @@ const httpServer = http.createServer(app)
 
 app.use(express.json())
 app.use(cookieParser())
+// Allowed browser origins: the existing Next.js app (:3000), the Expo web build
+// (:8081), and the deployed frontend (FRONTEND_URL). Native apps send no Origin
+// so they're unaffected.
+const allowedOrigins = ["http://localhost:3000", "http://localhost:8081"]
+if (process.env.FRONTEND_URL) allowedOrigins.push(process.env.FRONTEND_URL)
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:3000",
+    origin: allowedOrigins,
     methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS"], // Include all HTTP methods
     credentials: true
   })

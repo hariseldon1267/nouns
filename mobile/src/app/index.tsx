@@ -1,0 +1,198 @@
+import { useRouter } from "expo-router"
+import { useEffect, useRef } from "react"
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
+
+import { useAuth } from "@/auth/auth-context"
+import { useGame } from "@/game/game-context"
+import { countryCodeToFlag } from "@/lib/country"
+import { useLobby } from "@/lobby/use-lobby"
+import { useSocket } from "@/net/socket-context"
+import { OnlineUser } from "@/types"
+
+// Lobby — the authed home screen. Ported from the lobby portion of
+// frontend/components/Lobby.tsx + the socket handlers in frontend/pages/index.tsx.
+// Shows the player's stats, a Find Match flow, and the online-users list with
+// invite / accept / cancel. When a match is found the shared game phase flips to
+// "preGame" and we navigate to the gameplay route.
+export default function LobbyScreen() {
+  const router = useRouter()
+  const { currentUserId, email, userName, country, stats, isGuest, logout } = useAuth()
+  const { socket, connected, onlineUsers } = useSocket()
+  const { phase } = useGame()
+  const {
+    waitingForResponse,
+    receivedInvites,
+    isSearching,
+    invite,
+    acceptInvite,
+    cancelInvite,
+    findMatch,
+    cancelFindMatch
+  } = useLobby(socket, currentUserId)
+
+  // Hop to the game route when a game begins — either a fresh match (idle →
+  // preGame) or a reconnect that drops straight into play (idle → inGame). Guard
+  // on the previous phase so game-start (preGame → inGame) doesn't push twice.
+  const prevPhase = useRef(phase)
+  useEffect(() => {
+    if ((phase === "preGame" || phase === "inGame") && prevPhase.current === "idle") {
+      router.push("/game")
+    }
+    prevPhase.current = phase
+  }, [phase, router])
+
+  const others = onlineUsers.filter((u) => u._id !== currentUserId)
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* Player stats */}
+        <View style={styles.statsCard}>
+          <View style={styles.nameRow}>
+            {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
+            <Text style={styles.name}>{userName || email}</Text>
+          </View>
+          <View style={styles.statsRow}>
+            <Stat label="Rating" value={stats.rating} color="#d4a017" />
+            <Stat label="W" value={stats.wins} color="#2e7d32" />
+            <Stat label="L" value={stats.losses} color="#c62828" />
+            <Stat label="D" value={stats.draws} color="#555" />
+          </View>
+          <View style={styles.connRow}>
+            <View style={[styles.dot, { backgroundColor: connected ? "#2e7d32" : "#c62828" }]} />
+            <Text style={styles.connText}>{connected ? "Connected" : "Connecting…"}</Text>
+          </View>
+        </View>
+
+        {/* Find match */}
+        {isSearching ? (
+          <View style={styles.searchingRow}>
+            <Text style={styles.searchingText}>Searching…</Text>
+            <Pressable style={[styles.btn, styles.btnDanger]} onPress={cancelFindMatch}>
+              <Text style={styles.btnText}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable style={[styles.btn, styles.btnSuccess, styles.findBtn]} onPress={findMatch} disabled={!connected}>
+            <Text style={styles.btnText}>Find Match</Text>
+          </Pressable>
+        )}
+
+        {/* Online users */}
+        <Text style={styles.sectionTitle}>Online Users</Text>
+        {others.length === 0 ? (
+          <Text style={styles.empty}>No other players online right now.</Text>
+        ) : (
+          others.map((user) => (
+            <OnlineUserRow
+              key={user._id}
+              user={user}
+              waiting={!!waitingForResponse[user._id]}
+              received={!!receivedInvites[user._id]}
+              onInvite={() => invite(user._id)}
+              onAccept={() => acceptInvite(user._id)}
+              onCancel={() => cancelInvite(user._id)}
+            />
+          ))
+        )}
+
+        <Pressable style={[styles.btn, styles.btnNeutral, styles.logoutBtn]} onPress={logout}>
+          <Text style={styles.btnText}>Log out{isGuest ? " (guest)" : ""}</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  )
+}
+
+function Stat({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
+    </View>
+  )
+}
+
+function OnlineUserRow({
+  user,
+  waiting,
+  received,
+  onInvite,
+  onAccept,
+  onCancel
+}: {
+  user: OnlineUser
+  waiting: boolean
+  received: boolean
+  onInvite: () => void
+  onAccept: () => void
+  onCancel: () => void
+}) {
+  const flag = user.country ? countryCodeToFlag(user.country) + " " : ""
+  return (
+    <View style={styles.userRow}>
+      <View style={styles.userInfo}>
+        <Text style={styles.userName} numberOfLines={1}>
+          {flag}
+          {user.userName || user.email}
+        </Text>
+        <Text style={styles.userRating}>Rating: {user.rating}</Text>
+      </View>
+      {waiting ? (
+        <Pressable style={[styles.btn, styles.btnDanger, styles.rowBtn]} onPress={onCancel}>
+          <Text style={styles.btnText}>Cancel</Text>
+        </Pressable>
+      ) : received ? (
+        <Pressable style={[styles.btn, styles.btnSuccess, styles.rowBtn]} onPress={onAccept}>
+          <Text style={styles.btnText}>Accept</Text>
+        </Pressable>
+      ) : (
+        <Pressable style={[styles.btn, styles.btnPrimary, styles.rowBtn]} onPress={onInvite}>
+          <Text style={styles.btnText}>Invite</Text>
+        </Pressable>
+      )}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: "#111" },
+  content: { padding: 20, gap: 16 },
+  statsCard: { backgroundColor: "#1f2937", borderRadius: 12, padding: 16, gap: 10, alignItems: "center" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  flag: { fontSize: 22 },
+  name: { color: "#fff", fontSize: 18, fontWeight: "600" },
+  statsRow: { flexDirection: "row", gap: 20 },
+  stat: { alignItems: "center" },
+  statLabel: { color: "#9ca3af", fontSize: 12 },
+  statValue: { fontWeight: "700", fontSize: 16 },
+  connRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  connText: { color: "#9ca3af", fontSize: 12 },
+  searchingRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
+  searchingText: { color: "#d4a017", fontSize: 18 },
+  sectionTitle: { color: "#fff", fontSize: 20, fontWeight: "700", marginTop: 8 },
+  empty: { color: "#9ca3af", textAlign: "center" },
+  userRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    backgroundColor: "#1f2937",
+    borderRadius: 10,
+    padding: 12
+  },
+  userInfo: { flexShrink: 1 },
+  userName: { color: "#fff", fontSize: 16 },
+  userRating: { color: "#9ca3af", fontSize: 13 },
+  btn: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  rowBtn: { paddingVertical: 8 },
+  findBtn: { alignSelf: "center", paddingHorizontal: 28 },
+  logoutBtn: { marginTop: 8 },
+  btnText: { color: "#fff", fontWeight: "600" },
+  btnPrimary: { backgroundColor: "#2563eb" },
+  btnSuccess: { backgroundColor: "#16a34a" },
+  btnDanger: { backgroundColor: "#dc2626" },
+  btnNeutral: { backgroundColor: "#4b5563" }
+})
