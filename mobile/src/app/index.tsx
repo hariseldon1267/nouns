@@ -47,11 +47,12 @@ export default function LobbyScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Player stats */}
-        <View style={styles.statsCard}>
+        {/* Player stats — tap to open the profile screen */}
+        <Pressable style={styles.statsCard} onPress={() => router.push("/profile")}>
           <View style={styles.nameRow}>
             {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
             <Text style={styles.name}>{userName || email}</Text>
+            <Text style={styles.chevron}>›</Text>
           </View>
           <View style={styles.statsRow}>
             <Stat label="Rating" value={stats.rating} color="#d4a017" />
@@ -63,7 +64,16 @@ export default function LobbyScreen() {
             <View style={[styles.dot, { backgroundColor: connected ? "#2e7d32" : "#c62828" }]} />
             <Text style={styles.connText}>{connected ? "Connected" : "Connecting…"}</Text>
           </View>
-        </View>
+        </Pressable>
+
+        {/* Guest upsell — only in the lobby, mirrors the web banner */}
+        {isGuest ? (
+          <Pressable style={styles.guestBanner} onPress={() => router.push("/register")}>
+            <Text style={styles.guestBannerText}>
+              You're playing as a guest. <Text style={styles.guestBannerLink}>Sign up to save your progress →</Text>
+            </Text>
+          </Pressable>
+        ) : null}
 
         {/* Find match */}
         {isSearching ? (
@@ -163,6 +173,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   flag: { fontSize: 22 },
   name: { color: "#fff", fontSize: 18, fontWeight: "600" },
+  chevron: { color: "#9ca3af", fontSize: 22, marginLeft: 4 },
   statsRow: { flexDirection: "row", gap: 20 },
   stat: { alignItems: "center" },
   statLabel: { color: "#9ca3af", fontSize: 12 },
@@ -170,6 +181,9 @@ const styles = StyleSheet.create({
   connRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   connText: { color: "#9ca3af", fontSize: 12 },
+  guestBanner: { backgroundColor: "#422006", borderColor: "#a16207", borderWidth: 1, borderRadius: 10, padding: 12 },
+  guestBannerText: { color: "#fde68a", fontSize: 14, textAlign: "center" },
+  guestBannerLink: { color: "#fbbf24", fontWeight: "700" },
   searchingRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
   searchingText: { color: "#d4a017", fontSize: 18 },
   sectionTitle: { color: "#fff", fontSize: 20, fontWeight: "700", marginTop: 8 },

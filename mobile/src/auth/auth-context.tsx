@@ -1,6 +1,13 @@
 import React, { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react"
 
-import { apiFetch, login as apiLogin, logout as apiLogout, refresh, register as apiRegister } from "@/api/client"
+import {
+  apiFetch,
+  login as apiLogin,
+  logout as apiLogout,
+  refresh,
+  register as apiRegister,
+  registerGuest as apiRegisterGuest
+} from "@/api/client"
 import { clearGuestData, createGuest, getGuestData, GuestData } from "@/lib/guestStorage"
 
 interface UserStats {
@@ -24,6 +31,12 @@ interface AuthState {
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<boolean>
   register: (email: string, password: string, userName: string) => Promise<{ ok: boolean; error?: string }>
+  registerGuest: (
+    email: string,
+    password: string,
+    userName: string,
+    keepStats: boolean
+  ) => Promise<{ ok: boolean; error?: string }>
   playAsGuest: () => Promise<void>
   logout: () => Promise<void>
   refreshUserData: () => Promise<void>
@@ -118,6 +131,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       register: async (email, password, userName) => {
         const { ok, data } = await apiRegister(email, password, userName)
+        if (ok) {
+          await clearGuestData()
+          await loadRegisteredUser()
+          return { ok: true }
+        }
+        return { ok: false, error: data?.error || "Registration failed" }
+      },
+      registerGuest: async (email, password, userName, keepStats) => {
+        const guest = await getGuestData()
+        // Mirror the web: only send stats when "keep" is chosen; the backend
+        // re-verifies them against its own guest record (the guestId is the key).
+        const guestStats =
+          keepStats && guest
+            ? {
+                guestId: guest.guestId,
+                rating: guest.rating,
+                wins: guest.wins,
+                losses: guest.losses,
+                draws: guest.draws
+              }
+            : null
+        const { ok, data } = await apiRegisterGuest(email, password, userName, guestStats)
         if (ok) {
           await clearGuestData()
           await loadRegisteredUser()

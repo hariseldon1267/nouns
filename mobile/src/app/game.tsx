@@ -13,6 +13,7 @@ import {
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
+import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
 import GameBoard from "@/game/GameBoard"
 import PreGameView from "@/game/PreGameView"
@@ -54,6 +55,7 @@ export default function GameScreen() {
     unreadCount,
     chatOpen,
     selectCell,
+    dragSelectCell,
     placeLetter,
     resetSelection,
     submit,
@@ -66,10 +68,27 @@ export default function GameScreen() {
 
   const [confirmQuit, setConfirmQuit] = useState(false)
   const [messageInput, setMessageInput] = useState("")
+  // Definition popup for the word currently being built (port of the web
+  // ButtonContainer's clickable current word → /api/word/:word lookup).
+  const [defWord, setDefWord] = useState<string | null>(null)
+  const [defText, setDefText] = useState<string | null>(null)
 
   const onSendChat = () => {
     sendChat(messageInput)
     setMessageInput("")
+  }
+
+  const lookUpCurrentWord = async () => {
+    if (word.length === 0) return
+    try {
+      const res = await apiFetch(`/api/word/${word.toLowerCase()}`)
+      const data = await res.json()
+      setDefWord(word)
+      setDefText(data.exists ? data.description : null)
+    } catch {
+      setDefWord(word)
+      setDefText(null)
+    }
   }
 
   // Once the game is over (cancelled or returned to lobby), leave this route.
@@ -127,6 +146,7 @@ export default function GameScreen() {
           highlightCells={highlightCells}
           isMyTurn={isMyTurn}
           onSelectCell={selectCell}
+          onDragCell={dragSelectCell}
           onPlaceLetter={placeLetter}
         />
 
@@ -138,7 +158,9 @@ export default function GameScreen() {
           ) : (
             <View style={styles.wordBtnSpacer} />
           )}
-          <Text style={styles.currentWord}>{wordToShow}</Text>
+          <Pressable style={styles.currentWordWrap} onPress={lookUpCurrentWord} disabled={word.length === 0}>
+            <Text style={[styles.currentWord, word.length > 0 && styles.currentWordTappable]}>{wordToShow}</Text>
+          </Pressable>
           {isMyTurn ? (
             <Pressable style={[styles.wordBtn, styles.btnSuccess]} onPress={submit}>
               <Text style={styles.btnText}>✓</Text>
@@ -251,6 +273,16 @@ export default function GameScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Current-word definition */}
+      <Modal visible={!!defWord} transparent animationType="fade" onRequestClose={() => setDefWord(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setDefWord(null)}>
+          <View style={styles.defCard}>
+            <Text style={styles.defWord}>{defWord?.toUpperCase()}</Text>
+            <Text style={styles.defText}>{defText || "Word not found in dictionary"}</Text>
+          </View>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   )
 }
@@ -275,7 +307,9 @@ const styles = StyleSheet.create({
   },
   wordBtn: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 6 },
   wordBtnSpacer: { width: 48 },
-  currentWord: { color: "#fff", fontSize: 20, fontWeight: "700", flex: 1, textAlign: "center" },
+  currentWordWrap: { flex: 1 },
+  currentWord: { color: "#fff", fontSize: 20, fontWeight: "700", textAlign: "center" },
+  currentWordTappable: { textDecorationLine: "underline" },
   btn: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8, alignItems: "center" },
   btnText: { color: "#fff", fontWeight: "700" },
   btnDanger: { backgroundColor: "#dc2626" },
@@ -329,6 +363,17 @@ const styles = StyleSheet.create({
   },
   modalTitle: { color: "#fff", fontSize: 20, fontWeight: "700" },
   modalActions: { flexDirection: "row", gap: 16 },
+  defCard: {
+    backgroundColor: "#1f2937",
+    borderColor: "#4b5563",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 20,
+    width: "100%",
+    maxWidth: 340
+  },
+  defWord: { color: "#fff", fontSize: 18, fontWeight: "700", marginBottom: 8 },
+  defText: { color: "#d1d5db", fontSize: 14, lineHeight: 20 },
   chatBtn: { flexDirection: "row", alignItems: "center", width: 90, justifyContent: "center" },
   unreadBadge: {
     marginLeft: 6,

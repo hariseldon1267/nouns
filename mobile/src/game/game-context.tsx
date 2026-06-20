@@ -88,6 +88,7 @@ interface GameContextValue {
   ready: () => void
   backToLobby: () => void
   selectCell: (row: number, column: number) => void
+  dragSelectCell: (row: number, column: number) => void
   placeLetter: (row: number, column: number, letter: string) => void
   resetSelection: () => void
   submit: () => void
@@ -347,6 +348,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [socket, currentUserId, isGuest, resetTurnInput])
 
   // ---- Selection / letter placement (ported from index.tsx) ----
+  // `word` is fully derived from the selected path; keep it in sync here so the
+  // tap and drag handlers only need to mutate selectedCells (a drag fires many
+  // updates between renders, which would otherwise risk a stale `word`).
+  useEffect(() => {
+    setWord(selectedCells.map((c) => grid[c.row][c.column]).join(""))
+  }, [selectedCells, grid])
+
   const canSelectCell = useCallback(
     (row: number, column: number): boolean => {
       if (!isMyTurn) return false
@@ -369,18 +377,39 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (already) {
         const last = selectedCells[selectedCells.length - 1]
         if (last.row === row && last.column === column) {
-          const next = selectedCells.slice(0, -1)
-          setSelectedCells(next)
-          setWord(next.map((c) => grid[c.row][c.column]).join(""))
+          setSelectedCells(selectedCells.slice(0, -1))
         }
         return
       }
       if (!canSelectCell(row, column)) return
-      const next = [...selectedCells, { row, column }]
-      setSelectedCells(next)
-      setWord(next.map((c) => grid[c.row][c.column]).join(""))
+      setSelectedCells([...selectedCells, { row, column }])
     },
-    [selectedCells, canSelectCell, grid]
+    [selectedCells, canSelectCell]
+  )
+
+  // Drag-to-select: called as the finger passes over each cell. Uses a functional
+  // update so a fast drag (many events per render) chains correctly. Appends an
+  // orthogonally-adjacent cell, pops the last when dragging back onto the previous
+  // one, and ignores everything else. Mirrors the touch-drag path of the web grid.
+  const dragSelectCell = useCallback(
+    (row: number, column: number) => {
+      if (!isMyTurn || grid[row][column] === "") return
+      setSelectedCells((prev) => {
+        if (prev.length === 0) return [{ row, column }]
+        const last = prev[prev.length - 1]
+        if (last.row === row && last.column === column) return prev
+        if (prev.length >= 2) {
+          const prevCell = prev[prev.length - 2]
+          if (prevCell.row === row && prevCell.column === column) return prev.slice(0, -1)
+        }
+        if (prev.some((c) => c.row === row && c.column === column)) return prev
+        const adjacent =
+          (Math.abs(last.row - row) <= 1 && last.column === column) ||
+          (Math.abs(last.column - column) <= 1 && last.row === row)
+        return adjacent ? [...prev, { row, column }] : prev
+      })
+    },
+    [isMyTurn, grid]
   )
 
   const placeLetter = useCallback(
@@ -546,6 +575,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     ready,
     backToLobby,
     selectCell,
+    dragSelectCell,
     placeLetter,
     resetSelection,
     submit,

@@ -127,6 +127,29 @@ export async function register(email: string, password: string, userName: string
   return { ok: false, data }
 }
 
+// Convert a guest into a registered account via /register-guest. Mirrors register():
+// the backend returns the same token body, so on success we adopt the tokens and
+// the caller is left logged in as the new registered user. Pass guestStats=null to
+// start fresh (the backend then ignores any prior guest progress).
+export async function registerGuest(
+  email: string,
+  password: string,
+  userName: string,
+  guestStats: { guestId: string; rating: number; wins: number; losses: number; draws: number } | null
+): Promise<{ ok: boolean; data: any }> {
+  const res = await fetch(`${baseUrl}/register-guest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, userName, guestStats })
+  })
+  const data = await res.json().catch(() => ({}))
+  if (res.ok && data.accessToken) {
+    await adoptTokens(data)
+    return { ok: true, data }
+  }
+  return { ok: false, data }
+}
+
 // Mint a guest token so a guest's socket connection can be verified server-side.
 export async function getGuestToken(guestId: string): Promise<string | null> {
   try {
