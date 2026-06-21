@@ -1,8 +1,12 @@
 import { useState } from "react"
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated"
 
 import { GamePlayer } from "@/game/game-context"
 import { countryCodeToFlag } from "@/lib/country"
+
+// Newest word drops in at the top; the rows below slide down to make room.
+const ROW_ANIM_MS = 200
 
 // Must match MISSED_TURN_PLACEHOLDER in backend/src/WebSocketManager.ts — a
 // missed turn shows as a "---" row scoring 0.
@@ -85,23 +89,38 @@ function PlayerColumn({
         {player.words.length === 0 ? (
           <Text style={styles.empty}>No words yet</Text>
         ) : (
-          player.words.map((word, i) => {
-            if (word === MISSED_TURN_PLACEHOLDER) {
-              return (
-                <View key={i} testID="missed-turn" style={styles.wordRow}>
-                  <Text style={styles.missed}>{MISSED_TURN_PLACEHOLDER}</Text>
-                  <Text style={styles.wordScore}>0</Text>
-                </View>
-              )
-            }
-            const hasDef = !!definitions[word.toLowerCase()]
-            return (
-              <Pressable key={i} style={styles.wordRow} onPress={() => onWord(word)} disabled={!hasDef}>
-                <Text style={[styles.word, hasDef && styles.wordTappable]}>{word.toUpperCase()}</Text>
-                <Text style={styles.wordScore}>{word.length}</Text>
-              </Pressable>
-            )
-          })
+          // Newest first. Key by original index (stable) so reanimated sees the
+          // same row instances reorder — `entering` fires only for the new word,
+          // `layout` slides the rest down. Words are unique within a game, but
+          // "---" placeholders repeat, so a positional key beats keying by text.
+          player.words
+            .map((word, i) => ({ word, i }))
+            .reverse()
+            .map(({ word, i }) => (
+                <Animated.View
+                  key={i}
+                  entering={FadeInDown.duration(ROW_ANIM_MS)}
+                  layout={LinearTransition.duration(ROW_ANIM_MS)}
+                >
+                  {word === MISSED_TURN_PLACEHOLDER ? (
+                    <View testID="missed-turn" style={styles.wordRow}>
+                      <Text style={styles.missed}>{MISSED_TURN_PLACEHOLDER}</Text>
+                      <Text style={styles.wordScore}>0</Text>
+                    </View>
+                  ) : (
+                    <Pressable
+                      style={styles.wordRow}
+                      onPress={() => onWord(word)}
+                      disabled={!definitions[word.toLowerCase()]}
+                    >
+                      <Text style={[styles.word, !!definitions[word.toLowerCase()] && styles.wordTappable]}>
+                        {word.toUpperCase()}
+                      </Text>
+                      <Text style={styles.wordScore}>{word.length}</Text>
+                    </Pressable>
+                  )}
+                </Animated.View>
+              ))
         )}
       </ScrollView>
     </View>
