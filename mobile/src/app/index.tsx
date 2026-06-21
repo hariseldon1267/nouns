@@ -122,11 +122,15 @@ export default function LobbyScreen() {
             />
           ))
         )}
+      </ScrollView>
 
-        <Pressable testID="logout" style={[styles.btn, styles.btnNeutral, styles.logoutBtn]} onPress={handleLogout}>
+      {/* Logout pinned to the bottom of the screen, not floating under the
+          last online player. */}
+      <View style={styles.footer}>
+        <Pressable testID="logout" style={[styles.btn, styles.btnNeutral]} onPress={handleLogout}>
           <Text style={styles.btnText}>Log out{isGuest ? " (guest)" : ""}</Text>
         </Pressable>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   )
 }
@@ -222,7 +226,7 @@ const styles = StyleSheet.create({
   btn: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   rowBtn: { paddingVertical: 8 },
   findBtn: { alignSelf: "center", paddingHorizontal: 28 },
-  logoutBtn: { marginTop: 8 },
+  footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#374151" },
   btnText: { color: "#fff", fontWeight: "600" },
   btnPrimary: { backgroundColor: "#2563eb" },
   btnSuccess: { backgroundColor: "#16a34a" },
