@@ -568,13 +568,17 @@ app.get("/api/debug/games", (req: Request, res: Response) => {
   res.json(games)
 })
 
-// Serve static files from frontend build
+// Serve the Expo web (React Native Web) static export. `expo export -p web`
+// outputs to mobile/dist with one HTML file per route plus hashed assets;
+// `extensions: ["html"]` lets /game resolve to game.html, and the catch-all falls
+// back to index.html so client-side routing still works on a hard refresh / deep
+// link. (Was frontend/out from the old Next.js export.)
 if (process.env.NODE_ENV === "production") {
-  app.use(express.static(path.join(__dirname, "../../../frontend/out")))
+  const webRoot = path.join(__dirname, "../../../mobile/dist")
+  app.use(express.static(webRoot, { extensions: ["html"] }))
 
-  // Catch all handler: send back frontend's index.html file
   app.get("*", (req, res) => {
-    res.sendFile(path.join(__dirname, "../../../frontend/out/index.html"))
+    res.sendFile(path.join(webRoot, "index.html"))
   })
 }
 

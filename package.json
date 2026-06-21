@@ -2,9 +2,11 @@
   "name": "wordy-game",
   "version": "1.0.0",
   "scripts": {
-    "build": "cd frontend && rm -rf node_modules package-lock.json && npm install && npm run build && cd ../backend && rm -rf node_modules package-lock.json && npm install && npm run build",
+    "build": "cd mobile && rm -rf node_modules package-lock.json && npm install && npx expo export -p web && cd ../backend && rm -rf node_modules package-lock.json && npm install && npm run build",
+    "build:legacy-frontend": "cd frontend && rm -rf node_modules package-lock.json && npm install && npm run build && cd ../backend && rm -rf node_modules package-lock.json && npm install && npm run build",
     "start": "cd backend && npm start",
     "dev:frontend": "cd frontend && npm run dev",
+    "dev:mobile-web": "cd mobile && npm run web",
     "dev:backend": "cd backend && npm run dev",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
