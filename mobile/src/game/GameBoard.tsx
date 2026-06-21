@@ -95,8 +95,7 @@ export default function GameBoard({
                     styles.cell,
                     styles.filledCell,
                     highlight && styles.highlightCell,
-                    selected && styles.selectedCell,
-                    placed && styles.placedCell
+                    selected && styles.selectedCell
                   ]}
                   onPress={() => (empty ? undefined : onSelectCell(r, c))}
                   disabled={empty}
@@ -131,7 +130,6 @@ const styles = StyleSheet.create({
   filledCell: { backgroundColor: "#374151" },
   highlightCell: { backgroundColor: "#16a34a" },
   selectedCell: { backgroundColor: "#3b82f6" },
-  placedCell: { backgroundColor: "#1d4ed8" },
   cellText: { color: "#fff", fontWeight: "700", fontSize: 20 },
   newLetterText: { color: "#fde047" }
 })
