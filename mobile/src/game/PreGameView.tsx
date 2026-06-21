@@ -48,10 +48,11 @@ export default function PreGameView() {
       ) : null}
 
       <View style={styles.actions}>
-        <Pressable style={[styles.btn, styles.btnNeutral]} onPress={backToLobby}>
+        <Pressable testID="back-to-lobby" style={[styles.btn, styles.btnNeutral]} onPress={backToLobby}>
           <Text style={styles.btnText}>Back to Lobby</Text>
         </Pressable>
         <Pressable
+          testID="ready-btn"
           style={[styles.btn, styles.btnPrimary, readyPressed && styles.btnDisabled]}
           onPress={onReady}
           disabled={readyPressed}

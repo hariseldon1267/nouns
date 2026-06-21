@@ -69,19 +69,67 @@ export async function expireTurn(context: BrowserContext, gameId: string) {
   }
 }
 
-// Auth helpers
-export async function apiLogin(
-  context: BrowserContext,
-  email: string,
-  password: string
-): Promise<Page> {
+// Auth helper. The Expo web app reads its refresh token from localStorage (not an
+// httpOnly cookie like the old Next.js app), so we log in over HTTP, grab the
+// refresh token from the response body, and seed it into localStorage via an init
+// script that runs before the app boots on every page in this context.
+export async function apiLogin(context: BrowserContext, email: string, password: string): Promise<Page> {
   const response = await context.request.post(`${API_URL}/login`, {
-    data: { email, password },
+    data: { email, password }
   })
 
   if (!response.ok()) {
     throw new Error(`Login failed for ${email}: ${response.status()}`)
   }
 
+  const body = await response.json()
+  const refreshToken = body.refreshToken
+  if (!refreshToken) {
+    throw new Error(`Login for ${email} returned no refreshToken`)
+  }
+
+  // "refreshToken" is the storage key used by mobile/src/api/client.ts.
+  await context.addInitScript((token) => {
+    try {
+      window.localStorage.setItem("refreshToken", token)
+    } catch {
+      // localStorage may be unavailable on the very first about:blank — ignored.
+    }
+  }, refreshToken)
+
   return await context.newPage()
+}
+
+// Fills the board with a deterministic grid + scores for tests, replacing the old
+// in-UI "[DEBUG] Fill Grid" button (not ported to the mobile app). Mirrors
+// handleDebugFillGrid in backend/src/WebSocketManager.ts: a grid with exactly two
+// empty cells ([0][0], [4][4]) and scores 45/42, broadcast to both players via the
+// existing /api/test/updateGameState endpoint.
+const DEBUG_GRID = [
+  ["", "A", "T", "S", "E"],
+  ["B", "E", "D", "R", "N"],
+  ["P", "I", "N", "T", "O"],
+  ["L", "O", "T", "I", "C"],
+  ["R", "A", "D", "O", ""]
+]
+
+export async function fillGrid(context: BrowserContext, gameId: string) {
+  // Read the current game so we can preserve the player objects (the test endpoint
+  // shallow-merges, so we must send full player objects, not just the scores).
+  const gamesRes = await context.request.get(`${API_URL}/api/debug/games`)
+  if (!gamesRes.ok()) throw new Error(`fillGrid: failed to read games: ${gamesRes.status()}`)
+  const games = await gamesRes.json()
+  const game = games[gameId]
+  if (!game) throw new Error(`fillGrid: game ${gameId} not found`)
+
+  const gameState = {
+    gameGrid: DEBUG_GRID,
+    player1: { ...game.player1, score: 45 },
+    player2: { ...game.player2, score: 42 }
+  }
+
+  const res = await context.request.post(`${API_URL}/api/test/updateGameState`, {
+    data: { gameId, gameState }
+  })
+  if (!res.ok()) throw new Error(`fillGrid failed for game ${gameId}: ${res.status()}`)
 }

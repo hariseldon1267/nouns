@@ -91,9 +91,14 @@ export default function GameScreen() {
     }
   }
 
-  // Once the game is over (cancelled or returned to lobby), leave this route.
+  // Once the game is over (cancelled or returned to lobby), leave this route. Pop
+  // back to the lobby that pushed us rather than replace() — replace() would leave
+  // the original lobby underneath and mount a second one (duplicate screens).
   useEffect(() => {
-    if (phase === "idle") router.replace("/")
+    if (phase === "idle") {
+      if (router.canGoBack()) router.back()
+      else router.replace("/")
+    }
   }, [phase, router])
 
   if (phase === "preGame") {
@@ -117,7 +122,7 @@ export default function GameScreen() {
           {result ? (
             <View style={{ width: 90 }} />
           ) : (
-            <Pressable style={[styles.btn, styles.btnDanger]} onPress={() => setConfirmQuit(true)}>
+            <Pressable testID="quit-game" style={[styles.btn, styles.btnDanger]} onPress={() => setConfirmQuit(true)}>
               <Text style={styles.btnText}>Quit</Text>
             </Pressable>
           )}
@@ -158,11 +163,16 @@ export default function GameScreen() {
           ) : (
             <View style={styles.wordBtnSpacer} />
           )}
-          <Pressable style={styles.currentWordWrap} onPress={lookUpCurrentWord} disabled={word.length === 0}>
+          <Pressable
+            testID="current-word"
+            style={styles.currentWordWrap}
+            onPress={lookUpCurrentWord}
+            disabled={word.length === 0}
+          >
             <Text style={[styles.currentWord, word.length > 0 && styles.currentWordTappable]}>{wordToShow}</Text>
           </Pressable>
           {isMyTurn ? (
-            <Pressable style={[styles.wordBtn, styles.btnSuccess]} onPress={submit}>
+            <Pressable testID="submit-word" style={[styles.wordBtn, styles.btnSuccess]} onPress={submit}>
               <Text style={styles.btnText}>✓</Text>
             </Pressable>
           ) : (
@@ -195,12 +205,13 @@ export default function GameScreen() {
           </Text>
           {endReason ? <Text style={styles.endReason}>{endReason}</Text> : null}
           <Text
+            testID="rating-change"
             style={[styles.endRating, ratingChange > 0 ? styles.win : ratingChange < 0 ? styles.lose : styles.draw]}
           >
             {ratingChange > 0 ? "+" : ""}
             {ratingChange}
           </Text>
-          <Pressable style={[styles.btn, styles.btnPrimary]} onPress={returnToLobby}>
+          <Pressable testID="end-lobby" style={[styles.btn, styles.btnPrimary]} onPress={returnToLobby}>
             <Text style={styles.btnText}>Lobby</Text>
           </Pressable>
         </View>
@@ -261,6 +272,7 @@ export default function GameScreen() {
                 <Text style={styles.btnText}>Play</Text>
               </Pressable>
               <Pressable
+                testID="confirm-quit"
                 style={[styles.btn, styles.btnDanger]}
                 onPress={() => {
                   setConfirmQuit(false)
@@ -276,10 +288,14 @@ export default function GameScreen() {
 
       {/* Current-word definition */}
       <Modal visible={!!defWord} transparent animationType="fade" onRequestClose={() => setDefWord(null)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setDefWord(null)}>
+        <Pressable testID="def-backdrop" style={styles.modalBackdrop} onPress={() => setDefWord(null)}>
           <View style={styles.defCard}>
-            <Text style={styles.defWord}>{defWord?.toUpperCase()}</Text>
-            <Text style={styles.defText}>{defText || "Word not found in dictionary"}</Text>
+            <Text testID="def-word" style={styles.defWord}>
+              {defWord?.toUpperCase()}
+            </Text>
+            <Text testID="def-text" style={styles.defText}>
+              {defText || "Word not found in dictionary"}
+            </Text>
           </View>
         </Pressable>
       </Modal>

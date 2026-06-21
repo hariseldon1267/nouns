@@ -10,19 +10,25 @@ over Socket.io.
 ## Prerequisites — the runner does NOT start anything for you
 
 `playwright.config.ts` (at the **repo root**) has **no `webServer` block**, so the
-app must already be running before you invoke the tests. Tests hit
-`baseURL: http://localhost:3000`.
+app must already be running before you invoke the tests. Tests drive the **Expo
+web (React Native Web) app** at `baseURL: http://localhost:8081` — the new
+frontend in `mobile/`, not the old Next.js `frontend/`.
 
-In separate terminals, from the repo root:
+In separate terminals:
 
 ```bash
-npm run dev:backend     # Express + Socket.io backend on http://localhost:4000
-npm run dev:frontend    # Next.js frontend on http://localhost:3000
+cd backend && npm run dev    # Express + Socket.io backend on http://localhost:4000
+cd mobile  && npm run web     # Expo web (React Native Web) on http://localhost:8081
 ```
 
-The browser drives the frontend at `:3000` (`baseURL`); the helpers call the
-backend API directly at `:4000` (login, plus the test-only `/api/test/seedUser`
-and `/api/test/deleteUser` endpoints). Both servers must be up.
+The browser drives the Expo web app at `:8081` (`baseURL`); the helpers call the
+backend API directly at `:4000` (login, plus the test-only `/api/test/*`
+endpoints). Both servers must be up.
+
+> **Auth note:** the Expo web app keeps its refresh token in **localStorage**, not
+> an httpOnly cookie. `apiLogin` logs in over HTTP and seeds the refresh token into
+> localStorage (via `addInitScript`) so the app boots authenticated — see the
+> helper for details.
 
 The backend needs a MongoDB with the **word dictionary** seeded:
 
@@ -100,6 +106,10 @@ e2e/
   containing that player (reads `GET /api/debug/games`).
 - `expireTurn(context, gameId)` — force the current turn to expire instead of
   waiting out the 90s timer (see "Test-only backend endpoints" below).
+- `fillGrid(context, gameId)` — fill the board with a deterministic grid + scores
+  (45/42, two empty cells) so a winning word can be submitted immediately. Replaces
+  the old in-UI `[DEBUG] Fill Grid` button, which was **not** ported to the mobile
+  app; uses `POST /api/test/updateGameState` under the hood.
 
 ### Typical test shape
 
@@ -118,8 +128,15 @@ test("...", async ({ browser }) => {
 ```
 
 Game flow exercised by the specs: lobby → invite/accept (or Find Match) →
-pre-game ready up → game (the `debugFillGridButton` fills the grid so a word can
-be submitted immediately) → game end (win/lose + rating change) → back to lobby.
+pre-game ready up → game (`fillGrid(ctx, gameId)` fills the grid so a word can be
+submitted immediately) → game end (win/lose + rating change) → back to lobby.
+
+Selectors are `testID`s on the React Native components (react-native-web renders
+`testID` as `data-testid`, matched by `getByTestId`). The board exposes the grid
+as `game-grid` and each cell as `cell-{row}-{col}` (on both the empty-cell
+TextInput and the filled-cell Pressable). Profile actions (country / passports)
+live on the **profile screen**, reached from the lobby via the stats card
+(`LobbyPage.openProfile()`).
 
 ## Test-only backend endpoints (`/api/test/*`)
 
@@ -152,9 +169,9 @@ await expect(p1Game.missedTurns("player1")).toHaveCount(1)
 
 > ⚠️ The dev backend runs under `ts-node` with **no watch/reload**. If you add or
 > change a `/api/test/*` endpoint (or any backend code), **restart the backend**
-> (`npm run dev:backend`) before re-running e2e — otherwise the running server
-> still has the old code. The frontend (`next dev`) hot-reloads, so UI/testid
-> changes are picked up automatically.
+> (`cd backend && npm run dev`) before re-running e2e — otherwise the running
+> server still has the old code. The Expo web dev server (`npm run web`)
+> hot-reloads, so UI/testID changes are picked up automatically.
 
 ## Generated test description
 

@@ -84,11 +84,7 @@ class WebSocketManager {
     this.disconnectTimeouts = new Map()
     this.timerManager = new TimerManager()
     this.guestManager = new GuestManager()
-    this.inviteManager = new InviteManager(
-      this.io,
-      this.getUserDetails.bind(this),
-      this.createPreGame.bind(this)
-    )
+    this.inviteManager = new InviteManager(this.io, this.getUserDetails.bind(this), this.createPreGame.bind(this))
     this.matchmakingManager = new MatchmakingManager(this.createPreGame.bind(this))
     this.setupAuthMiddleware()
     this.setupEvents()
@@ -126,6 +122,12 @@ class WebSocketManager {
     await this.handleTurnExpiry(gameId)
   }
   // FOR TESTS //
+
+  // Re-broadcast the online-users list (e.g. after a profile change like country)
+  // so other players see the update without needing to reconnect.
+  async refreshOnlineUsers(): Promise<void> {
+    await this.broadcastOnlineUsers()
+  }
 
   getGuestManager(): GuestManager {
     return this.guestManager
@@ -231,7 +233,10 @@ class WebSocketManager {
       const availableGuestIds = guestIds.filter((userId) => !usersInGames.has(userId))
 
       // Fetch registered users from DB
-      const registeredUsers = await User.find({ _id: { $in: availableRegisteredIds } }, "email userName rating country").lean()
+      const registeredUsers = await User.find(
+        { _id: { $in: availableRegisteredIds } },
+        "email userName rating country"
+      ).lean()
 
       // Create guest user objects (no DB)
       const guestUsers = availableGuestIds.map((guestId) => ({
@@ -977,8 +982,16 @@ class WebSocketManager {
           const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1OldRating, player2OldRating)
           this.guestManager.setRating(player1Id, winnerNewRating)
           this.guestManager.setRating(player2Id, loserNewRating)
-          this.guestManager.setStats(player1Id, { wins: player1Stats.wins + 1, losses: player1Stats.losses, draws: player1Stats.draws })
-          this.guestManager.setStats(player2Id, { wins: player2Stats.wins, losses: player2Stats.losses + 1, draws: player2Stats.draws })
+          this.guestManager.setStats(player1Id, {
+            wins: player1Stats.wins + 1,
+            losses: player1Stats.losses,
+            draws: player1Stats.draws
+          })
+          this.guestManager.setStats(player2Id, {
+            wins: player2Stats.wins,
+            losses: player2Stats.losses + 1,
+            draws: player2Stats.draws
+          })
           this.guestManager.updateActivity(player1Id)
           this.guestManager.updateActivity(player2Id)
           console.log(`Updated guest ratings: ${player1Id}=${winnerNewRating}, ${player2Id}=${loserNewRating}`)
@@ -990,8 +1003,16 @@ class WebSocketManager {
           const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2OldRating, player1OldRating)
           this.guestManager.setRating(player1Id, loserNewRating)
           this.guestManager.setRating(player2Id, winnerNewRating)
-          this.guestManager.setStats(player1Id, { wins: player1Stats.wins, losses: player1Stats.losses + 1, draws: player1Stats.draws })
-          this.guestManager.setStats(player2Id, { wins: player2Stats.wins + 1, losses: player2Stats.losses, draws: player2Stats.draws })
+          this.guestManager.setStats(player1Id, {
+            wins: player1Stats.wins,
+            losses: player1Stats.losses + 1,
+            draws: player1Stats.draws
+          })
+          this.guestManager.setStats(player2Id, {
+            wins: player2Stats.wins + 1,
+            losses: player2Stats.losses,
+            draws: player2Stats.draws
+          })
           this.guestManager.updateActivity(player1Id)
           this.guestManager.updateActivity(player2Id)
           console.log(`Updated guest ratings: ${player1Id}=${loserNewRating}, ${player2Id}=${winnerNewRating}`)
@@ -1001,8 +1022,16 @@ class WebSocketManager {
           }
         } else {
           // Draw - no rating change
-          this.guestManager.setStats(player1Id, { wins: player1Stats.wins, losses: player1Stats.losses, draws: player1Stats.draws + 1 })
-          this.guestManager.setStats(player2Id, { wins: player2Stats.wins, losses: player2Stats.losses, draws: player2Stats.draws + 1 })
+          this.guestManager.setStats(player1Id, {
+            wins: player1Stats.wins,
+            losses: player1Stats.losses,
+            draws: player1Stats.draws + 1
+          })
+          this.guestManager.setStats(player2Id, {
+            wins: player2Stats.wins,
+            losses: player2Stats.losses,
+            draws: player2Stats.draws + 1
+          })
           this.guestManager.updateActivity(player1Id)
           this.guestManager.updateActivity(player2Id)
           return { player1Change: 0, player2Change: 0 }
@@ -1042,18 +1071,30 @@ class WebSocketManager {
           registeredUser.rating = winnerNewRating
           guestNewRating = loserNewRating
           guestRatingChange = loserNewRating - guestOldRating
-          this.guestManager.setStats(guestId, { wins: guestStats.wins, losses: guestStats.losses + 1, draws: guestStats.draws })
+          this.guestManager.setStats(guestId, {
+            wins: guestStats.wins,
+            losses: guestStats.losses + 1,
+            draws: guestStats.draws
+          })
         } else if (registeredUserLost) {
           registeredUser.losses += 1
           const { winnerNewRating, loserNewRating } = calculateNewEloRatings(guestOldRating, registeredUser.rating)
           guestNewRating = winnerNewRating
           registeredUser.rating = loserNewRating
           guestRatingChange = winnerNewRating - guestOldRating
-          this.guestManager.setStats(guestId, { wins: guestStats.wins + 1, losses: guestStats.losses, draws: guestStats.draws })
+          this.guestManager.setStats(guestId, {
+            wins: guestStats.wins + 1,
+            losses: guestStats.losses,
+            draws: guestStats.draws
+          })
         } else {
           registeredUser.draws += 1
           guestRatingChange = 0
-          this.guestManager.setStats(guestId, { wins: guestStats.wins, losses: guestStats.losses, draws: guestStats.draws + 1 })
+          this.guestManager.setStats(guestId, {
+            wins: guestStats.wins,
+            losses: guestStats.losses,
+            draws: guestStats.draws + 1
+          })
         }
 
         await registeredUser.save()
@@ -1225,7 +1266,7 @@ class WebSocketManager {
 
     // Hardcoded grid for predictable e2e testing
     const testGrid = [
-      ["",  "A", "T", "S", "E"],
+      ["", "A", "T", "S", "E"],
       ["B", "E", "D", "R", "N"],
       ["P", "I", "N", "T", "O"],
       ["L", "O", "T", "I", "C"],

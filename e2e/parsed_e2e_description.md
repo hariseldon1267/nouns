@@ -73,6 +73,23 @@ Spec: e2e/game-flow.spec.ts:
     8. Both return to lobby
     9. Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W
 
+  Test: Missed turn - placeholder appears for the player who timed out
+    1. Both players navigate to lobby
+    2. Invite, accept, ready up
+    3. Game starts
+    4. Player 1 misses their turn
+    5. A 
+    6. Player 2 misses their turn too
+    7. Player 2
+
+  Test: Missed turns - missing 2 turns forfeits the game (lose, like a quit)
+    1. Both players navigate to lobby
+    2. Invite, accept, ready up
+    3. Game starts
+    4. Player 1 misses twice (player 2 once) via forced timeouts
+    5. Player 1 loses with -16, Player 2 wins with +16
+    6. Both return to lobby with updated stats
+
   Test: Logout - other player sees user disappear from lobby
     1. Both players navigate to lobby
     2. Player 2 sees Player 1 in user list

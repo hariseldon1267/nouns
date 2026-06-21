@@ -12,6 +12,6 @@ export class GameEndPage {
   }
 
   get lobbyButton() {
-    return this.page.getByRole("button", { name: "Lobby" })
+    return this.page.getByTestId("end-lobby")
   }
 }

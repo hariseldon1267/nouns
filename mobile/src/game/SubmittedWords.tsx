@@ -27,14 +27,30 @@ export default function SubmittedWords({ player1, player2, turnPlayerId, wordDef
 
   return (
     <View style={styles.container}>
-      <PlayerColumn player={player1} active={player1.id === turnPlayerId} definitions={wordDefinitions} onWord={open} />
-      <PlayerColumn player={player2} active={player2.id === turnPlayerId} definitions={wordDefinitions} onWord={open} />
+      <PlayerColumn
+        testID="words-player1"
+        player={player1}
+        active={player1.id === turnPlayerId}
+        definitions={wordDefinitions}
+        onWord={open}
+      />
+      <PlayerColumn
+        testID="words-player2"
+        player={player2}
+        active={player2.id === turnPlayerId}
+        definitions={wordDefinitions}
+        onWord={open}
+      />
 
       <Modal visible={!!selectedWord} transparent animationType="fade" onRequestClose={() => setSelectedWord(null)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setSelectedWord(null)}>
+        <Pressable testID="def-backdrop" style={styles.modalBackdrop} onPress={() => setSelectedWord(null)}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalWord}>{selectedWord?.toUpperCase()}</Text>
-            <Text style={styles.modalDef}>{selectedWord ? wordDefinitions[selectedWord.toLowerCase()] : ""}</Text>
+            <Text testID="def-word" style={styles.modalWord}>
+              {selectedWord?.toUpperCase()}
+            </Text>
+            <Text testID="def-text" style={styles.modalDef}>
+              {selectedWord ? wordDefinitions[selectedWord.toLowerCase()] : ""}
+            </Text>
           </View>
         </Pressable>
       </Modal>
@@ -46,16 +62,18 @@ function PlayerColumn({
   player,
   active,
   definitions,
-  onWord
+  onWord,
+  testID
 }: {
   player: GamePlayer
   active: boolean
   definitions: Record<string, string>
   onWord: (word: string) => void
+  testID: string
 }) {
   const flag = player.country ? countryCodeToFlag(player.country) + " " : ""
   return (
-    <View style={styles.column}>
+    <View style={styles.column} testID={testID}>
       <View style={[styles.header, active && styles.headerActive]}>
         <Text style={[styles.headerName, active && styles.headerNameActive]} numberOfLines={1}>
           {flag}
@@ -70,7 +88,7 @@ function PlayerColumn({
           player.words.map((word, i) => {
             if (word === MISSED_TURN_PLACEHOLDER) {
               return (
-                <View key={i} style={styles.wordRow}>
+                <View key={i} testID="missed-turn" style={styles.wordRow}>
                   <Text style={styles.missed}>{MISSED_TURN_PLACEHOLDER}</Text>
                   <Text style={styles.wordScore}>0</Text>
                 </View>

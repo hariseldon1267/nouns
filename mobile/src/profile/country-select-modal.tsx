@@ -58,6 +58,7 @@ export function CountrySelectModal({
             </Pressable>
           </View>
           <TextInput
+            testID="country-search"
             style={styles.search}
             value={search}
             onChangeText={setSearch}
@@ -74,6 +75,7 @@ export function CountrySelectModal({
               const isSelected = currentCountry === item.code
               return (
                 <Pressable
+                  testID={`country-${item.code}`}
                   style={[styles.row, isSelected && styles.rowSelected, saving && styles.rowDisabled]}
                   onPress={() => handleSelect(item.code)}
                   disabled={saving}

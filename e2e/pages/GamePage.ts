@@ -1,37 +1,36 @@
 import { Page } from "@playwright/test"
 
+// Locators for the Expo web game screen (mobile/src/app/game.tsx + GameBoard /
+// SubmittedWords). Each board cell carries testID `cell-{row}-{col}` on both the
+// empty-cell TextInput and the filled-cell Pressable, so the same locator works
+// for typing a new letter and for selecting/asserting a filled cell.
 export class GamePage {
   constructor(private page: Page) {}
 
   get grid() {
-    return this.page.locator("#game-grid")
+    return this.page.getByTestId("game-grid")
   }
 
   cell(row: number, col: number) {
-    return this.page.locator(`[data-cell="${row}-${col}"]`)
+    return this.page.getByTestId(`cell-${row}-${col}`)
   }
 
   get currentWordButton() {
-    return this.page.locator(".current-word")
+    return this.page.getByTestId("current-word")
   }
 
   get submitButton() {
-    return this.page.getByRole("button", { name: "V" })
-  }
-
-  get debugFillGridButton() {
-    return this.page.getByRole("button", { name: "[DEBUG] Fill Grid" })
+    return this.page.getByTestId("submit-word")
   }
 
   get quitGameButton() {
-    return this.page.getByRole("button", { name: "Quit Game" })
+    return this.page.getByTestId("quit-game")
   }
 
   get confirmQuitButton() {
-    return this.page.getByRole("button", { name: "Quit" }).last()
+    return this.page.getByTestId("confirm-quit")
   }
 
-  // Submitted-words columns (player1 = inviter/first mover, player2 = opponent)
   get player1Words() {
     return this.page.getByTestId("words-player1")
   }
@@ -40,7 +39,7 @@ export class GamePage {
     return this.page.getByTestId("words-player2")
   }
 
-  // Missed-turn "---" markers within a given player's column
+  // Missed-turn "---" markers within a given player's column.
   missedTurns(column: "player1" | "player2") {
     return this.page.getByTestId(`words-${column}`).getByTestId("missed-turn")
   }

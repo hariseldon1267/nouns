@@ -44,21 +44,30 @@ export default function LobbyScreen() {
 
   const others = onlineUsers.filter((u) => u._id !== currentUserId)
 
+  // Tell the server we're leaving so other players see us drop immediately. Without
+  // this the backend keeps us listed for its 10s disconnect grace period (the old
+  // web app emitted this too). apiLogout's network round-trip flushes the packet
+  // before the socket is torn down.
+  const handleLogout = () => {
+    socket?.emit("user-logout")
+    logout()
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
         {/* Player stats — tap to open the profile screen */}
-        <Pressable style={styles.statsCard} onPress={() => router.push("/profile")}>
+        <Pressable testID="player-stats" style={styles.statsCard} onPress={() => router.push("/profile")}>
           <View style={styles.nameRow}>
             {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
             <Text style={styles.name}>{userName || email}</Text>
             <Text style={styles.chevron}>›</Text>
           </View>
           <View style={styles.statsRow}>
-            <Stat label="Rating" value={stats.rating} color="#d4a017" />
-            <Stat label="W" value={stats.wins} color="#2e7d32" />
-            <Stat label="L" value={stats.losses} color="#c62828" />
-            <Stat label="D" value={stats.draws} color="#555" />
+            <Stat testID="stat-rating" label="Rating" value={stats.rating} color="#d4a017" />
+            <Stat testID="stat-wins" label="W" value={stats.wins} color="#2e7d32" />
+            <Stat testID="stat-losses" label="L" value={stats.losses} color="#c62828" />
+            <Stat testID="stat-draws" label="D" value={stats.draws} color="#555" />
           </View>
           <View style={styles.connRow}>
             <View style={[styles.dot, { backgroundColor: connected ? "#2e7d32" : "#c62828" }]} />
@@ -79,18 +88,25 @@ export default function LobbyScreen() {
         {isSearching ? (
           <View style={styles.searchingRow}>
             <Text style={styles.searchingText}>Searching…</Text>
-            <Pressable style={[styles.btn, styles.btnDanger]} onPress={cancelFindMatch}>
+            <Pressable testID="cancel-find-match" style={[styles.btn, styles.btnDanger]} onPress={cancelFindMatch}>
               <Text style={styles.btnText}>Cancel</Text>
             </Pressable>
           </View>
         ) : (
-          <Pressable style={[styles.btn, styles.btnSuccess, styles.findBtn]} onPress={findMatch} disabled={!connected}>
+          <Pressable
+            testID="find-match"
+            style={[styles.btn, styles.btnSuccess, styles.findBtn]}
+            onPress={findMatch}
+            disabled={!connected}
+          >
             <Text style={styles.btnText}>Find Match</Text>
           </Pressable>
         )}
 
         {/* Online users */}
-        <Text style={styles.sectionTitle}>Online Users</Text>
+        <Text testID="online-users-heading" style={styles.sectionTitle}>
+          Online Users
+        </Text>
         {others.length === 0 ? (
           <Text style={styles.empty}>No other players online right now.</Text>
         ) : (
@@ -107,7 +123,7 @@ export default function LobbyScreen() {
           ))
         )}
 
-        <Pressable style={[styles.btn, styles.btnNeutral, styles.logoutBtn]} onPress={logout}>
+        <Pressable testID="logout" style={[styles.btn, styles.btnNeutral, styles.logoutBtn]} onPress={handleLogout}>
           <Text style={styles.btnText}>Log out{isGuest ? " (guest)" : ""}</Text>
         </Pressable>
       </ScrollView>
@@ -115,11 +131,13 @@ export default function LobbyScreen() {
   )
 }
 
-function Stat({ label, value, color }: { label: string; value: number; color: string }) {
+function Stat({ label, value, color, testID }: { label: string; value: number; color: string; testID?: string }) {
   return (
     <View style={styles.stat}>
       <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, { color }]}>{value}</Text>
+      <Text testID={testID} style={[styles.statValue, { color }]}>
+        {value}
+      </Text>
     </View>
   )
 }
@@ -140,25 +158,26 @@ function OnlineUserRow({
   onCancel: () => void
 }) {
   const flag = user.country ? countryCodeToFlag(user.country) + " " : ""
+  const name = user.userName || user.email
   return (
-    <View style={styles.userRow}>
+    <View testID={`user-row-${name}`} style={styles.userRow}>
       <View style={styles.userInfo}>
         <Text style={styles.userName} numberOfLines={1}>
           {flag}
-          {user.userName || user.email}
+          {name}
         </Text>
         <Text style={styles.userRating}>Rating: {user.rating}</Text>
       </View>
       {waiting ? (
-        <Pressable style={[styles.btn, styles.btnDanger, styles.rowBtn]} onPress={onCancel}>
+        <Pressable testID="cancel-btn" style={[styles.btn, styles.btnDanger, styles.rowBtn]} onPress={onCancel}>
           <Text style={styles.btnText}>Cancel</Text>
         </Pressable>
       ) : received ? (
-        <Pressable style={[styles.btn, styles.btnSuccess, styles.rowBtn]} onPress={onAccept}>
+        <Pressable testID="accept-btn" style={[styles.btn, styles.btnSuccess, styles.rowBtn]} onPress={onAccept}>
           <Text style={styles.btnText}>Accept</Text>
         </Pressable>
       ) : (
-        <Pressable style={[styles.btn, styles.btnPrimary, styles.rowBtn]} onPress={onInvite}>
+        <Pressable testID="invite-btn" style={[styles.btn, styles.btnPrimary, styles.rowBtn]} onPress={onInvite}>
           <Text style={styles.btnText}>Invite</Text>
         </Pressable>
       )}

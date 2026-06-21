@@ -36,7 +36,7 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable testID="profile-back" onPress={() => router.back()} hitSlop={8}>
           <Text style={styles.back}>‹ Back</Text>
         </Pressable>
 
@@ -57,10 +57,18 @@ export default function ProfileScreen() {
           <Text style={styles.guestHint}>Sign up to set your country and collect passports.</Text>
         ) : (
           <>
-            <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => setCountryOpen(true)}>
+            <Pressable
+              testID="change-country"
+              style={[styles.btn, styles.btnPrimary]}
+              onPress={() => setCountryOpen(true)}
+            >
               <Text style={styles.btnText}>Change country</Text>
             </Pressable>
-            <Pressable style={[styles.btn, styles.btnNeutral]} onPress={() => setPassportsOpen(true)}>
+            <Pressable
+              testID="passports"
+              style={[styles.btn, styles.btnNeutral]}
+              onPress={() => setPassportsOpen(true)}
+            >
               <Text style={styles.btnText}>Passports</Text>
             </Pressable>
             {isAdmin ? (

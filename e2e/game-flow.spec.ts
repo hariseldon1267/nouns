@@ -1,4 +1,14 @@
-import { test, expect, apiLogin, seedUser, deleteUser, registerUser, getGameIdForPlayer, expireTurn } from "./helpers"
+import {
+  test,
+  expect,
+  apiLogin,
+  seedUser,
+  deleteUser,
+  registerUser,
+  getGameIdForPlayer,
+  expireTurn,
+  fillGrid
+} from "./helpers"
 import { LobbyPage } from "./pages/LobbyPage"
 import { PreGamePage } from "./pages/PreGamePage"
 import { GamePage } from "./pages/GamePage"
@@ -76,7 +86,8 @@ test("Invite, accept, play", async ({ browser }) => {
   })
 
   await test.step("Fill grid with debug data", async () => {
-    await p1Game.debugFillGridButton.click()
+    const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+    await fillGrid(player1Context, gameId)
     await expect(p1Game.cell(0, 1)).toContainText("A")
     await expect(p2Game.cell(0, 1)).toContainText("A")
   })
@@ -97,17 +108,17 @@ test("Invite, accept, play", async ({ browser }) => {
     await p2Game.cell(4, 4).click()
     // Click the current word to check its definition before submitting
     await p2Game.currentWordButton.click()
-    await expect(player2.locator("h3").filter({ hasText: "DOG" })).toBeVisible()
-    await expect(player2.locator("p").filter({ hasText: "a member of the genus Canis" })).toBeVisible()
-    await player2.getByRole("button", { name: "Close" }).click()
+    await expect(player2.getByTestId("def-word")).toHaveText("DOG")
+    await expect(player2.getByTestId("def-text")).toContainText("a member of the genus Canis")
+    await player2.getByTestId("def-backdrop").click({ position: { x: 5, y: 5 } })
     await p2Game.submitButton.click()
   })
 
   await test.step("Player 1 clicks submitted word DOG and sees definition", async () => {
-    await player1.locator("li", { hasText: "DOG" }).click()
-    await expect(player1.locator("h3").filter({ hasText: "DOG" })).toBeVisible()
-    await expect(player1.locator("p").filter({ hasText: "a member of the genus Canis" })).toBeVisible()
-    await player1.getByRole("button", { name: "Close" }).click()
+    await p1Game.player2Words.getByText("DOG").click()
+    await expect(player1.getByTestId("def-word")).toHaveText("DOG")
+    await expect(player1.getByTestId("def-text")).toContainText("a member of the genus Canis")
+    await player1.getByTestId("def-backdrop").click({ position: { x: 5, y: 5 } })
   })
 
   await test.step("Game ends — Player 1 wins with +16, Player 2 loses with -16", async () => {
@@ -125,10 +136,10 @@ test("Invite, accept, play", async ({ browser }) => {
   })
 
   await test.step("Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L", async () => {
-    await expect(p1Lobby.playerStats).toContainText("1016")
-    await expect(p1Lobby.playerStats).toContainText("W: 1")
-    await expect(p2Lobby.playerStats).toContainText("984")
-    await expect(p2Lobby.playerStats).toContainText("L: 1")
+    await expect(p1Lobby.rating).toHaveText("1016")
+    await expect(p1Lobby.wins).toHaveText("1")
+    await expect(p2Lobby.rating).toHaveText("984")
+    await expect(p2Lobby.losses).toHaveText("1")
   })
 
   await test.step("Both players can invite again", async () => {
@@ -169,7 +180,7 @@ test("2 players find match, play. 3rd player is unaffected", async ({ browser })
   })
 
   await test.step("Player 1 invites Player 3 before finding match", async () => {
-    await p1Lobby.inviteButton("test").click()
+    await p1Lobby.inviteButton("testplayer").click()
     await expect(p3Lobby.acceptButton("john")).toBeVisible()
   })
 
@@ -209,7 +220,8 @@ test("2 players find match, play. 3rd player is unaffected", async ({ browser })
   })
 
   await test.step("Fill grid with debug data", async () => {
-    await p1Game.debugFillGridButton.click()
+    const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+    await fillGrid(player1Context, gameId)
     await expect(p1Game.cell(0, 1)).toContainText("A")
     await expect(p2Game.cell(0, 1)).toContainText("A")
   })
@@ -246,10 +258,10 @@ test("2 players find match, play. 3rd player is unaffected", async ({ browser })
   })
 
   await test.step("Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L", async () => {
-    await expect(p1Lobby.playerStats).toContainText("1016")
-    await expect(p1Lobby.playerStats).toContainText("W: 1")
-    await expect(p2Lobby.playerStats).toContainText("984")
-    await expect(p2Lobby.playerStats).toContainText("L: 1")
+    await expect(p1Lobby.rating).toHaveText("1016")
+    await expect(p1Lobby.wins).toHaveText("1")
+    await expect(p2Lobby.rating).toHaveText("984")
+    await expect(p2Lobby.losses).toHaveText("1")
   })
 
   await player1Context.close()
@@ -312,7 +324,8 @@ test("Country - detection, collection, change", async ({ browser }) => {
   })
 
   await test.step("Fill grid with debug data", async () => {
-    await aliceGame.debugFillGridButton.click()
+    const gameId = await getGameIdForPlayer(aliceContext, aliceEmail)
+    await fillGrid(aliceContext, gameId)
     await expect(aliceGame.cell(0, 1)).toContainText("A")
     await expect(bobGame.cell(0, 1)).toContainText("A")
   })
@@ -349,28 +362,28 @@ test("Country - detection, collection, change", async ({ browser }) => {
   })
 
   await test.step("Alice has 1 passport (FR), Bob has 0", async () => {
-    // Alice opens Passports modal
-    await alice.getByRole("button", { name: "Passports" }).click()
+    // Passports live on the profile screen now — open it from the lobby stats card.
+    await aliceLobby.openProfile()
+    await alice.getByTestId("passports").click()
     await expect(alice.getByText(/Passports \(1\//)).toBeVisible()
-    await expect(alice.getByTestId("passport-FR")).toHaveAttribute("data-collected", "true")
-    // Close modal
-    await alice.locator(".fixed.inset-0.z-50").click({ position: { x: 10, y: 10 } })
+    await expect(alice.getByTestId("passport-FR-collected")).toBeVisible()
+    await alice.getByTestId("passports-close").click()
+    await alice.getByTestId("profile-back").click()
 
-    // Bob opens Passports modal
-    await bob.getByRole("button", { name: "Passports" }).click()
+    await bobLobby.openProfile()
+    await bob.getByTestId("passports").click()
     await expect(bob.getByText(/Passports \(0\//)).toBeVisible()
-    // Close modal
-    await bob.locator(".fixed.inset-0.z-50").click({ position: { x: 10, y: 10 } })
+    await bob.getByTestId("passports-close").click()
+    await bob.getByTestId("profile-back").click()
   })
 
   await test.step("Bob changes country to Germany", async () => {
-    // Click pencil (change country) button
-    await bob.getByTitle("Change country").click()
-    // Search for Germany in the CountrySelect modal
-    await bob.getByPlaceholder("Search countries...").fill("Germany")
-    await bob.getByRole("button", { name: "Germany" }).click()
-    // Wait for page reload after country change
-    await bob.waitForLoadState("networkidle")
+    await bobLobby.openProfile()
+    await bob.getByTestId("change-country").click()
+    await bob.getByTestId("country-search").fill("Germany")
+    await bob.getByTestId("country-DE").click()
+    // The modal closes on select (no page reload on RN); return to the lobby.
+    await bob.getByTestId("profile-back").click()
     await expect(bobLobby.onlineUsersHeading).toBeVisible()
   })
 
@@ -392,7 +405,8 @@ test("Country - detection, collection, change", async ({ browser }) => {
   })
 
   await test.step("Fill grid with debug data", async () => {
-    await aliceGame.debugFillGridButton.click()
+    const gameId = await getGameIdForPlayer(aliceContext, aliceEmail)
+    await fillGrid(aliceContext, gameId)
     await expect(aliceGame.cell(0, 1)).toContainText("A")
     await expect(bobGame.cell(0, 1)).toContainText("A")
   })
@@ -429,10 +443,11 @@ test("Country - detection, collection, change", async ({ browser }) => {
   })
 
   await test.step("Alice now has 2 passports (FR and DE)", async () => {
-    await alice.getByRole("button", { name: "Passports" }).click()
+    await aliceLobby.openProfile()
+    await alice.getByTestId("passports").click()
     await expect(alice.getByText(/Passports \(2\//)).toBeVisible()
-    await expect(alice.getByTestId("passport-FR")).toHaveAttribute("data-collected", "true")
-    await expect(alice.getByTestId("passport-DE")).toHaveAttribute("data-collected", "true")
+    await expect(alice.getByTestId("passport-FR-collected")).toBeVisible()
+    await expect(alice.getByTestId("passport-DE-collected")).toBeVisible()
   })
 
   await aliceContext.close()
@@ -496,10 +511,10 @@ test("Quit - right after game starts", async ({ browser }) => {
   })
 
   await test.step("Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W", async () => {
-    await expect(p1Lobby.playerStats).toContainText("984")
-    await expect(p1Lobby.playerStats).toContainText("L: 1")
-    await expect(p2Lobby.playerStats).toContainText("1016")
-    await expect(p2Lobby.playerStats).toContainText("W: 1")
+    await expect(p1Lobby.rating).toHaveText("984")
+    await expect(p1Lobby.losses).toHaveText("1")
+    await expect(p2Lobby.rating).toHaveText("1016")
+    await expect(p2Lobby.wins).toHaveText("1")
   })
 
   await player1Context.close()
@@ -542,7 +557,8 @@ test("Quit - after submitting a word", async ({ browser }) => {
   })
 
   await test.step("Fill grid with debug data", async () => {
-    await p1Game.debugFillGridButton.click()
+    const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
+    await fillGrid(player1Context, gameId)
     await expect(p1Game.cell(0, 1)).toContainText("A")
     await expect(p2Game.cell(0, 1)).toContainText("A")
   })
@@ -578,10 +594,10 @@ test("Quit - after submitting a word", async ({ browser }) => {
   })
 
   await test.step("Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W", async () => {
-    await expect(p1Lobby.playerStats).toContainText("984")
-    await expect(p1Lobby.playerStats).toContainText("L: 1")
-    await expect(p2Lobby.playerStats).toContainText("1016")
-    await expect(p2Lobby.playerStats).toContainText("W: 1")
+    await expect(p1Lobby.rating).toHaveText("984")
+    await expect(p1Lobby.losses).toHaveText("1")
+    await expect(p2Lobby.rating).toHaveText("1016")
+    await expect(p2Lobby.wins).toHaveText("1")
   })
 
   await player1Context.close()
@@ -691,9 +707,9 @@ test("Missed turns - missing 2 turns forfeits the game (lose, like a quit)", asy
   // 2 missed turns (cumulative) and forfeits, while player 2 has only missed once.
   await test.step("Player 1 misses twice (player 2 once) via forced timeouts", async () => {
     const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
-    await expireTurn(player1Context, gameId)  // player 1 miss #1 -> player 2's turn
-    await expireTurn(player1Context, gameId)  // player 2 miss #1 -> player 1's turn
-    await expireTurn(player1Context, gameId)  // player 1 miss #2 -> forfeit
+    await expireTurn(player1Context, gameId) // player 1 miss #1 -> player 2's turn
+    await expireTurn(player1Context, gameId) // player 2 miss #1 -> player 1's turn
+    await expireTurn(player1Context, gameId) // player 1 miss #2 -> forfeit
   })
 
   await test.step("Player 1 loses with -16, Player 2 wins with +16", async () => {
@@ -708,10 +724,10 @@ test("Missed turns - missing 2 turns forfeits the game (lose, like a quit)", asy
   await test.step("Both return to lobby with updated stats", async () => {
     await p1End.lobbyButton.click()
     await p2End.lobbyButton.click()
-    await expect(p1Lobby.playerStats).toContainText("984")
-    await expect(p1Lobby.playerStats).toContainText("L: 1")
-    await expect(p2Lobby.playerStats).toContainText("1016")
-    await expect(p2Lobby.playerStats).toContainText("W: 1")
+    await expect(p1Lobby.rating).toHaveText("984")
+    await expect(p1Lobby.losses).toHaveText("1")
+    await expect(p2Lobby.rating).toHaveText("1016")
+    await expect(p2Lobby.wins).toHaveText("1")
   })
 
   await player1Context.close()
@@ -740,7 +756,7 @@ test("Logout - other player sees user disappear from lobby", async ({ browser })
   })
 
   await test.step("Player 1 logs out, Player 2 sees them disappear", async () => {
-    await player1.getByRole("button", { name: "Logout" }).click()
+    await p1Lobby.logoutButton.click()
     await expect(p2Lobby.userRow("john")).not.toBeVisible()
   })
 

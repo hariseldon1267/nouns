@@ -59,7 +59,7 @@ export default function GameBoard({
 
   return (
     <GestureDetector gesture={pan}>
-      <View style={styles.board}>
+      <View style={styles.board} testID="game-grid">
         {grid.map((row, r) => (
           <View key={r} style={styles.row}>
             {row.map((value, c) => {
@@ -70,6 +70,7 @@ export default function GameBoard({
                 return (
                   <TextInput
                     key={c}
+                    testID={`cell-${r}-${c}`}
                     style={[styles.cell, styles.inputCell]}
                     maxLength={1}
                     autoCapitalize="characters"
@@ -86,6 +87,7 @@ export default function GameBoard({
               return (
                 <Pressable
                   key={c}
+                  testID={`cell-${r}-${c}`}
                   style={[
                     styles.cell,
                     styles.filledCell,

@@ -84,7 +84,15 @@
       "Bash(pkill -f \"next dev\")",
       "Bash(awk '{print $4}')",
       "Bash(curl -s -o /dev/null -w \"GET /api/isAuthenticated -> %{http_code}\\\\n\" http://localhost:4000/api/isAuthenticated)",
-      "Bash(node -e \"try{console.log\\('react-native-worklets:',require\\('react-native-worklets/package.json'\\).version\\)}catch\\(e\\){console.log\\('react-native-worklets: NO'\\)}\")"
+      "Bash(node -e \"try{console.log\\('react-native-worklets:',require\\('react-native-worklets/package.json'\\).version\\)}catch\\(e\\){console.log\\('react-native-worklets: NO'\\)}\")",
+      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\('./frontend/package.json'\\).scripts,null,1\\)\\)\")",
+      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\('./package.json'\\).scripts||{},null,1\\)\\)\")",
+      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\('./backend/package.json'\\).scripts,null,1\\)\\)\")",
+      "Bash(curl -s -o /dev/null -w \"backend :4000 → HTTP %{http_code}\\\\n\" --max-time 3 http://localhost:4000/api/isAuthenticated)",
+      "Bash(curl -s -o /dev/null -w \"expo :8081 → HTTP %{http_code}\\\\n\" --max-time 3 http://localhost:8081)",
+      "Bash(curl -s -o /dev/null -w \"after kill, :4000 → %{http_code}\\\\n\" --max-time 3 http://localhost:4000/api/isAuthenticated)",
+      "Bash(curl -s -o /dev/null -w \":4000 → %{http_code}\\\\n\" --max-time 3 http://localhost:4000/api/isAuthenticated)",
+      "Bash(npx playwright *)"
     ],
     "deny": []
   }

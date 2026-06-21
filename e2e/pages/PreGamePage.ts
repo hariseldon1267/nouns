@@ -4,10 +4,10 @@ export class PreGamePage {
   constructor(private page: Page) {}
 
   get readyButton() {
-    return this.page.getByRole("button", { name: "Ready" })
+    return this.page.getByTestId("ready-btn")
   }
 
   get backToLobbyButton() {
-    return this.page.getByRole("button", { name: "Back to Lobby" })
+    return this.page.getByTestId("back-to-lobby")
   }
 }

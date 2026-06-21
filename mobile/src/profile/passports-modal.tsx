@@ -49,7 +49,7 @@ export function PassportsModal({ visible, onClose }: { visible: boolean; onClose
             <Text style={styles.title}>
               Passports ({passports.length}/{COUNTRIES.length})
             </Text>
-            <Pressable onPress={onClose}>
+            <Pressable testID="passports-close" onPress={onClose}>
               <Text style={styles.close}>✕</Text>
             </Pressable>
           </View>
@@ -65,7 +65,10 @@ export function PassportsModal({ visible, onClose }: { visible: boolean; onClose
               renderItem={({ item }) => {
                 const collected = passportSet.has(item.code)
                 return (
-                  <View style={[styles.cell, collected ? styles.cellCollected : styles.cellEmpty]}>
+                  <View
+                    testID={`passport-${item.code}${collected ? "-collected" : ""}`}
+                    style={[styles.cell, collected ? styles.cellCollected : styles.cellEmpty]}
+                  >
                     <Text style={[styles.cellFlag, !collected && styles.cellFlagFaded]}>
                       {countryCodeToFlag(item.code)}
                     </Text>
