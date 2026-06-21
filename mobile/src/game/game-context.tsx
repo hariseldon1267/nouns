@@ -80,6 +80,7 @@ interface GameContextValue {
   selectedCells: Cell[]
   newLetterCell: Cell | null
   word: string
+  lastSubmittedWord: string
   // chat
   messages: ChatMessage[]
   unreadCount: number
@@ -125,6 +126,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [selectedCells, setSelectedCells] = useState<Cell[]>([])
   const [newLetterCell, setNewLetterCell] = useState<Cell | null>(null)
   const [word, setWord] = useState("")
+  // Last word submitted in the game (server state). Shown in the word box for both
+  // players once a turn's selection is cleared — mirrors the web ButtonContainer.
+  const [lastSubmittedWord, setLastSubmittedWord] = useState("")
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -206,6 +210,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPlayer1(playerFrom(g.player1))
       setPlayer2(playerFrom(g.player2))
       setLastNewLetterCell(null)
+      setLastSubmittedWord("")
       setHighlightCells([])
       setWordDefinitions({})
       setMessages([])
@@ -221,6 +226,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPlayer1(playerFrom(game.player1))
       setPlayer2(playerFrom(game.player2))
       setLastNewLetterCell(game.lastNewLetterCell ?? null)
+      setLastSubmittedWord(game.lastSubmittedWord ?? "")
       setWordDefinitions(game.wordDefinitions ?? {})
       // Restore chat history on reconnect (the server includes it).
       if (game.messages) setMessages(game.messages)
@@ -326,6 +332,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setPlayer1(playerFrom(game.player1))
         setPlayer2(playerFrom(game.player2))
         setLastNewLetterCell(game.lastNewLetterCell ?? null)
+        setLastSubmittedWord(game.lastSubmittedWord ?? "")
         setWordDefinitions(game.wordDefinitions ?? {})
         setMessages(game.messages ?? [])
         setUnreadCount(0)
@@ -539,6 +546,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setEndReason(null)
     setRatingChange(0)
     setLastNewLetterCell(null)
+    setLastSubmittedWord("")
     setHighlightCells([])
     setWordDefinitions({})
     setMessages([])
@@ -569,6 +577,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     selectedCells,
     newLetterCell,
     word,
+    lastSubmittedWord,
     messages,
     unreadCount,
     chatOpen,

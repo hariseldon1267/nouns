@@ -51,6 +51,7 @@ export default function GameScreen() {
     selectedCells,
     newLetterCell,
     word,
+    lastSubmittedWord,
     messages,
     unreadCount,
     chatOpen,
@@ -78,15 +79,19 @@ export default function GameScreen() {
     setMessageInput("")
   }
 
+  // The word shown in the box: the in-progress selection, or — once cleared —
+  // the last word submitted in the game (visible to both players).
+  const wordToShow = word.length > 0 ? word : lastSubmittedWord
+
   const lookUpCurrentWord = async () => {
-    if (word.length === 0) return
+    if (wordToShow.length === 0) return
     try {
-      const res = await apiFetch(`/api/word/${word.toLowerCase()}`)
+      const res = await apiFetch(`/api/word/${wordToShow.toLowerCase()}`)
       const data = await res.json()
-      setDefWord(word)
+      setDefWord(wordToShow)
       setDefText(data.exists ? data.description : null)
     } catch {
-      setDefWord(word)
+      setDefWord(wordToShow)
       setDefText(null)
     }
   }
@@ -112,8 +117,6 @@ export default function GameScreen() {
   if (phase !== "inGame") {
     return <SafeAreaView style={styles.safe} />
   }
-
-  const wordToShow = word.length > 0 ? word : ""
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -167,9 +170,9 @@ export default function GameScreen() {
             testID="current-word"
             style={styles.currentWordWrap}
             onPress={lookUpCurrentWord}
-            disabled={word.length === 0}
+            disabled={wordToShow.length === 0}
           >
-            <Text style={[styles.currentWord, word.length > 0 && styles.currentWordTappable]}>{wordToShow}</Text>
+            <Text style={[styles.currentWord, wordToShow.length > 0 && styles.currentWordTappable]}>{wordToShow}</Text>
           </Pressable>
           {isMyTurn ? (
             <Pressable testID="submit-word" style={[styles.wordBtn, styles.btnSuccess]} onPress={submit}>

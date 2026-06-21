@@ -99,6 +99,11 @@ test("Invite, accept, play", async ({ browser }) => {
     await p1Game.cell(0, 2).click()
     await p1Game.submitButton.click()
     await expect(p2Game.cell(0, 0)).toContainText("C")
+    // The last submitted word shows in the word box for BOTH players (the active
+    // player's selection clears on submit and falls back to it; the opponent
+    // receives it via game-state-update).
+    await expect(p1Game.currentWordButton).toHaveText("CAT")
+    await expect(p2Game.currentWordButton).toHaveText("CAT")
   })
 
   await test.step("Player 2 selects DOG and checks definition before submitting", async () => {
