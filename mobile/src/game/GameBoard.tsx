@@ -64,9 +64,11 @@ export default function GameBoard({
           <View key={r} style={styles.row}>
             {row.map((value, c) => {
               const empty = value === ""
-              // An empty cell accepts a typed letter while it's the player's turn
-              // and no new letter has been placed yet this turn.
-              if (empty && isMyTurn && !newLetterCell) {
+              // Empty cells always render as the light input cell (so the board
+              // looks identical for both players); they only accept a typed letter
+              // while it's the player's turn and no new letter has been placed yet.
+              if (empty) {
+                const editable = isMyTurn && !newLetterCell
                 return (
                   <TextInput
                     key={c}
@@ -75,6 +77,7 @@ export default function GameBoard({
                     maxLength={1}
                     autoCapitalize="characters"
                     autoCorrect={false}
+                    editable={editable}
                     value=""
                     onChangeText={(text) => onPlaceLetter(r, c, text)}
                   />
