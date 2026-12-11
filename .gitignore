@@ -17,3 +17,8 @@ backend/.env
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+# Python
+**/wordnet-env/
+**/.venv/
+__pycache__/
+*.pyc
