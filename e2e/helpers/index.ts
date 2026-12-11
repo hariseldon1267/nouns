@@ -1,6 +1,6 @@
 import { test, expect, BrowserContext, Page, request } from "@playwright/test"
 
-const API_URL = "http://localhost:4000"
+import { API_URL } from "../env"
 
 // Re-export playwright essentials
 export { test, expect }
@@ -47,7 +47,7 @@ export async function registerUser(
 
 // Finds the active game id containing the given user (by email or userName)
 export async function getGameIdForPlayer(context: BrowserContext, identifier: string): Promise<string> {
-  const response = await context.request.get(`${API_URL}/api/debug/games`)
+  const response = await context.request.get(`${API_URL}/api/test/games`)
   if (!response.ok()) {
     throw new Error(`getGameIdForPlayer failed: ${response.status()}`)
   }
@@ -116,7 +116,7 @@ const DEBUG_GRID = [
 export async function fillGrid(context: BrowserContext, gameId: string) {
   // Read the current game so we can preserve the player objects (the test endpoint
   // shallow-merges, so we must send full player objects, not just the scores).
-  const gamesRes = await context.request.get(`${API_URL}/api/debug/games`)
+  const gamesRes = await context.request.get(`${API_URL}/api/test/games`)
   if (!gamesRes.ok()) throw new Error(`fillGrid: failed to read games: ${gamesRes.status()}`)
   const games = await gamesRes.json()
   const game = games[gameId]

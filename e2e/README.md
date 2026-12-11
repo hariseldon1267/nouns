@@ -7,40 +7,65 @@ over Socket.io.
 > For agents: this file is the source of truth for *how to run* the suite — you
 > shouldn't need to scan the test code just to run it.
 
-## Prerequisites — the runner does NOT start anything for you
+## How the suite runs: a fresh, isolated stack per run
 
-`playwright.config.ts` (at the **repo root**) has **no `webServer` block**, so the
-app must already be running before you invoke the tests. Tests drive the **Expo
-web (React Native Web) app** at `baseURL: http://localhost:8081` — the new
-frontend in `mobile/`, not the old Next.js `frontend/`.
+You don't start anything by hand. `playwright.config.ts` has a `webServer` that
+runs [`e2e/stack/start-stack.mts`](stack/start-stack.mts), which:
 
-In separate terminals:
+1. **Builds the web app** (`expo export -p web` → `mobile/dist`) — the same static
+   bundle production serves, not the Metro dev server.
+2. **Starts a throwaway in-memory MongoDB** (`mongodb-memory-server`) and seeds the
+   41k-word dictionary (with definitions) from
+   [`fixtures/dictionary.json.gz`](fixtures/dictionary.json.gz). Your dev
+   database is never touched.
+3. **Starts the backend** on `http://localhost:4100` against that database, serving
+   the web build **same-origin** (like production) with the test-only
+   `/api/test/*` routes enabled (`ENABLE_TEST_ROUTES=true`).
+
+Playwright waits for `/login` to respond, runs the specs, then shuts the stack
+down (SIGTERM → backend + MongoDB stopped). First run downloads a MongoDB binary
+(cached in `~/.cache/mongodb-binaries`).
+
+Requirements: Node 24+ (runs the `.mts` launcher natively), dependencies
+installed in the root, `backend/` and `mobile/`, and Playwright browsers
+(`npx playwright install`).
+
+### Faster local reruns
+
+The web build is the slow part (~30s). Keep a stack running in one terminal and
+Playwright reuses it (`reuseExistingServer` is on outside CI):
 
 ```bash
-cd backend && npm run dev    # Express + Socket.io backend on http://localhost:4000
-cd mobile  && npm run web     # Expo web (React Native Web) on http://localhost:8081
+npm run e2e:stack                          # terminal 1: build + boot, stays up
+npm run test:e2e -- --project=chromium     # terminal 2: reruns hit the running stack
+E2E_SKIP_WEB_BUILD=1 npm run e2e:stack     # reuse the existing mobile/dist build
 ```
 
-The browser drives the Expo web app at `:8081` (`baseURL`); the helpers call the
-backend API directly at `:4000` (login, plus the test-only `/api/test/*`
-endpoints). Both servers must be up.
+Restart the stack after changing backend or app code; it serves a build, so it
+doesn't hot-reload.
+
+### Running against servers you started yourself
+
+To iterate on UI against the Expo dev server, point the suite at external
+servers and Playwright starts nothing:
+
+```bash
+cd backend && ENABLE_TEST_ROUTES=true npm run dev    # API on :4000
+cd mobile  && npm run web                             # Expo web on :8081
+E2E_BASE_URL=http://localhost:8081 E2E_API_URL=http://localhost:4000 npm run test:e2e
+```
+
+Note this uses whatever database the backend points at (your dev DB): the specs
+reseed/delete their test accounts there.
 
 > **Auth note:** the Expo web app keeps its refresh token in **localStorage**, not
 > an httpOnly cookie. `apiLogin` logs in over HTTP and seeds the refresh token into
 > localStorage (via `addInitScript`) so the app boots authenticated — see the
 > helper for details.
 
-The backend needs a MongoDB with the **word dictionary** seeded:
-
-```bash
-cd backend
-npx ts-node dbscript.ts     # seed the 41k-word dictionary (run once)
-```
-
-You do **not** need to pre-seed users: each spec seeds/cleans its own test
-accounts in `test.beforeEach` via the `seedUser` helper (john/jane/testplayer,
-all `password123`, rating 1000). The country test creates + deletes its own
-`*_country@test.com` users.
+Each spec seeds its own test accounts in `test.beforeEach` via `seedUser`
+(john/jane/testplayer, all `password123`, rating 1000). The country test creates +
+deletes its own `*_country@test.com` users.
 
 ## Running
 
@@ -69,18 +94,32 @@ npx playwright show-report
 
 ## Config (`playwright.config.ts`, repo root)
 
-- `testDir: ./e2e`
-- **Serial only**: `workers: 1`, `fullyParallel: false` — the shared backend
-  cannot handle parallel games. Don't try to parallelize.
-- `retries: 1`, `timeout: 60000` (60s/test), `actionTimeout: 15000`.
-- `reporter: 'html'`, `trace: 'on-first-retry'`.
+- `testDir: ./e2e`; URLs come from [`env.ts`](env.ts) (`E2E_PORT`, `E2E_BASE_URL`,
+  `E2E_API_URL`).
+- **Serial**: `workers: 1`, `fullyParallel: false` — matchmaking and the online
+  list are global on the backend, and specs share the seeded accounts.
+- `retries`: 2 in CI, **0 locally** (a flaky test should fail loudly).
+- `timeout: 60000` (60s/test), `actionTimeout: 15000`.
+- Reporters: `list` + `html` locally; CI adds `github` annotations and JUnit
+  (`test-results/junit.xml`).
+- On failure: trace, screenshot and video are kept (`test-results/`).
 - Projects: chromium, firefox, webkit.
+
+## CI
+
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the whole suite on
+every PR and push to `main` — same self-booting stack, no external services. The
+HTML report is uploaded as an artifact on every run; traces/screenshots/videos
+on failure.
 
 ## Structure
 
 ```
 e2e/
 ├── game-flow.spec.ts          # all current specs
+├── env.ts                     # base/API URLs, shared by config + helpers
+├── stack/start-stack.mts      # boots the isolated test stack (see above)
+├── fixtures/dictionary.json.gz  # word dictionary seeded into the test DB
 ├── helpers/
 │   └── index.ts               # re-exports `test`/`expect` + API helpers (below)
 ├── pages/                     # Page Object Models
@@ -103,7 +142,7 @@ e2e/
 - `deleteUser(email)` — remove a user.
 - `registerUser(context, { email, password, userName })` — register via API.
 - `getGameIdForPlayer(context, emailOrUserName)` → the id of the active game
-  containing that player (reads `GET /api/debug/games`).
+  containing that player (reads `GET /api/test/games`).
 - `expireTurn(context, gameId)` — force the current turn to expire instead of
   waiting out the 90s timer (see "Test-only backend endpoints" below).
 - `fillGrid(context, gameId)` — fill the board with a deterministic grid + scores
@@ -140,11 +179,13 @@ live on the **profile screen**, reached from the lobby via the stats card
 
 ## Test-only backend endpoints (`/api/test/*`)
 
-The backend exposes a small `testRouter` (in `backend/src/server.ts`) that is
-**guarded — it returns 404 when `NODE_ENV=production`**, so it's only usable
-against the dev backend. It lets tests bypass real-world waits and set up state
+The backend exposes a small `testRouter` (in `backend/src/server.ts`). It is
+**opt-in**: it returns 404 unless `ENABLE_TEST_ROUTES=true`, and can never be
+enabled when `NODE_ENV=production` (see `backend/src/runtimeFlags.ts`). The e2e
+stack switches it on. It lets tests bypass real-world waits and set up state
 directly. Current endpoints:
 
+- `GET /api/test/games` — every live game (used by `getGameIdForPlayer`/`fillGrid`).
 - `POST /api/test/seedUser` — upsert a user (used by `seedUser`).
 - `POST /api/test/deleteUser` — delete a user (used by `deleteUser`).
 - `POST /api/test/updateGameState` — overwrite an active game's state.
@@ -166,12 +207,6 @@ await expect(p1Game.missedTurns("player1")).toHaveCount(1)
 `GamePage` exposes `player1Words` / `player2Words` columns (testids
 `words-player1` / `words-player2`) and `missedTurns("player1"|"player2")`
 (the `missed-turn` rows within a column).
-
-> ⚠️ The dev backend runs under `ts-node` with **no watch/reload**. If you add or
-> change a `/api/test/*` endpoint (or any backend code), **restart the backend**
-> (`cd backend && npm run dev`) before re-running e2e — otherwise the running
-> server still has the old code. The Expo web dev server (`npm run web`)
-> hot-reloads, so UI/testID changes are picked up automatically.
 
 ## Generated test description
 

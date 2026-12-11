@@ -1,0 +1,111 @@
+// Boots a fresh, isolated stack for the e2e suite and keeps it running until it is
+// told to stop. Playwright launches it via `webServer` in playwright.config.ts (or
+// run it yourself: `npm run e2e:stack`).
+//
+//   1. Builds the Expo web app (`expo export -p web` → mobile/dist), the same
+//      static bundle production serves. Skip with E2E_SKIP_WEB_BUILD=1.
+//   2. Starts a throwaway in-memory MongoDB (mongodb-memory-server) — never your
+//      dev database — and seeds the word dictionary from e2e/fixtures.
+//   3. Starts the backend against it, serving the web build same-origin (like
+//      production) with the test-only /api/test/* routes switched on.
+//
+// Everything is torn down on SIGINT/SIGTERM, or if the backend dies.
+
+import { spawn, spawnSync, type ChildProcess } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { gunzipSync } from "node:zlib"
+
+import { MongoMemoryServer } from "mongodb-memory-server"
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+const BACKEND = path.join(ROOT, "backend")
+const MOBILE = path.join(ROOT, "mobile")
+const PORT = process.env.E2E_PORT ?? "4100"
+const DB_NAME = "wordy-e2e"
+
+const log = (msg: string) => console.log(`[e2e-stack] ${msg}`)
+
+let mongo: MongoMemoryServer | undefined
+let backend: ChildProcess | undefined
+let stopping = false
+
+async function stop(code: number) {
+  if (stopping) return
+  stopping = true
+  log("stopping…")
+  backend?.kill("SIGTERM")
+  await mongo?.stop()
+  process.exit(code)
+}
+process.on("SIGINT", () => void stop(0))
+process.on("SIGTERM", () => void stop(0))
+
+function buildWeb() {
+  if (process.env.E2E_SKIP_WEB_BUILD === "1") {
+    log("skipping web build (E2E_SKIP_WEB_BUILD=1) — using existing mobile/dist")
+    return
+  }
+  log("building web app (expo export -p web)…")
+  // EXPO_PUBLIC_API_URL must be unset so the bundle calls its own origin.
+  const env = { ...process.env, EXPO_PUBLIC_API_URL: "", CI: "1" }
+  const res = spawnSync("npx", ["expo", "export", "-p", "web"], { cwd: MOBILE, env, stdio: "inherit" })
+  if (res.status !== 0) throw new Error(`expo export failed (exit ${res.status})`)
+}
+
+async function seedDictionary(uri: string) {
+  // Use the backend's own mongoose install, so there's one driver version.
+  const requireFromBackend = createRequire(path.join(BACKEND, "package.json"))
+  const mongoose = requireFromBackend("mongoose")
+  const conn = await mongoose.createConnection(uri).asPromise()
+  const entries: [string, string][] = JSON.parse(
+    gunzipSync(readFileSync(path.join(ROOT, "e2e/fixtures/dictionary.json.gz"))).toString("utf8")
+  )
+  const words = conn.collection("words")
+  const BATCH = 5000
+  for (let i = 0; i < entries.length; i += BATCH) {
+    await words.insertMany(entries.slice(i, i + BATCH).map(([word, description]) => ({ word, description })))
+  }
+  await words.createIndex({ word: 1 })
+  await conn.close()
+  log(`seeded ${entries.length} dictionary words`)
+}
+
+async function main() {
+  buildWeb()
+
+  mongo = await MongoMemoryServer.create()
+  const uri = mongo.getUri(DB_NAME)
+  log(`in-memory MongoDB at ${uri}`)
+  await seedDictionary(uri)
+
+  backend = spawn(path.join(BACKEND, "node_modules/.bin/ts-node"), ["--transpile-only", "src/server.ts"], {
+    cwd: BACKEND,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      PORT,
+      MONGODB_URI: uri,
+      ENABLE_TEST_ROUTES: "true",
+      SERVE_WEB: "true",
+      WEB_ROOT: path.join(MOBILE, "dist"),
+      JWT_ACCESS_SECRET: "e2e-access-secret",
+      JWT_REFRESH_SECRET: "e2e-refresh-secret"
+    }
+  })
+  backend.on("exit", (code) => {
+    if (!stopping) {
+      log(`backend exited unexpectedly (code ${code})`)
+      void stop(1)
+    }
+  })
+  log(`backend starting on http://localhost:${PORT}`)
+}
+
+main().catch((err) => {
+  console.error("[e2e-stack] failed to start:", err)
+  void stop(1)
+})
