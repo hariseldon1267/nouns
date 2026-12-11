@@ -6,7 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { AuthProvider, useAuth } from "@/auth/auth-context"
 import { GameProvider } from "@/game/game-context"
-import { COMPACT_MAX_WIDTH, useLayout, WIDE_MAX_WIDTH } from "@/hooks/use-layout"
+import { COMPACT_MAX_WIDTH, LayoutHydrationProvider, useLayout, WIDE_MAX_WIDTH } from "@/hooks/use-layout"
 import { SocketProvider } from "@/net/socket-context"
 
 // Routes that have a dedicated multi-column layout on wide screens. Every other
@@ -87,19 +87,21 @@ export default function RootLayout() {
   const colorScheme = useColorScheme()
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <AuthProvider>
-          <SocketProvider>
-            <GameProvider>
-              <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-                <AppFrame>
-                  <RootNavigator />
-                </AppFrame>
-              </ThemeProvider>
-            </GameProvider>
-          </SocketProvider>
-        </AuthProvider>
-      </SafeAreaProvider>
+      <LayoutHydrationProvider>
+        <SafeAreaProvider>
+          <AuthProvider>
+            <SocketProvider>
+              <GameProvider>
+                <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+                  <AppFrame>
+                    <RootNavigator />
+                  </AppFrame>
+                </ThemeProvider>
+              </GameProvider>
+            </SocketProvider>
+          </AuthProvider>
+        </SafeAreaProvider>
+      </LayoutHydrationProvider>
     </GestureHandlerRootView>
   )
 }
