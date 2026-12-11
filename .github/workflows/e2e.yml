@@ -13,7 +13,9 @@ concurrency:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, and Playwright 1.58 has no browser
+    # builds for it (install fails). Move to ubuntu-latest once Playwright does.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
