@@ -1,0 +1,106 @@
+import { APIRequestContext, BrowserContext } from "@playwright/test"
+
+import { API_URL } from "../env"
+import { SCRIPTED_GRID, SCRIPTED_SCORES } from "./board"
+
+export interface TestUser {
+  id: string
+  email: string
+  userName: string
+  password: string
+  rating: number
+}
+
+export const DEFAULT_PASSWORD = "password123"
+export const DEFAULT_RATING = 1000
+
+// Unique per call so specs never share accounts or leak state into each other.
+// `label` keeps reports readable ("alice_k3x9q"); userNames are capped at 20 chars.
+export function uniqueName(label: string) {
+  const suffix = Math.random().toString(36).slice(2, 7)
+  return `${label.slice(0, 13)}_${suffix}`
+}
+
+async function ok<T = any>(res: Awaited<ReturnType<APIRequestContext["get"]>>, what: string): Promise<T> {
+  if (!res.ok()) throw new Error(`${what} failed: ${res.status()} ${await res.text()}`)
+  return res.json()
+}
+
+// Client for the backend's public API and its test-only /api/test/* routes
+// (enabled in the e2e stack). Used to arrange state that would be slow or flaky to
+// reach through the UI — never to perform the behaviour a spec is verifying.
+export class TestApi {
+  constructor(private readonly request: APIRequestContext) {}
+
+  // Creates a user directly in the database.
+  async seedUser(label: string, opts: { rating?: number } = {}): Promise<TestUser> {
+    const userName = uniqueName(label)
+    const user = {
+      email: `${userName}@e2e.test`,
+      userName,
+      password: DEFAULT_PASSWORD,
+      rating: opts.rating ?? DEFAULT_RATING
+    }
+    const body = await ok(await this.request.post(`${API_URL}/api/test/seedUser`, { data: user }), "seedUser")
+    return { ...user, id: String(body.userId) }
+  }
+
+  // Registers through the public endpoint from a browser context, so request
+  // headers set on that context (e.g. cf-ipcountry for country detection) apply.
+  async register(context: BrowserContext, label: string): Promise<TestUser> {
+    const userName = uniqueName(label)
+    const data = { email: `${userName}@e2e.test`, userName, password: DEFAULT_PASSWORD }
+    const body = await ok(await context.request.post(`${API_URL}/register`, { data }), `register ${userName}`)
+    return { ...data, id: String(body.user?._id ?? body.user?.id), rating: DEFAULT_RATING }
+  }
+
+  // Logs in and returns the refresh token (what the web app keeps in localStorage).
+  async refreshTokenFor(context: BrowserContext, user: TestUser): Promise<string> {
+    const body = await ok(
+      await context.request.post(`${API_URL}/login`, { data: { email: user.email, password: user.password } }),
+      `login ${user.email}`
+    )
+    if (!body.refreshToken) throw new Error(`login for ${user.email} returned no refreshToken`)
+    return body.refreshToken
+  }
+
+  async games(): Promise<Record<string, any>> {
+    return ok(await this.request.get(`${API_URL}/api/test/games`), "list games")
+  }
+
+  // Id of the live game `user` is playing in.
+  async gameIdFor(user: TestUser): Promise<string> {
+    const games = await this.games()
+    for (const [gameId, game] of Object.entries(games)) {
+      if ([game.player1, game.player2].some((p) => p?.id === user.id || p?.email === user.email)) return gameId
+    }
+    throw new Error(`no live game for ${user.userName}`)
+  }
+
+  // Loads SCRIPTED_GRID + SCRIPTED_SCORES into a live game and broadcasts it to
+  // both players. The endpoint shallow-merges, so full player objects are sent.
+  async fillGrid(gameId: string) {
+    const game = (await this.games())[gameId]
+    if (!game) throw new Error(`fillGrid: game ${gameId} not found`)
+    const gameState = {
+      gameGrid: SCRIPTED_GRID,
+      player1: { ...game.player1, score: SCRIPTED_SCORES.player1 },
+      player2: { ...game.player2, score: SCRIPTED_SCORES.player2 }
+    }
+    await ok(
+      await this.request.post(`${API_URL}/api/test/updateGameState`, { data: { gameId, gameState } }),
+      "updateGameState"
+    )
+  }
+
+  // Expires the current turn immediately — a missed turn without the 90s wait.
+  async expireTurn(gameId: string) {
+    await ok(await this.request.post(`${API_URL}/api/test/expireTurn`, { data: { gameId } }), "expireTurn")
+  }
+
+  // User ids waiting in the Find Match queue, oldest first.
+  async matchmakingQueue(): Promise<string[]> {
+    const body = await ok(await this.request.get(`${API_URL}/api/test/matchmaking`), "matchmaking queue")
+    return body.queue
+  }
+}

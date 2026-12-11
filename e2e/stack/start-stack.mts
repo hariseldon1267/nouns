@@ -5,7 +5,7 @@
 //   1. Builds the Expo web app (`expo export -p web` → mobile/dist), the same
 //      static bundle production serves. Skip with E2E_SKIP_WEB_BUILD=1.
 //   2. Starts a throwaway in-memory MongoDB (mongodb-memory-server) — never your
-//      dev database — and seeds the word dictionary from e2e/fixtures.
+//      dev database — and seeds the word dictionary from e2e/data.
 //   3. Starts the backend against it, serving the web build same-origin (like
 //      production) with the test-only /api/test/* routes switched on.
 //
@@ -61,7 +61,7 @@ async function seedDictionary(uri: string) {
   const mongoose = requireFromBackend("mongoose")
   const conn = await mongoose.createConnection(uri).asPromise()
   const entries: [string, string][] = JSON.parse(
-    gunzipSync(readFileSync(path.join(ROOT, "e2e/fixtures/dictionary.json.gz"))).toString("utf8")
+    gunzipSync(readFileSync(path.join(ROOT, "e2e/data/dictionary.json.gz"))).toString("utf8")
   )
   const words = conn.collection("words")
   const BATCH = 5000

@@ -472,6 +472,12 @@ testRouter.get("/games", (_req: Request, res: Response) => {
   res.json(games)
 })
 
+// User ids currently waiting in the Find Match queue, so tests can assert who is
+// queued instead of sleeping and hoping no match happened.
+testRouter.get("/matchmaking", (_req: Request, res: Response) => {
+  res.json({ queue: wsManager.getMatchmakingQueue() })
+})
+
 testRouter.post("/deleteUser", async (req: Request, res: Response) => {
   const { email } = req.body
   if (!email) return res.status(400).send({ error: "email is required" })

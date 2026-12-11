@@ -1,12 +1,15 @@
-import { Page } from "@playwright/test"
+import { expect, Page } from "@playwright/test"
 
-// Locators for the Expo web game screen (mobile/src/app/game.tsx + GameBoard /
-// SubmittedWords). Each board cell carries testID `cell-{row}-{col}` on both the
-// empty-cell TextInput and the filled-cell Pressable, so the same locator works
-// for typing a new letter and for selecting/asserting a filled cell.
+import type { CellRef, ScriptedWord } from "../support/board"
+
+// Game screen (mobile/src/app/game.tsx + GameBoard / SubmittedWords). Each board
+// cell carries testID `cell-{row}-{col}` on both the empty-cell TextInput and the
+// filled-cell Pressable, so one locator works for typing a letter and for
+// selecting/asserting a filled cell.
 export class GamePage {
   constructor(private page: Page) {}
 
+  // ---- locators ----
   get grid() {
     return this.page.getByTestId("game-grid")
   }
@@ -42,5 +45,61 @@ export class GamePage {
   // Missed-turn "---" markers within a given player's column.
   missedTurns(column: "player1" | "player2") {
     return this.page.getByTestId(`words-${column}`).getByTestId("missed-turn")
+  }
+
+  get definitionWord() {
+    return this.page.getByTestId("def-word")
+  }
+
+  get definitionText() {
+    return this.page.getByTestId("def-text")
+  }
+
+  // ---- actions ----
+  async placeLetter([row, col]: CellRef, letter: string) {
+    await this.cell(row, col).fill(letter)
+  }
+
+  async selectPath(path: CellRef[]) {
+    for (const [row, col] of path) await this.cell(row, col).click()
+  }
+
+  // Places the word's new letter and traces its path, without submitting.
+  async buildWord(word: ScriptedWord) {
+    await this.placeLetter(word.place.cell, word.place.letter)
+    await this.selectPath(word.path)
+    await expect(this.currentWordButton).toHaveText(word.word)
+  }
+
+  async playWord(word: ScriptedWord) {
+    await this.buildWord(word)
+    await this.submitButton.click()
+  }
+
+  async quit() {
+    await this.quitGameButton.click()
+    await this.confirmQuitButton.click()
+  }
+
+  // Taps a word (the one being built, or a submitted one) to open its definition.
+  async openDefinition(word: string, where: "current" | "player1" | "player2" = "current") {
+    if (where === "current") await this.currentWordButton.click()
+    else await (where === "player1" ? this.player1Words : this.player2Words).getByText(word, { exact: true }).click()
+    await expect(this.definitionWord).toHaveText(word)
+  }
+
+  async closeDefinition() {
+    // The backdrop closes the popup; click its corner, away from the card.
+    await this.page.getByTestId("def-backdrop").click({ position: { x: 5, y: 5 } })
+    await expect(this.definitionWord).toBeHidden()
+  }
+
+  // ---- assertions ----
+  async expectVisible() {
+    await expect(this.grid).toBeVisible()
+  }
+
+  async expectCell([row, col]: CellRef, letter: string) {
+    await expect(this.cell(row, col)).toContainText(letter)
   }
 }

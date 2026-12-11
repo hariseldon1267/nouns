@@ -10,4 +10,8 @@ export class PreGamePage {
   get backToLobbyButton() {
     return this.page.getByTestId("back-to-lobby")
   }
+
+  async ready() {
+    await this.readyButton.click()
+  }
 }

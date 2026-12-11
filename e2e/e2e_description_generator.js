@@ -29,16 +29,16 @@ function parseSpecFile(fileContent) {
     const trimmed = line.trim()
 
     // Match: test.describe("...", ...)
-    const describeMatch = trimmed.match(/^test\.describe\(["'`](.+?)["'`]/)
+    const describeMatch = trimmed.match(/^test\.describe\((["'`])(.+?)\1/)
     if (describeMatch) {
-      results.push({ type: "describe", description: describeMatch[1], tests: [] })
+      results.push({ type: "describe", description: describeMatch[2], tests: [] })
       continue
     }
 
     // Match: test("...", ...)
-    const testMatch = trimmed.match(/^test\(["'`](.+?)["'`]/)
+    const testMatch = trimmed.match(/^test\((["'`])(.+?)\1/)
     if (testMatch) {
-      currentTest = { description: testMatch[1], steps: [] }
+      currentTest = { description: testMatch[2], steps: [] }
       const parent = results.length > 0 ? results[results.length - 1] : null
       if (parent && parent.type === "describe") {
         parent.tests.push(currentTest)
@@ -49,9 +49,9 @@ function parseSpecFile(fileContent) {
     }
 
     // Match: await test.step("...", ...) or test.step("...", ...)
-    const stepMatch = trimmed.match(/(?:await\s+)?test\.step\(["'`](.+?)["'`]/)
+    const stepMatch = trimmed.match(/(?:await\s+)?test\.step\((["'`])(.+?)\1/)
     if (stepMatch && currentTest) {
-      currentTest.steps.push(stepMatch[1])
+      currentTest.steps.push(stepMatch[2])
       continue
     }
   }

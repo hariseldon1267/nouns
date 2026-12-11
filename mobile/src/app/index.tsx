@@ -72,7 +72,9 @@ export default function LobbyScreen() {
       </View>
       <View style={styles.connRow}>
         <View style={[styles.dot, { backgroundColor: connected ? "#2e7d32" : "#c62828" }]} />
-        <Text style={styles.connText}>{connected ? "Connected" : "Connecting…"}</Text>
+        <Text testID="connection-status" style={styles.connText}>
+          {connected ? "Connected" : "Connecting…"}
+        </Text>
       </View>
     </Pressable>
   )

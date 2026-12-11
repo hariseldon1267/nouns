@@ -3,13 +3,17 @@ import { defineConfig, devices } from "@playwright/test"
 import { BASE_URL, E2E_PORT, EXTERNAL_STACK } from "./e2e/env"
 
 const CI = !!process.env.CI
+const MATCHMAKING_SPEC = /matchmaking\.spec\.ts/
 
 export default defineConfig({
   testDir: "./e2e",
-  // Specs share one backend whose matchmaking queue and online-user list are
-  // global, and they reuse the same seeded accounts — so they run one at a time.
-  fullyParallel: false,
-  workers: 1,
+  // Every test creates its own unique users (support/test.ts), so tests run in
+  // parallel. The one global resource is the Find Match queue — see projects.
+  // Two workers is stable (verified with --repeat-each). Higher counts surface
+  // app-side timing issues under load that are tracked in
+  // docs/e2e-handoffs/03-parallel-stress-flakes.md — don't raise it until fixed.
+  fullyParallel: true,
+  workers: 2,
   forbidOnly: CI,
   // Retries only in CI: locally a flaky test should fail loudly, not pass on retry.
   retries: CI ? 2 : 0,
@@ -36,13 +40,18 @@ export default defineConfig({
         // Locally, reuse a stack left running by `npm run e2e:stack` for fast reruns.
         reuseExistingServer: !CI,
         timeout: 300_000, // includes the Expo web export
-        stdout: "pipe",
+        // Backend logs are noisy; set E2E_STACK_LOGS=1 to see them.
+        stdout: process.env.E2E_STACK_LOGS ? "pipe" : "ignore",
         gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 }
       },
 
+  // Find Match uses one server-wide queue, so concurrent searches from different
+  // tests would match each other's players. Its spec runs serially and only on
+  // Chromium: matchmaking is server logic, and the other browsers already cover
+  // the same UI through the remaining specs.
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } }
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: MATCHMAKING_SPEC },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: MATCHMAKING_SPEC }
   ]
 })

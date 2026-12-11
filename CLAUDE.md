@@ -148,7 +148,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - Seed test users: `npx ts-node seedUsers.ts`
 - Test accounts: john@test.com, jane@test.com, test@test.com (all use password123)
 - Backend unit tests: `cd backend && npm test` (also `test:watch`, `test:coverage`). Jest + ts-jest, fully mocked — **no DB or server needed**. Tests in `backend/src/__tests__/`; full details in [`backend/src/__tests__/README.md`](backend/src/__tests__/README.md).
-- E2E tests: `npm run test:e2e` (also `:headed`, `:ui`, `:debug`). **Self-contained** — Playwright's `webServer` boots an isolated stack (Expo web export + in-memory MongoDB seeded from `e2e/fixtures` + backend on :4100 with `ENABLE_TEST_ROUTES=true`); nothing to start by hand, dev DB untouched. `npm run e2e:stack` keeps one running for fast reruns. Runs in CI via `.github/workflows/e2e.yml`. Full setup, structure, and helpers in [`e2e/README.md`](e2e/README.md).
+- E2E tests: `npm run test:e2e` (also `:headed`, `:ui`, `:debug`). **Self-contained** — Playwright's `webServer` boots an isolated stack (Expo web export + in-memory MongoDB seeded from `e2e/data` + backend on :4100 with `ENABLE_TEST_ROUTES=true`); nothing to start by hand, dev DB untouched. `npm run e2e:stack` keeps one running for fast reruns. Runs in CI via `.github/workflows/e2e.yml`. Full setup, structure, and helpers in [`e2e/README.md`](e2e/README.md).
 
 ## Recent Changes
 - Added registration system for new users and guest account conversion

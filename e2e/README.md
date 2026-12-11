@@ -16,7 +16,7 @@ runs [`e2e/stack/start-stack.mts`](stack/start-stack.mts), which:
    bundle production serves, not the Metro dev server.
 2. **Starts a throwaway in-memory MongoDB** (`mongodb-memory-server`) and seeds the
    41k-word dictionary (with definitions) from
-   [`fixtures/dictionary.json.gz`](fixtures/dictionary.json.gz). Your dev
+   [`data/dictionary.json.gz`](data/dictionary.json.gz). Your dev
    database is never touched.
 3. **Starts the backend** on `http://localhost:4100` against that database, serving
    the web build **same-origin** (like production) with the test-only
@@ -56,16 +56,16 @@ E2E_BASE_URL=http://localhost:8081 E2E_API_URL=http://localhost:4000 npm run tes
 ```
 
 Note this uses whatever database the backend points at (your dev DB): the specs
-reseed/delete their test accounts there.
+create their (uniquely named) test accounts there.
 
 > **Auth note:** the Expo web app keeps its refresh token in **localStorage**, not
-> an httpOnly cookie. `apiLogin` logs in over HTTP and seeds the refresh token into
-> localStorage (via `addInitScript`) so the app boots authenticated — see the
-> helper for details.
+> an httpOnly cookie. The `players` fixture logs in over HTTP and seeds the refresh
+> token into localStorage (via `addInitScript`, only if none is stored yet) so the
+> app boots authenticated — see `support/test.ts`.
 
-Each spec seeds its own test accounts in `test.beforeEach` via `seedUser`
-(john/jane/testplayer, all `password123`, rating 1000). The country test creates +
-deletes its own `*_country@test.com` users.
+Every test creates its own uniquely named users through the `players` fixture
+(e.g. `alice_k3x9q@e2e.test`, password `password123`, rating 1000), so tests never
+share accounts and can run in parallel.
 
 ## Running
 
@@ -76,6 +76,7 @@ npm run test:e2e          # headless, all 3 browsers (chromium, firefox, webkit)
 npm run test:e2e:headed   # run in a visible browser
 npm run test:e2e:ui       # Playwright interactive UI mode
 npm run test:e2e:debug    # step-through debugger
+npm run test:e2e:smoke    # only @smoke-tagged tests
 ```
 
 Pass-through flags (everything after `--` goes to `playwright test`):
@@ -96,8 +97,13 @@ npx playwright show-report
 
 - `testDir: ./e2e`; URLs come from [`env.ts`](env.ts) (`E2E_PORT`, `E2E_BASE_URL`,
   `E2E_API_URL`).
-- **Serial**: `workers: 1`, `fullyParallel: false` — matchmaking and the online
-  list are global on the backend, and specs share the seeded accounts.
+- **Parallel**: `fullyParallel: true`, `workers: 2`. Safe because every test creates
+  its own unique users. Two workers is verified stable with `--repeat-each`;
+  higher counts expose app-side timing issues under load — see
+  [`docs/e2e-handoffs/03-parallel-stress-flakes.md`](../docs/e2e-handoffs/03-parallel-stress-flakes.md).
+- **Find Match** uses one server-wide queue, so `specs/matchmaking.spec.ts` runs in
+  serial mode and on **Chromium only** (it's server logic; the other browsers cover
+  the same UI elsewhere). Put any new Find Match test in that file.
 - `retries`: 2 in CI, **0 locally** (a flaky test should fail loudly).
 - `timeout: 60000` (60s/test), `actionTimeout: 15000`.
 - Reporters: `list` + `html` locally; CI adds `github` annotations and JUnit
@@ -108,105 +114,106 @@ npx playwright show-report
 ## CI
 
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the whole suite on
-every PR and push to `main` — same self-booting stack, no external services. The
-HTML report is uploaded as an artifact on every run; traces/screenshots/videos
-on failure.
+every PR and push to `main` — same self-booting stack, no external services. It
+also fails if `parsed_e2e_description.md` is stale. The HTML report is uploaded on
+every run; traces/screenshots/videos on failure.
 
 ## Structure
 
 ```
 e2e/
-├── game-flow.spec.ts          # all current specs
-├── env.ts                     # base/API URLs, shared by config + helpers
+├── specs/                     # one file per feature area
+│   ├── invite-game.spec.ts    # invite → accept → full game → stats (@smoke)
+│   ├── matchmaking.spec.ts    # Find Match queue (@smoke, Chromium only, serial)
+│   ├── game-end.spec.ts       # quitting, missed turns, forfeits
+│   ├── country.spec.ts        # country detection, flags, passports
+│   └── lobby.spec.ts          # presence / logout
+├── support/
+│   ├── test.ts                # `test` with the `api` + `players` fixtures — import from here
+│   ├── player.ts              # Player: user + browser context + all page objects
+│   ├── api.ts                 # TestApi: seeding + /api/test/* calls
+│   ├── flows.ts               # shared journeys (startGameByInvite, playScriptedGame, …)
+│   ├── board.ts               # the scripted board + the CAT/DOG words played on it
+│   └── elo.ts                 # expected rating changes (mirrors the backend formula)
+├── pages/                     # page objects: locators + actions + assertions
+│   ├── LobbyPage.ts  PreGamePage.ts  GamePage.ts  GameEndPage.ts  ProfilePage.ts
+├── env.ts                     # base/API URLs, shared by config + support
 ├── stack/start-stack.mts      # boots the isolated test stack (see above)
-├── fixtures/dictionary.json.gz  # word dictionary seeded into the test DB
-├── helpers/
-│   └── index.ts               # re-exports `test`/`expect` + API helpers (below)
-├── pages/                     # Page Object Models
-│   ├── LobbyPage.ts
-│   ├── PreGamePage.ts
-│   ├── GamePage.ts
-│   └── GameEndPage.ts
+├── data/dictionary.json.gz    # word dictionary seeded into the test DB
 ├── e2e_description_generator.js   # generates parsed_e2e_description.md
 ├── parsed_e2e_description.md      # GENERATED — do not edit by hand
-└── check_diff_e2e_scheme.js
+└── check_diff_e2e_scheme.js       # fails if the generated file is stale
 ```
 
-### Helpers (`import { ... } from "./helpers"`)
-
-- `test`, `expect` — re-exported Playwright primitives (import from here).
-- `apiLogin(context, email, password)` → returns a logged-in `Page` for that
-  browser context (logs in via API, skips the login UI).
-- `seedUser({ email, userName, password, rating, wins, losses, draws })` —
-  upsert a user directly. Used in `beforeEach`.
-- `deleteUser(email)` — remove a user.
-- `registerUser(context, { email, password, userName })` — register via API.
-- `getGameIdForPlayer(context, emailOrUserName)` → the id of the active game
-  containing that player (reads `GET /api/test/games`).
-- `expireTurn(context, gameId)` — force the current turn to expire instead of
-  waiting out the 90s timer (see "Test-only backend endpoints" below).
-- `fillGrid(context, gameId)` — fill the board with a deterministic grid + scores
-  (45/42, two empty cells) so a winning word can be submitted immediately. Replaces
-  the old in-UI `[DEBUG] Fill Grid` button, which was **not** ported to the mobile
-  app; uses `POST /api/test/updateGameState` under the hood.
-
-### Typical test shape
+### Writing a test
 
 ```ts
-import { test, expect, apiLogin, seedUser } from "./helpers"
-import { LobbyPage } from "./pages/LobbyPage"
+import { CAT } from "../support/board"
+import { elo } from "../support/elo"
+import { openLobbies, startGameByInvite } from "../support/flows"
+import { expect, test } from "../support/test"
 
-test("...", async ({ browser }) => {
-  const ctx1 = await browser.newContext()
-  const ctx2 = await browser.newContext()
-  const player1 = await apiLogin(ctx1, "john@test.com", "password123")
-  const player2 = await apiLogin(ctx2, "jane@test.com", "password123")
-  // ...drive LobbyPage / PreGamePage / GamePage / GameEndPage...
-  await ctx1.close(); await ctx2.close()
+test("Quitting loses the game", async ({ players, api }) => {
+  const alice = await players.create("alice")   // unique user, own context, logged in
+  const bob = await players.create("bob")
+  const rating = elo(bob.user.rating, alice.user.rating) // Bob will win
+
+  await test.step("Alice and Bob start a game", async () => {
+    await openLobbies(alice, bob)
+    await startGameByInvite(alice, bob)          // Alice invites → she is player 1
+  })
+
+  await test.step("Alice quits", async () => {
+    await alice.game.quit()
+  })
+
+  await test.step("Alice loses and Bob wins", async () => {
+    await alice.end.expectOutcome({ result: "lose", ratingChange: rating.loser, reason: "You quit the game" })
+    await bob.end.expectOutcome({ result: "win", ratingChange: rating.winner })
+  })
 })
 ```
 
-Game flow exercised by the specs: lobby → invite/accept (or Find Match) →
-pre-game ready up → game (`fillGrid(ctx, gameId)` fills the grid so a word can be
-submitted immediately) → game end (win/lose + rating change) → back to lobby.
+Rules of thumb:
 
-Selectors are `testID`s on the React Native components (react-native-web renders
-`testID` as `data-testid`, matched by `getByTestId`). The board exposes the grid
-as `game-grid` and each cell as `cell-{row}-{col}` (on both the empty-cell
-TextInput and the filled-cell Pressable). Profile actions (country / passports)
-live on the **profile screen**, reached from the lobby via the stats card
-(`LobbyPage.openProfile()`).
+- **Fixtures, not manual setup.** `players.create(label, { rating?, country? })`
+  gives a fresh, unique, logged-in user in its own browser context; contexts are
+  closed by the fixture even when the test fails. `country` registers through the
+  public endpoint with a `cf-ipcountry` header so the backend detects it.
+- **Arrange through `api`, act through the UI.** `api.fillGrid`, `api.expireTurn`
+  etc. skip slow or random setup; the behaviour under test always goes through
+  the page objects.
+- **No fixed sleeps.** To assert something *didn't* happen, check server state
+  (`expect.poll(() => api.matchmakingQueue())`) or an observable UI state.
+- **No magic numbers.** Rating changes come from `elo()`; scripted words and
+  scores from `support/board.ts`.
+- **Step titles are literal strings** (no template literals): the description
+  generator reads them.
+- Selectors are `testID`s on the React Native components (rendered as
+  `data-testid`); keep them in `pages/*.ts`, not in specs.
+
+### The scripted board
+
+`api.fillGrid(gameId)` (or `loadScriptedBoard`) loads a fixed board with exactly
+two empty cells, [0][0] and [4][4], and scores 45–42 in player 1's favour. Player 1
+plays `CAT` (places C at [0][0]), player 2 plays `DOG` (places G at [4][4]); the
+board is then full and player 1 wins 48–45. `playScriptedGame(api, p1, p2)` does
+all of that. The player who invites (or queues first) is player 1 and moves first.
 
 ## Test-only backend endpoints (`/api/test/*`)
 
 The backend exposes a small `testRouter` (in `backend/src/server.ts`). It is
 **opt-in**: it returns 404 unless `ENABLE_TEST_ROUTES=true`, and can never be
 enabled when `NODE_ENV=production` (see `backend/src/runtimeFlags.ts`). The e2e
-stack switches it on. It lets tests bypass real-world waits and set up state
-directly. Current endpoints:
+stack switches it on.
 
-- `GET /api/test/games` — every live game (used by `getGameIdForPlayer`/`fillGrid`).
-- `POST /api/test/seedUser` — upsert a user (used by `seedUser`).
-- `POST /api/test/deleteUser` — delete a user (used by `deleteUser`).
-- `POST /api/test/updateGameState` — overwrite an active game's state.
+- `GET /api/test/games` — every live game (`api.gameIdFor`, `api.fillGrid`).
+- `GET /api/test/matchmaking` — user ids in the Find Match queue (`api.matchmakingQueue`).
+- `POST /api/test/seedUser` — upsert a user (`api.seedUser`); returns `userId`.
+- `POST /api/test/deleteUser` — delete a user.
+- `POST /api/test/updateGameState` — overwrite an active game's state (`api.fillGrid`).
 - `POST /api/test/expireTurn` `{ gameId }` — force the current turn to expire
-  (used by `expireTurn`). Backed by `WebSocketManager.forceTurnExpiry()`.
-
-### Pattern: skipping the 90s turn timer
-
-A real missed turn takes 90s, which is too slow/flaky for e2e. Instead of racing
-a shortened timer, force the expiry deterministically:
-
-```ts
-const gameId = await getGameIdForPlayer(player1Context, "john@test.com")
-await expireTurn(player1Context, gameId)   // player whose turn it is "misses"
-// assert the "---" placeholder via the page object:
-await expect(p1Game.missedTurns("player1")).toHaveCount(1)
-```
-
-`GamePage` exposes `player1Words` / `player2Words` columns (testids
-`words-player1` / `words-player2`) and `missedTurns("player1"|"player2")`
-(the `missed-turn` rows within a column).
+  instead of waiting out the 90s timer (`api.expireTurn`).
 
 ## Generated test description
 

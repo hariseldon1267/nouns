@@ -1,96 +1,78 @@
-Spec: e2e/game-flow.spec.ts:
+Spec: e2e/specs/country.spec.ts:
 
-  Test: Invite, accept, play
-    1. Both players navigate to lobby
-    2. Player 1 invites Player 2, Player 2 accepts
-    3. Both players ready up in pre-game
-    4. Game starts, grid is visible
-    5. Fill grid with debug data
-    6. Player 1 submits word CAT
-    7. Player 2 selects DOG and checks definition before submitting
-    8. Player 1 clicks submitted word DOG and sees definition
-    9. Game ends — Player 1 wins with +16, Player 2 loses with -16
-    10. Both players return to lobby
-    11. Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L
-    12. Both players can invite again
+  Describe: Countries and passports
 
-  Test: 2 players find match, play. 3rd player is unaffected
-    1. All three players navigate to lobby
-    2. Player 1 invites Player 3 before finding match
-    3. Player 1 clicks Find Match, Player 2 is not matched yet
-    4. Player 2 clicks Find Match, both get matched
-    5. Player 3 stays in lobby, invite from Player 1 is cleared
-    6. Player 3 searches for match but nobody available, then cancels
-    7. Both matched players ready up in pre-game
-    8. Game starts, grid is visible
-    9. Fill grid with debug data
-    10. Player 1 submits word CAT
-    11. Player 2 submits word DOG
-    12. Game ends — Player 1 wins with +16, Player 2 loses with -16
-    13. Both players return to lobby
-    14. Lobby stats updated — P1: 1016 rating, 1W. P2: 984 rating, 1L
+    Test: Country is detected at sign-up, shown as a flag, collected as a passport and can be changed
+      1. Each player sees the other's flag in the lobby
+      2. Game 1: Alice beats Bob
+      3. Alice has collected a French passport; Bob has none
+      4. Bob changes his country to Germany and Alice sees the new flag
+      5. Game 2: Alice beats Bob again; the higher-rated winner gains less
+      6. Alice now holds French and German passports
 
-  Test: Country - detection, collection, change
-    1. Delete, register, and login both players with country headers
-    2. Both players navigate to lobby
-    3. Verify country flags in lobby
-    4. Play game 1: invite, accept, ready
-    5. Game 1 starts, grid is visible
-    6. Fill grid with debug data
-    7. Alice submits CAT
-    8. Bob submits DOG
-    9. Game 1 ends — Alice wins with +16, Bob loses with -16
-    10. Both return to lobby
-    11. Alice has 1 passport (FR), Bob has 0
-    12. Bob changes country to Germany
-    13. Alice sees Bob
-    14. Play game 2: invite, accept, ready
-    15. Game 2 starts, grid is visible
-    16. Fill grid with debug data
-    17. Alice submits CAT
-    18. Bob submits DOG
-    19. Game 2 ends — Alice wins with +15, Bob loses with -15
-    20. Both return to lobby
-    21. Alice now has 2 passports (FR and DE)
+Spec: e2e/specs/game-end.spec.ts:
 
-  Test: Quit - right after game starts
-    1. Both players navigate to lobby
-    2. Invite, accept, ready up
-    3. Game starts
-    4. Player 1 quits immediately
-    5. Player 1 loses with -16, Player 2 wins with +16
-    6. Both return to lobby
-    7. Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W
+  Describe: Ending a game early
 
-  Test: Quit - after submitting a word
-    1. Both players navigate to lobby
-    2. Invite, accept, ready up
-    3. Game starts
-    4. Fill grid with debug data
-    5. Player 1 submits word CAT
-    6. Player 1 quits after submitting
-    7. Player 1 loses with -16, Player 2 wins with +16
-    8. Both return to lobby
-    9. Lobby stats updated — P1: 984 rating, 1L. P2: 1016 rating, 1W
+    Test: Quitting right after the game starts loses it
+      1. Alice and Bob start a game
+      2. Alice quits immediately
+      3. Alice loses and Bob wins, each told why
+      4. Back in the lobby, both players' stats reflect the result
 
-  Test: Missed turn - placeholder appears for the player who timed out
-    1. Both players navigate to lobby
-    2. Invite, accept, ready up
-    3. Game starts
-    4. Player 1 misses their turn
-    5. A 
-    6. Player 2 misses their turn too
-    7. Player 2
+    Test: Quitting after scoring a word still loses it
+      1. Alice and Bob start a game on the scripted board
+      2. Alice plays CAT, then quits
+      3. Alice loses and Bob wins despite Alice's lead
+      4. Back in the lobby, both players' stats reflect the result
 
-  Test: Missed turns - missing 2 turns forfeits the game (lose, like a quit)
-    1. Both players navigate to lobby
-    2. Invite, accept, ready up
-    3. Game starts
-    4. Player 1 misses twice (player 2 once) via forced timeouts
-    5. Player 1 loses with -16, Player 2 wins with +16
-    6. Both return to lobby with updated stats
+    Test: A missed turn shows a '---' placeholder to both players
+      1. Alice and Bob start a game
+      2. Alice's turn runs out
+      3. Both players see one placeholder in Alice's column and none in Bob's
+      4. Bob's turn runs out too
+      5. Each column now shows one placeholder
 
-  Test: Logout - other player sees user disappear from lobby
-    1. Both players navigate to lobby
-    2. Player 2 sees Player 1 in user list
-    3. Player 1 logs out, Player 2 sees them disappear
+    Test: Missing two turns forfeits the game
+      1. Alice and Bob start a game
+      2. Alice misses two turns (Bob misses one in between)
+      3. Alice forfeits and Bob wins, each told why
+      4. Back in the lobby, both players' stats reflect the result
+
+Spec: e2e/specs/invite-game.spec.ts:
+
+  Describe: Playing a game by invitation
+
+    Test: Invite, accept and play a full game
+      1. Both players open the lobby and see each other
+      2. Alice invites Bob, Bob accepts, both ready up
+      3. Load the scripted board where Alice leads 45-42
+      4. Alice plays CAT and both players see it
+      5. Bob builds DOG and checks its definition before submitting
+      6. Bob submits DOG, which fills the board
+      7. Alice opens the definition of Bob's submitted word
+      8. Game ends: Alice wins, Bob loses, ratings move by Elo
+      9. Back in the lobby, both players' stats reflect the result
+      10. Both players can invite each other again
+
+Spec: e2e/specs/lobby.spec.ts:
+
+  Describe: Lobby presence
+
+    Test: A player who logs out disappears from other players' lobbies
+      1. Both players open the lobby; Bob sees Alice online
+      2. Alice logs out and drops off Bob's list right away
+
+Spec: e2e/specs/matchmaking.spec.ts:
+
+  Describe: Find Match
+
+    Test: Two searching players are matched; a third player is unaffected
+      1. All three players open the lobby
+      2. Alice sends Carol an invite before searching
+      3. Alice searches and is queued alone; Bob stays in the lobby
+      4. Bob searches and the two are matched into a pre-game
+      5. Carol stays in the lobby and Alice's pending invite is withdrawn
+      6. Carol searches with nobody else waiting, stays queued, then cancels
+      7. The matched players ready up and play the scripted game to the end
+      8. Back in the lobby, both players' stats reflect the result

@@ -37,6 +37,11 @@ jobs:
         working-directory: ./mobile
         run: npm install --no-audit --no-fund
 
+      # e2e/parsed_e2e_description.md is a readable summary of every scenario,
+      # generated from the specs. Fail if a spec changed without regenerating it.
+      - name: Check the generated scenario list is up to date
+        run: npm run test:e2e:desc:check
+
       - name: Cache MongoDB binary
         uses: actions/cache@v4
         with:
@@ -59,7 +64,7 @@ jobs:
         run: npx playwright install-deps
 
       # Playwright's webServer boots the isolated stack itself: web build,
-      # in-memory MongoDB seeded from e2e/fixtures, backend on :4100.
+      # in-memory MongoDB seeded from e2e/data, backend on :4100.
       - name: Run e2e tests
         run: npx playwright test
 

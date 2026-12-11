@@ -118,6 +118,11 @@ class WebSocketManager {
     return this.io
   }
 
+  // Matchmaking queue (user ids). Exposed for the test-only /api/test/matchmaking.
+  getMatchmakingQueue(): string[] {
+    return this.matchmakingManager.getQueue()
+  }
+
   // FOR TESTS - force the current turn to expire without waiting for the 90s timer
   async forceTurnExpiry(gameId: string): Promise<void> {
     await this.handleTurnExpiry(gameId)

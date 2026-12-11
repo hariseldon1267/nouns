@@ -1,0 +1,34 @@
+import { BrowserContext, Page } from "@playwright/test"
+
+import { GameEndPage } from "../pages/GameEndPage"
+import { GamePage } from "../pages/GamePage"
+import { LobbyPage } from "../pages/LobbyPage"
+import { PreGamePage } from "../pages/PreGamePage"
+import { ProfilePage } from "../pages/ProfilePage"
+import type { TestUser } from "./api"
+
+// One logged-in user in their own browser context, with every screen's page
+// object at hand: `alice.lobby.invite(bob.name)`, `alice.game.playWord(CAT)`.
+export class Player {
+  readonly lobby: LobbyPage
+  readonly preGame: PreGamePage
+  readonly game: GamePage
+  readonly end: GameEndPage
+  readonly profile: ProfilePage
+
+  constructor(
+    readonly user: TestUser,
+    readonly context: BrowserContext,
+    readonly page: Page
+  ) {
+    this.lobby = new LobbyPage(page)
+    this.preGame = new PreGamePage(page)
+    this.game = new GamePage(page)
+    this.end = new GameEndPage(page)
+    this.profile = new ProfilePage(page)
+  }
+
+  get name() {
+    return this.user.userName
+  }
+}

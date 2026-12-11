@@ -13,7 +13,9 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:desc": "node e2e/e2e_description_generator.js",
-    "e2e:stack": "node e2e/stack/start-stack.mts"
+    "e2e:stack": "node e2e/stack/start-stack.mts",
+    "test:e2e:smoke": "playwright test --grep @smoke",
+    "test:e2e:desc:check": "node e2e/check_diff_e2e_scheme.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",

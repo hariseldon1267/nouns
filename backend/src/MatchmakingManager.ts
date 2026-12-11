@@ -10,6 +10,11 @@ export default class MatchmakingManager {
     this.createPreGame = createPreGame
   }
 
+  // Snapshot of queued user ids, oldest first (read-only; for test inspection).
+  getQueue(): string[] {
+    return [...this.queue]
+  }
+
   isInQueue(userId: string): boolean {
     return this.queue.includes(userId)
   }
