@@ -48,7 +48,23 @@ async function adoptTokens(data: { accessToken?: string; refreshToken?: string }
 // Mint a new access token from the stored refresh token, rotating + persisting
 // the new refresh token the backend returns. Returns the access token, or null
 // when there's no valid session (also clears the dead refresh token).
-export async function refresh(): Promise<string | null> {
+// Single-flight: refresh tokens rotate on every use and the server treats a
+// replayed (already-rotated) token as theft, revoking the whole session. So
+// concurrent callers — app bootstrap, several API calls hitting 401 together, the
+// socket's auth callback — must share one in-flight refresh instead of each
+// sending the same token (the second would log the user out).
+let refreshInFlight: Promise<string | null> | null = null
+
+export function refresh(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = doRefresh().finally(() => {
+      refreshInFlight = null
+    })
+  }
+  return refreshInFlight
+}
+
+async function doRefresh(): Promise<string | null> {
   try {
     const stored = await getItem(REFRESH_KEY)
     if (!stored) {
