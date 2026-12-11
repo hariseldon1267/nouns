@@ -1,0 +1,97 @@
+# Handoff 1 — Coverage gaps
+
+Goal: cover the scenarios a reviewer of a QA portfolio expects and that the suite
+currently skips. Each section below is one spec file (or a `describe` in one) and
+can be done by a separate session. Read `README.md` in this folder and
+`e2e/README.md` first.
+
+Conventions recap: create users with `players.create(label)`, arrange state with
+`api`, act through page objects, assert visible outcomes; literal step titles;
+no `waitForTimeout`. New testIDs go on the React Native components in
+`mobile/src/...` (rendered as `data-testid`) and their locators in `e2e/pages/`.
+
+## A. Word validation failure paths — `specs/word-validation.spec.ts`  (highest value)
+
+Nothing currently tests a rejected move. Two layers produce errors:
+
+- **Client-side** (`validate()` in `mobile/src/game/game-context.tsx`), shown
+  without a server round-trip: "Word must be at least 2 letters long", "You must
+  place a new letter", "Must use the new letter you added", "Cannot use the same
+  letter twice", "Letters must be connected".
+- **Server-side** (`submit-word-failure` in `backend/src/WebSocketManager.ts`):
+  "Word not found", "Word already used", "Can't use starting word".
+
+The error appears in a toast (`wordError` in `mobile/src/app/game.tsx`, ~line
+264) that has **no testID** — add `testID="word-error"` and a
+`GamePage.expectError(text)` assertion. Use the scripted board
+(`support/board.ts`): e.g. place a letter and trace a non-word for "Word not
+found"; play CAT then try CAT again on the next own turn for "Word already used"
+(needs a second free cell — extend `SCRIPTED_GRID` or add a second scripted board
+rather than mutating the existing one, which other specs rely on); the starting
+word is random, so for "Can't use starting word" read it via `api.games()`
+(`startingWord`) or load a board whose middle row is a known word.
+
+Also assert the turn did **not** pass and the score didn't change after a
+rejection (the opponent still sees "Opponent's turn").
+
+A table-driven test (`for (const c of CASES) test(...)`) reads well here.
+
+## B. Authentication through the UI — `specs/auth.spec.ts`
+
+Every test logs in via the API. Cover the real forms (`mobile/src/app/login.tsx`,
+which has **no testIDs** — add them: email, password, username, submit, mode
+toggle, guest button, error text; and `register.tsx` for guest conversion):
+
+1. Log in with valid credentials → lobby shows the user name.
+2. Wrong password → error "Login failed. Check your email and password.", stays
+   on login.
+3. Register a new account (unique name via `uniqueName()` in `support/api.ts`) →
+   lands in the lobby.
+4. Registration validation: username too short / invalid chars / taken; email
+   taken. Messages come from `backend/src/routes/auth.ts`.
+5. Play as guest → lobby shows the guest banner.
+6. Guest → registered conversion via the banner (`/register`), keep-stats vs
+   fresh. Verify stats carried over.
+7. Logout returns to the login screen and a reload stays logged out.
+
+These need an **unauthenticated** context: add a `players.anonymous()` (or a
+`guestPage`) fixture that returns a plain page in a fresh context (still closed
+by the fixture). Keep the fast API login for every other spec.
+
+## C. Reconnect — `specs/reconnect.spec.ts`
+
+High-risk area for a socket app, untested. Mid-game, `alice.page.reload()` →
+she's back on the board with the same letters, scores, whose-turn and a running
+timer; Bob is unaffected. Also: reload during pre-game, and reload in the lobby
+with a pending sent invite (the `sent-invites` restore path in
+`WebSocketManager.ts` ~line 325) — Alice should still see "Cancel".
+The fixture's init script now only seeds the refresh token if none is stored, so
+reloads keep the rotated token (see `support/test.ts`).
+
+## D. Remaining flows (smaller; can share one session)
+
+- **Draw**: scores equal when the board fills. `api.fillGrid` hard-codes 45–42;
+  give it an optional `scores` parameter (default unchanged) and set e.g. 45–45,
+  then CAT/DOG → "Draw!" and rating change from `elo`… note `elo()` only models
+  win/loss — the backend's draw formula is `K * (0.5 - expected)`
+  (`WebSocketManager.ts` ~line 426); add a `eloDraw()` helper mirroring it.
+- **Pre-game cancel**: either player presses `back-to-lobby` → both return to the
+  lobby (`pre-game-cancelled`).
+- **Invite cancel**: Alice invites then cancels (`cancel-btn`) → Bob's Accept
+  disappears (`invite-cancelled`).
+- **Chat**: on the wide layout chat is inline (`chat-input` + Send). Alice sends,
+  Bob sees the bubble. (Phone layout uses a modal — cover in handoff 2's phone
+  project.)
+- **Keyboard shortcuts** (web): select a word, press Enter → submitted; Esc →
+  selection cleared. Regression guard for the bug where the focused cell ate the
+  Enter key (see `mobile/src/app/game.tsx`, capture-phase listener).
+- **Admin access control**: a regular user opening `/admin` is turned away; an
+  admin sees the dashboard. Needs a way to seed an admin — extend
+  `/api/test/seedUser` with an `isAdmin`/role flag (check `backend/models/User.ts`
+  and `makeAdmin.ts` for the field).
+
+## Done when
+
+Each new spec passes on all three browsers with `--repeat-each=5`, the generated
+description is committed, and `e2e/README.md`'s structure section lists the new
+files.
