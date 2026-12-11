@@ -656,4 +656,43 @@ describe('WebSocketManager - Invite Flow', () => {
       consoleLogSpy.mockRestore();
     });
   });
+
+  describe('createPreGame()', () => {
+    /**
+     * REGRESSION: game ids were `game-${Date.now()}`, so two games created in the
+     * same millisecond (two matches made at once) shared an id — the second
+     * overwrote the first, and one pair's "ready" landed on the other pair's game,
+     * leaving both stuck in pre-game. Found by running the e2e suite in parallel.
+     */
+    it('gives games created in the same millisecond distinct ids', async () => {
+      for (const [userId, socketId] of [['a', 's-a'], ['b', 's-b'], ['c', 's-c'], ['d', 's-d']]) {
+        onlineUsers.set(userId, socketId);
+      }
+      jest.spyOn(wsManager as any, 'getUserDetails').mockImplementation(async (id: any) => ({
+        id,
+        email: `${id}@test.com`,
+        userName: id,
+        rating: 1000
+      }));
+      const mockIo = (wsManager as any).getIoInstance();
+      mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+
+      try {
+        await Promise.all([
+          (wsManager as any).createPreGame('a', 'b'),
+          (wsManager as any).createPreGame('c', 'd')
+        ]);
+      } finally {
+        nowSpy.mockRestore();
+      }
+
+      const created = Object.values(games) as any[];
+      expect(created).toHaveLength(2);
+      expect(created.map((g) => [g.player1.id, g.player2.id]).sort()).toEqual([
+        ['a', 'b'],
+        ['c', 'd']
+      ]);
+    });
+  });
 });

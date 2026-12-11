@@ -1,5 +1,6 @@
 // backend/src/WebSocketManager.ts
 
+import { randomUUID } from "crypto"
 import { Server as SocketIOServer, Socket } from "socket.io"
 import { Server as HTTPServer } from "http"
 import User from "../models/User"
@@ -366,7 +367,9 @@ class WebSocketManager {
 
     if (!player1SocketId || !player2SocketId) return
 
-    const gameId = `game-${Date.now()}`
+    // Random, not time-based: two games created in the same millisecond (e.g. two
+    // matches made at once) would otherwise share an id and overwrite each other.
+    const gameId = `game-${randomUUID()}`
 
     const startingWord = (await getRandomWord()).toUpperCase()
     const gameGrid = Array.from({ length: 5 }, () => Array(5).fill(""))
