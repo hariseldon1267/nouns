@@ -10,6 +10,7 @@ import WebSocketManager from "./WebSocketManager"
 import { isAuthenticated } from "./middleware/auth"
 import { createAuthRouter } from "./routes/auth"
 import adminRouter from "./routes/admin"
+import { serveWebEnabled, testRoutesEnabled } from "./runtimeFlags"
 
 const passport = require("passport")
 const cookieParser = require("cookie-parser")
@@ -455,14 +456,20 @@ app.get("/api/word/:word", isAuthenticated, async (req: Request, res: Response) 
   }
 })
 
-// ========== TEST-ONLY ENDPOINTS (disabled in production) ==========
+// ========== TEST-ONLY ENDPOINTS (opt-in via ENABLE_TEST_ROUTES, never in production) ==========
 const testRouter = express.Router()
 
 testRouter.use((_req, res, next) => {
-  if (process.env.NODE_ENV === "production") {
+  if (!testRoutesEnabled()) {
     return res.status(404).send({ error: "Not found" })
   }
   next()
+})
+
+// Every live game (players incl. emails, grids, scores). Lets e2e helpers find a
+// player's game id. Was an unguarded /api/debug/games that leaked in production.
+testRouter.get("/games", (_req: Request, res: Response) => {
+  res.json(games)
 })
 
 testRouter.post("/deleteUser", async (req: Request, res: Response) => {
@@ -563,18 +570,15 @@ testRouter.post("/expireTurn", async (req: Request, res: Response) => {
 
 app.use("/api/test", testRouter)
 
-// DEBUGGING
-app.get("/api/debug/games", (req: Request, res: Response) => {
-  res.json(games)
-})
-
 // Serve the Expo web (React Native Web) static export. `expo export -p web`
 // outputs to mobile/dist with one HTML file per route plus hashed assets;
 // `extensions: ["html"]` lets /game resolve to game.html, and the catch-all falls
 // back to index.html so client-side routing still works on a hard refresh / deep
 // link. (Was frontend/out from the old Next.js export.)
-if (process.env.NODE_ENV === "production") {
-  const webRoot = path.join(__dirname, "../../../mobile/dist")
+// WEB_ROOT overrides the location (the default assumes the compiled
+// backend/dist/src layout).
+if (serveWebEnabled()) {
+  const webRoot = process.env.WEB_ROOT || path.join(__dirname, "../../../mobile/dist")
   app.use(express.static(webRoot, { extensions: ["html"] }))
 
   app.get("*", (req, res) => {
