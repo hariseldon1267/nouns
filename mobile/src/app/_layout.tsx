@@ -6,16 +6,29 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 
 import { AuthProvider, useAuth } from "@/auth/auth-context"
 import { GameProvider } from "@/game/game-context"
+import { COMPACT_MAX_WIDTH, useLayout, WIDE_MAX_WIDTH } from "@/hooks/use-layout"
 import { SocketProvider } from "@/net/socket-context"
 
-// The app is a phone-first layout. On a wide desktop browser its full-width rows
-// stretch and look broken, so on web we letterbox everything into a centered,
-// phone-width column with a subtle frame. No-op on native.
+// Routes that have a dedicated multi-column layout on wide screens. Every other
+// route only has the phone layout, so on web it stays letterboxed in a
+// phone-width column rather than stretching across a desktop browser.
+const WIDE_ROUTES = new Set(["index", "game"])
+// Routes whose wide layout fills the whole window edge to edge (no centered column).
+const FULL_BLEED_ROUTES = new Set(["login"])
+
+// On web, center the app on a dark backdrop. Wide-capable routes get a desktop-
+// width column once the window is past the breakpoint; the rest keep the
+// phone-width frame. No-op on native, so phones are unaffected.
 function AppFrame({ children }: { children: ReactNode }) {
+  const segments = useSegments()
+  const { isWide } = useLayout()
   if (Platform.OS !== "web") return <>{children}</>
+  const route = segments[0] ?? "index"
+  if (isWide && FULL_BLEED_ROUTES.has(route)) return <>{children}</>
+  const wide = isWide && WIDE_ROUTES.has(route)
   return (
     <View style={styles.webBackdrop}>
-      <View style={styles.webFrame}>{children}</View>
+      <View style={[styles.webFrame, { maxWidth: wide ? WIDE_MAX_WIDTH : COMPACT_MAX_WIDTH }]}>{children}</View>
     </View>
   )
 }
@@ -25,7 +38,6 @@ const styles = StyleSheet.create({
   webFrame: {
     flex: 1,
     width: "100%",
-    maxWidth: 460,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderColor: "#3f3f46",

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef } from "react"
-import { Dimensions, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import { scheduleOnRN } from "react-native-worklets"
 
@@ -15,6 +15,9 @@ interface GameBoardProps {
   onSelectCell: (row: number, column: number) => void
   onDragCell: (row: number, column: number) => void
   onPlaceLetter: (row: number, column: number, letter: string) => void
+  // Board edge length in px (the 5×5 grid fills it). Callers derive it from the
+  // window size so the board grows on wide screens.
+  size: number
 }
 
 // 5×5 board. Empty cells are TextInputs for placing the single new letter each
@@ -30,8 +33,12 @@ export default function GameBoard({
   isMyTurn,
   onSelectCell,
   onDragCell,
-  onPlaceLetter
+  onPlaceLetter,
+  size
 }: GameBoardProps) {
+  const cellSize = Math.floor(size / 5)
+  const fontSize = Math.round(cellSize * 0.32)
+  const cellDims = { width: cellSize, height: cellSize }
   const isSelected = (r: number, c: number) => selectedCells.some((cell) => cell.row === r && cell.column === c)
   const isHighlighted = (r: number, c: number) => highlightCells.some((cell) => cell.row === r && cell.column === c)
   const isNewLetter = (r: number, c: number) => lastNewLetterCell?.row === r && lastNewLetterCell?.column === c
@@ -54,12 +61,12 @@ export default function GameBoard({
         if (row < 0 || row > 4 || column < 0 || column > 4) return
         scheduleOnRN(dispatchDrag, row, column)
       }),
-    [dispatchDrag]
+    [dispatchDrag, cellSize]
   )
 
   return (
     <GestureDetector gesture={pan}>
-      <View style={styles.board} testID="game-grid">
+      <View style={[styles.board, { width: cellSize * 5 }]} testID="game-grid">
         {grid.map((row, r) => (
           <View key={r} style={styles.row}>
             {row.map((value, c) => {
@@ -73,7 +80,7 @@ export default function GameBoard({
                   <TextInput
                     key={c}
                     testID={`cell-${r}-${c}`}
-                    style={[styles.cell, styles.inputCell]}
+                    style={[styles.cell, cellDims, styles.inputCell, { fontSize }]}
                     maxLength={1}
                     autoCapitalize="characters"
                     autoCorrect={false}
@@ -93,6 +100,7 @@ export default function GameBoard({
                   testID={`cell-${r}-${c}`}
                   style={[
                     styles.cell,
+                    cellDims,
                     styles.filledCell,
                     highlight && styles.highlightCell,
                     selected && styles.selectedCell
@@ -100,7 +108,7 @@ export default function GameBoard({
                   onPress={() => (empty ? undefined : onSelectCell(r, c))}
                   disabled={empty}
                 >
-                  <Text style={[styles.cellText, (isNewLetter(r, c) || placed) && styles.newLetterText]}>{value}</Text>
+                  <Text style={[styles.cellText, { fontSize }, (isNewLetter(r, c) || placed) && styles.newLetterText]}>{value}</Text>
                 </Pressable>
               )
             })}
@@ -111,25 +119,19 @@ export default function GameBoard({
   )
 }
 
-const screenWidth = Dimensions.get("window").width
-const boardSize = Math.min(screenWidth - 32, 360)
-const cellSize = Math.floor(boardSize / 5)
-
 const styles = StyleSheet.create({
-  board: { width: cellSize * 5, alignSelf: "center" },
+  board: { alignSelf: "center" },
   row: { flexDirection: "row" },
   cell: {
-    width: cellSize,
-    height: cellSize,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#fff",
     alignItems: "center",
     justifyContent: "center"
   },
-  inputCell: { backgroundColor: "#d1d5db", color: "#000", fontWeight: "700", fontSize: 20, textAlign: "center" },
+  inputCell: { backgroundColor: "#d1d5db", color: "#000", fontWeight: "700", textAlign: "center" },
   filledCell: { backgroundColor: "#374151" },
   highlightCell: { backgroundColor: "#16a34a" },
   selectedCell: { backgroundColor: "#3b82f6" },
-  cellText: { color: "#fff", fontWeight: "700", fontSize: 20 },
+  cellText: { color: "#fff", fontWeight: "700" },
   newLetterText: { color: "#fde047" }
 })

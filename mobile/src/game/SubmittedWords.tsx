@@ -17,12 +17,20 @@ interface SubmittedWordsProps {
   player2: GamePlayer
   turnPlayerId: string | null
   wordDefinitions: Record<string, string>
+  // Wide layout: fill the sidebar width and show more rows before scrolling.
+  wide?: boolean
 }
 
 // RN port of frontend/components/SubmittedWords.tsx. Two score panels; the panel
 // for whoever's turn it is gets a green header. Words with a known definition are
 // tappable to show it.
-export default function SubmittedWords({ player1, player2, turnPlayerId, wordDefinitions }: SubmittedWordsProps) {
+export default function SubmittedWords({
+  player1,
+  player2,
+  turnPlayerId,
+  wordDefinitions,
+  wide = false
+}: SubmittedWordsProps) {
   const [selectedWord, setSelectedWord] = useState<string | null>(null)
 
   const open = (word: string) => {
@@ -30,13 +38,14 @@ export default function SubmittedWords({ player1, player2, turnPlayerId, wordDef
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, wide && styles.containerWide]}>
       <PlayerColumn
         testID="words-player1"
         player={player1}
         active={player1.id === turnPlayerId}
         definitions={wordDefinitions}
         onWord={open}
+        wide={wide}
       />
       <PlayerColumn
         testID="words-player2"
@@ -44,6 +53,7 @@ export default function SubmittedWords({ player1, player2, turnPlayerId, wordDef
         active={player2.id === turnPlayerId}
         definitions={wordDefinitions}
         onWord={open}
+        wide={wide}
       />
 
       <Modal visible={!!selectedWord} transparent animationType="fade" onRequestClose={() => setSelectedWord(null)}>
@@ -67,13 +77,15 @@ function PlayerColumn({
   active,
   definitions,
   onWord,
-  testID
+  testID,
+  wide
 }: {
   player: GamePlayer
   active: boolean
   definitions: Record<string, string>
   onWord: (word: string) => void
   testID: string
+  wide: boolean
 }) {
   const flag = player.country ? countryCodeToFlag(player.country) + " " : ""
   return (
@@ -85,7 +97,7 @@ function PlayerColumn({
         </Text>
         <Text style={[styles.headerScore, active && styles.headerNameActive]}>{player.score}</Text>
       </View>
-      <ScrollView style={styles.wordList}>
+      <ScrollView style={[styles.wordList, wide && styles.wordListWide]}>
         {player.words.length === 0 ? (
           <Text style={styles.empty}>No words yet</Text>
         ) : (
@@ -129,6 +141,7 @@ function PlayerColumn({
 
 const styles = StyleSheet.create({
   container: { flexDirection: "row", gap: 12, width: "100%", maxWidth: 360, alignSelf: "center" },
+  containerWide: { maxWidth: "100%" },
   column: { flex: 1 },
   header: {
     flexDirection: "row",
@@ -153,6 +166,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 8,
     backgroundColor: "#1f2937"
   },
+  wordListWide: { maxHeight: 260 },
   empty: { color: "#9ca3af", fontSize: 12, textAlign: "center", paddingVertical: 8 },
   wordRow: {
     flexDirection: "row",

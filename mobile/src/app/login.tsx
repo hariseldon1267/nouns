@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { useAuth } from "@/auth/auth-context"
+import { useLayout } from "@/hooks/use-layout"
 
 type Mode = "login" | "register"
 
@@ -20,6 +21,7 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null)
 
   const isRegister = mode === "register"
+  const { isWide } = useLayout()
 
   const submit = async () => {
     setError(null)
@@ -48,73 +50,153 @@ export default function LoginScreen() {
     }
   }
 
-  return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.content}>
-        <Text style={styles.title}>Wordy</Text>
-        <Text style={styles.subtitle}>{isRegister ? "Create an account" : "Log in"}</Text>
+  const form = (
+    <>
+      {/* Wide layout shows the brand in the hero panel, so the form gets a heading instead. */}
+      {isWide ? (
+        <Text style={styles.formHeading}>{isRegister ? "Create an account" : "Welcome back"}</Text>
+      ) : (
+        <>
+          <Text style={styles.title}>Wordy</Text>
+          <Text style={styles.subtitle}>{isRegister ? "Create an account" : "Log in"}</Text>
+        </>
+      )}
 
-        {isRegister ? (
-          <TextInput
-            style={styles.input}
-            placeholder="Username"
-            placeholderTextColor="#999"
-            autoCapitalize="none"
-            value={userName}
-            onChangeText={setUserName}
-            editable={!busy}
-          />
-        ) : null}
-
+      {isRegister ? (
         <TextInput
           style={styles.input}
-          placeholder="Email"
+          placeholder="Username"
           placeholderTextColor="#999"
           autoCapitalize="none"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
+          value={userName}
+          onChangeText={setUserName}
           editable={!busy}
         />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor="#999"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          editable={!busy}
-        />
+      ) : null}
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+      <TextInput
+        style={styles.input}
+        placeholder="Email"
+        placeholderTextColor="#999"
+        autoCapitalize="none"
+        keyboardType="email-address"
+        value={email}
+        onChangeText={setEmail}
+        editable={!busy}
+      />
+      <TextInput
+        style={styles.input}
+        placeholder="Password"
+        placeholderTextColor="#999"
+        secureTextEntry
+        value={password}
+        onChangeText={setPassword}
+        editable={!busy}
+      />
 
-        <Pressable style={[styles.button, busy && styles.buttonDisabled]} onPress={submit} disabled={busy}>
-          {busy ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>{isRegister ? "Register" : "Log in"}</Text>
-          )}
-        </Pressable>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        <Pressable
-          onPress={() => {
-            setError(null)
-            setMode(isRegister ? "login" : "register")
-          }}
-          disabled={busy}
-        >
-          <Text style={styles.link}>
-            {isRegister ? "Already have an account? Log in" : "Don't have an account? Register"}
-          </Text>
-        </Pressable>
+      <Pressable style={[styles.button, busy && styles.buttonDisabled]} onPress={submit} disabled={busy}>
+        {busy ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.buttonText}>{isRegister ? "Register" : "Log in"}</Text>
+        )}
+      </Pressable>
 
-        <View style={styles.divider} />
+      <Pressable
+        onPress={() => {
+          setError(null)
+          setMode(isRegister ? "login" : "register")
+        }}
+        disabled={busy}
+      >
+        <Text style={styles.link}>
+          {isRegister ? "Already have an account? Log in" : "Don't have an account? Register"}
+        </Text>
+      </Pressable>
 
-        <Pressable style={[styles.guestButton, busy && styles.buttonDisabled]} onPress={guest} disabled={busy}>
-          <Text style={styles.guestButtonText}>Play as guest</Text>
-        </Pressable>
+      <View style={styles.divider} />
+
+      <Pressable style={[styles.guestButton, busy && styles.buttonDisabled]} onPress={guest} disabled={busy}>
+        <Text style={styles.guestButtonText}>Play as guest</Text>
+      </Pressable>
+    </>
+  )
+
+  if (isWide) {
+    // Laptop/desktop: full-window split — a branded panel that explains the game
+    // on the left, the form on the right.
+    return (
+      <View style={styles.wideRoot}>
+        <View style={styles.hero}>
+          <View style={styles.heroInner}>
+            <Text style={styles.heroTitle}>Wordy</Text>
+            <Text style={styles.heroTagline}>A real-time word duel on a 5×5 grid.</Text>
+            <DemoBoard />
+            <View style={styles.heroPoints}>
+              <HeroPoint n="1" text="Add one letter to the board each turn." />
+              <HeroPoint n="2" text="Trace a word through adjacent letters that uses it." />
+              <HeroPoint n="3" text="Score a point per letter — 90 seconds a turn." />
+            </View>
+          </View>
+        </View>
+        <View style={styles.formPane}>
+          <View style={styles.formCard}>{form}</View>
+        </View>
       </View>
+    )
+  }
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.content}>{form}</View>
     </SafeAreaView>
+  )
+}
+
+// Static illustration for the wide hero: the starting word in the middle row, a
+// newly placed letter (yellow) and the word traced through it (green) — styled
+// like the real board in GameBoard.tsx.
+const DEMO_GRID = [
+  ["", "", "", "", ""],
+  ["S", "", "", "", ""],
+  ["W", "O", "R", "D", "Y"],
+  ["", "", "E", "", ""],
+  ["", "", "", "", ""]
+]
+const DEMO_PATH = new Set(["1-0", "2-0", "2-1", "2-2", "2-3"]) // S-W-O-R-D
+
+function DemoBoard() {
+  return (
+    <View style={styles.demoBoard}>
+      {DEMO_GRID.map((row, r) => (
+        <View key={r} style={styles.demoRow}>
+          {row.map((letter, c) => {
+            const inPath = DEMO_PATH.has(`${r}-${c}`)
+            return (
+              <View
+                key={c}
+                style={[styles.demoCell, letter ? styles.demoFilled : styles.demoEmpty, inPath && styles.demoPath]}
+              >
+                <Text style={[styles.demoLetter, r === 1 && c === 0 && styles.demoNew]}>{letter}</Text>
+              </View>
+            )
+          })}
+        </View>
+      ))}
+    </View>
+  )
+}
+
+function HeroPoint({ n, text }: { n: string; text: string }) {
+  return (
+    <View style={styles.heroPoint}>
+      <View style={styles.heroBullet}>
+        <Text style={styles.heroBulletText}>{n}</Text>
+      </View>
+      <Text style={styles.heroPointText}>{text}</Text>
+    </View>
   )
 }
 
@@ -131,5 +213,42 @@ const styles = StyleSheet.create({
   link: { color: "#208AEF", textAlign: "center", marginTop: 4 },
   divider: { height: 1, backgroundColor: "#eee", marginVertical: 8 },
   guestButton: { backgroundColor: "#555", padding: 14, borderRadius: 10, alignItems: "center" },
-  guestButtonText: { color: "#fff", fontWeight: "600", fontSize: 16 }
+  guestButtonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
+
+  // Wide (laptop/desktop) split layout
+  wideRoot: { flex: 1, flexDirection: "row", backgroundColor: "#fff" },
+  hero: { flex: 1, backgroundColor: "#0f172a", alignItems: "center", justifyContent: "center", padding: 48 },
+  heroInner: { maxWidth: 440, width: "100%", gap: 28 },
+  heroTitle: { color: "#fff", fontSize: 56, fontWeight: "800", letterSpacing: -1 },
+  heroTagline: { color: "#cbd5e1", fontSize: 20, marginTop: -16 },
+  heroPoints: { gap: 14 },
+  heroPoint: { flexDirection: "row", alignItems: "center", gap: 12 },
+  heroBullet: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#1e3a8a",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  heroBulletText: { color: "#bfdbfe", fontWeight: "700", fontSize: 13 },
+  heroPointText: { color: "#e2e8f0", fontSize: 16, flexShrink: 1 },
+  demoBoard: { alignSelf: "flex-start", borderRadius: 8, overflow: "hidden" },
+  demoRow: { flexDirection: "row" },
+  demoCell: {
+    width: 52,
+    height: 52,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  demoFilled: { backgroundColor: "#374151" },
+  demoEmpty: { backgroundColor: "#d1d5db" },
+  demoPath: { backgroundColor: "#16a34a" },
+  demoLetter: { color: "#fff", fontWeight: "700", fontSize: 20 },
+  demoNew: { color: "#fde047" },
+  formPane: { flex: 1, alignItems: "center", justifyContent: "center", padding: 48 },
+  formCard: { width: "100%", maxWidth: 380, gap: 12 },
+  formHeading: { fontSize: 28, fontWeight: "700", color: "#111", marginBottom: 12 }
 })

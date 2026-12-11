@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context"
 
 import { useAuth } from "@/auth/auth-context"
 import { useGame } from "@/game/game-context"
+import { useLayout } from "@/hooks/use-layout"
 import { countryCodeToFlag } from "@/lib/country"
 import { useLobby } from "@/lobby/use-lobby"
 import { useSocket } from "@/net/socket-context"
@@ -42,6 +43,8 @@ export default function LobbyScreen() {
     prevPhase.current = phase
   }, [phase, router])
 
+  const { isWide } = useLayout()
+
   const others = onlineUsers.filter((u) => u._id !== currentUserId)
 
   // Tell the server we're leaving so other players see us drop immediately. Without
@@ -53,84 +56,115 @@ export default function LobbyScreen() {
     logout()
   }
 
+  // Player stats — tap to open the profile screen
+  const statsCard = (
+    <Pressable testID="player-stats" style={styles.statsCard} onPress={() => router.push("/profile")}>
+      <View style={styles.nameRow}>
+        {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
+        <Text style={styles.name}>{userName || email}</Text>
+        <Text style={styles.chevron}>›</Text>
+      </View>
+      <View style={styles.statsRow}>
+        <Stat testID="stat-rating" label="Rating" value={stats.rating} color="#d4a017" />
+        <Stat testID="stat-wins" label="W" value={stats.wins} color="#2e7d32" />
+        <Stat testID="stat-losses" label="L" value={stats.losses} color="#c62828" />
+        <Stat testID="stat-draws" label="D" value={stats.draws} color="#555" />
+      </View>
+      <View style={styles.connRow}>
+        <View style={[styles.dot, { backgroundColor: connected ? "#2e7d32" : "#c62828" }]} />
+        <Text style={styles.connText}>{connected ? "Connected" : "Connecting…"}</Text>
+      </View>
+    </Pressable>
+  )
+
+  // Guest upsell — only in the lobby, mirrors the web banner
+  const guestBanner = isGuest ? (
+    <Pressable style={styles.guestBanner} onPress={() => router.push("/register")}>
+      <Text style={styles.guestBannerText}>
+        You're playing as a guest. <Text style={styles.guestBannerLink}>Sign up to save your progress →</Text>
+      </Text>
+    </Pressable>
+  ) : null
+
+  const findMatchControl = isSearching ? (
+    <View style={styles.searchingRow}>
+      <Text style={styles.searchingText}>Searching…</Text>
+      <Pressable testID="cancel-find-match" style={[styles.btn, styles.btnDanger]} onPress={cancelFindMatch}>
+        <Text style={styles.btnText}>Cancel</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <Pressable
+      testID="find-match"
+      style={[styles.btn, styles.btnSuccess, styles.findBtn, isWide && styles.findBtnWide]}
+      onPress={findMatch}
+      disabled={!connected}
+    >
+      <Text style={[styles.btnText, isWide && styles.findBtnWideText]}>Find Match</Text>
+    </Pressable>
+  )
+
+  const onlineUsersSection = (
+    <>
+      <Text testID="online-users-heading" style={[styles.sectionTitle, isWide && styles.sectionTitleWide]}>
+        Online Users
+      </Text>
+      {others.length === 0 ? (
+        <Text style={styles.empty}>No other players online right now.</Text>
+      ) : (
+        others.map((user) => (
+          <OnlineUserRow
+            key={user._id}
+            user={user}
+            waiting={!!waitingForResponse[user._id]}
+            received={!!receivedInvites[user._id]}
+            onInvite={() => invite(user._id)}
+            onAccept={() => acceptInvite(user._id)}
+            onCancel={() => cancelInvite(user._id)}
+          />
+        ))
+      )}
+    </>
+  )
+
+  const logoutButton = (
+    <Pressable testID="logout" style={[styles.btn, styles.btnNeutral]} onPress={handleLogout}>
+      <Text style={styles.btnText}>Log out{isGuest ? " (guest)" : ""}</Text>
+    </Pressable>
+  )
+
+  if (isWide) {
+    // Desktop: you + actions on the left, the player list on the right.
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.wideRow}>
+          <View style={styles.wideSide}>
+            {statsCard}
+            {guestBanner}
+            {findMatchControl}
+            <View style={{ flex: 1 }} />
+            {logoutButton}
+          </View>
+          <ScrollView style={styles.wideMain} contentContainerStyle={styles.wideMainContent}>
+            {onlineUsersSection}
+          </ScrollView>
+        </View>
+      </SafeAreaView>
+    )
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Player stats — tap to open the profile screen */}
-        <Pressable testID="player-stats" style={styles.statsCard} onPress={() => router.push("/profile")}>
-          <View style={styles.nameRow}>
-            {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
-            <Text style={styles.name}>{userName || email}</Text>
-            <Text style={styles.chevron}>›</Text>
-          </View>
-          <View style={styles.statsRow}>
-            <Stat testID="stat-rating" label="Rating" value={stats.rating} color="#d4a017" />
-            <Stat testID="stat-wins" label="W" value={stats.wins} color="#2e7d32" />
-            <Stat testID="stat-losses" label="L" value={stats.losses} color="#c62828" />
-            <Stat testID="stat-draws" label="D" value={stats.draws} color="#555" />
-          </View>
-          <View style={styles.connRow}>
-            <View style={[styles.dot, { backgroundColor: connected ? "#2e7d32" : "#c62828" }]} />
-            <Text style={styles.connText}>{connected ? "Connected" : "Connecting…"}</Text>
-          </View>
-        </Pressable>
-
-        {/* Guest upsell — only in the lobby, mirrors the web banner */}
-        {isGuest ? (
-          <Pressable style={styles.guestBanner} onPress={() => router.push("/register")}>
-            <Text style={styles.guestBannerText}>
-              You're playing as a guest. <Text style={styles.guestBannerLink}>Sign up to save your progress →</Text>
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {/* Find match */}
-        {isSearching ? (
-          <View style={styles.searchingRow}>
-            <Text style={styles.searchingText}>Searching…</Text>
-            <Pressable testID="cancel-find-match" style={[styles.btn, styles.btnDanger]} onPress={cancelFindMatch}>
-              <Text style={styles.btnText}>Cancel</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <Pressable
-            testID="find-match"
-            style={[styles.btn, styles.btnSuccess, styles.findBtn]}
-            onPress={findMatch}
-            disabled={!connected}
-          >
-            <Text style={styles.btnText}>Find Match</Text>
-          </Pressable>
-        )}
-
-        {/* Online users */}
-        <Text testID="online-users-heading" style={styles.sectionTitle}>
-          Online Users
-        </Text>
-        {others.length === 0 ? (
-          <Text style={styles.empty}>No other players online right now.</Text>
-        ) : (
-          others.map((user) => (
-            <OnlineUserRow
-              key={user._id}
-              user={user}
-              waiting={!!waitingForResponse[user._id]}
-              received={!!receivedInvites[user._id]}
-              onInvite={() => invite(user._id)}
-              onAccept={() => acceptInvite(user._id)}
-              onCancel={() => cancelInvite(user._id)}
-            />
-          ))
-        )}
+        {statsCard}
+        {guestBanner}
+        {findMatchControl}
+        {onlineUsersSection}
       </ScrollView>
 
       {/* Logout pinned to the bottom of the screen, not floating under the
           last online player. */}
-      <View style={styles.footer}>
-        <Pressable testID="logout" style={[styles.btn, styles.btnNeutral]} onPress={handleLogout}>
-          <Text style={styles.btnText}>Log out{isGuest ? " (guest)" : ""}</Text>
-        </Pressable>
-      </View>
+      <View style={styles.footer}>{logoutButton}</View>
     </SafeAreaView>
   )
 }
@@ -226,6 +260,19 @@ const styles = StyleSheet.create({
   btn: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   rowBtn: { paddingVertical: 8 },
   findBtn: { alignSelf: "center", paddingHorizontal: 28 },
+  findBtnWide: { alignSelf: "stretch", paddingVertical: 16 },
+  findBtnWideText: { fontSize: 18 },
+  sectionTitleWide: { marginTop: 0 },
+  wideRow: { flex: 1, flexDirection: "row" },
+  wideSide: {
+    width: 360,
+    padding: 24,
+    gap: 16,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightColor: "#374151"
+  },
+  wideMain: { flex: 1 },
+  wideMainContent: { padding: 24, gap: 12 },
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#374151" },
   btnText: { color: "#fff", fontWeight: "600" },
   btnPrimary: { backgroundColor: "#2563eb" },

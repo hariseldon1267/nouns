@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   KeyboardAvoidingView,
   Modal,
@@ -8,17 +8,19 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View
 } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { apiFetch } from "@/api/client"
-import { useAuth } from "@/auth/auth-context"
+import ChatPanel from "@/game/ChatPanel"
 import GameBoard from "@/game/GameBoard"
 import PreGameView from "@/game/PreGameView"
 import SubmittedWords from "@/game/SubmittedWords"
 import { useGame } from "@/game/game-context"
+import { useLayout, WIDE_MAX_WIDTH } from "@/hooks/use-layout"
+
+const SIDEBAR_WIDTH = 380
 
 const formatTime = (seconds: number) => {
   const m = Math.floor(seconds / 60)
@@ -32,7 +34,6 @@ const formatTime = (seconds: number) => {
 // frontend/pages/index.tsx.
 export default function GameScreen() {
   const router = useRouter()
-  const { currentUserId } = useAuth()
   const {
     phase,
     grid,
@@ -52,7 +53,6 @@ export default function GameScreen() {
     newLetterCell,
     word,
     lastSubmittedWord,
-    messages,
     unreadCount,
     chatOpen,
     selectCell,
@@ -62,22 +62,56 @@ export default function GameScreen() {
     submit,
     quit,
     returnToLobby,
-    sendChat,
     openChat,
     closeChat
   } = useGame()
 
   const [confirmQuit, setConfirmQuit] = useState(false)
-  const [messageInput, setMessageInput] = useState("")
   // Definition popup for the word currently being built (port of the web
   // ButtonContainer's clickable current word → /api/word/:word lookup).
   const [defWord, setDefWord] = useState<string | null>(null)
   const [defText, setDefText] = useState<string | null>(null)
 
-  const onSendChat = () => {
-    sendChat(messageInput)
-    setMessageInput("")
-  }
+  const { width, height, isWide } = useLayout()
+  // Phone: board fits the screen width (capped). Wide: as large as fits the window
+  // height and the space left beside the sidebar.
+  const boardSize = isWide
+    ? Math.floor(Math.min(height - 260, Math.min(width, WIDE_MAX_WIDTH) - SIDEBAR_WIDTH - 48, 600))
+    : Math.min(width - 32, 360)
+
+  // Wide screens show chat inline and always open — mark it open so incoming
+  // messages don't pile up as "unread"; close it again when shrinking back.
+  useEffect(() => {
+    if (!isWide) return
+    openChat()
+    return closeChat
+  }, [isWide, openChat, closeChat])
+
+  // Desktop keyboard shortcuts: Enter submits the word, Esc clears the selection.
+  // Ignored while typing in the chat box. Listens in the capture phase and stops
+  // the event: otherwise a just-clicked (focused) cell Pressable would treat Enter
+  // as a press and toggle itself out of the word before it's submitted.
+  const submitRef = useRef(submit)
+  submitRef.current = submit
+  const resetRef = useRef(resetSelection)
+  resetRef.current = resetSelection
+  useEffect(() => {
+    if (Platform.OS !== "web" || phase !== "inGame" || result || !isMyTurn) return
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.getAttribute?.("data-testid") === "chat-input") return
+      if (e.key === "Enter") {
+        e.preventDefault()
+        e.stopPropagation()
+        submitRef.current()
+      } else if (e.key === "Escape") {
+        e.stopPropagation()
+        resetRef.current()
+      }
+    }
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
+  }, [phase, result, isMyTurn])
 
   // The word shown in the box: the in-progress selection, or — once cleared —
   // the last word submitted in the game (visible to both players).
@@ -118,78 +152,113 @@ export default function GameScreen() {
     return <SafeAreaView style={styles.safe} />
   }
 
+  const topBar = (
+    <View style={[styles.topBar, isWide && { width: boardSize }]}>
+      {result ? (
+        <View style={{ width: 90 }} />
+      ) : (
+        <Pressable testID="quit-game" style={[styles.btn, styles.btnDanger]} onPress={() => setConfirmQuit(true)}>
+          <Text style={styles.btnText}>Quit</Text>
+        </Pressable>
+      )}
+      <Text style={styles.timer}>{result ? "" : formatTime(remainingTime)}</Text>
+      {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
+      {result || isWide ? (
+        <View style={{ width: 90 }} />
+      ) : (
+        <Pressable style={[styles.btn, styles.btnPrimary, styles.chatBtn]} onPress={openChat}>
+          <Text style={styles.btnText}>Chat</Text>
+          {unreadCount > 0 ? (
+            <View style={styles.unreadBadge}>
+              <Text style={styles.unreadText}>{unreadCount}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      )}
+    </View>
+  )
+
+  const turnText = <Text style={styles.turnText}>{isMyTurn ? "Your turn" : "Opponent's turn"}</Text>
+
+  const board = (
+    <GameBoard
+      grid={grid}
+      selectedCells={selectedCells}
+      newLetterCell={newLetterCell}
+      lastNewLetterCell={lastNewLetterCell}
+      highlightCells={highlightCells}
+      isMyTurn={isMyTurn}
+      onSelectCell={selectCell}
+      onDragCell={dragSelectCell}
+      onPlaceLetter={placeLetter}
+      size={boardSize}
+    />
+  )
+
+  const wordBar = (
+    <View style={[styles.wordBar, isWide && { maxWidth: boardSize }]}>
+      {isMyTurn ? (
+        <Pressable style={[styles.wordBtn, styles.btnDanger]} onPress={resetSelection}>
+          <Text style={styles.btnText}>✕</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.wordBtnSpacer} />
+      )}
+      <Pressable
+        testID="current-word"
+        style={styles.currentWordWrap}
+        onPress={lookUpCurrentWord}
+        disabled={wordToShow.length === 0}
+      >
+        <Text style={[styles.currentWord, wordToShow.length > 0 && styles.currentWordTappable]}>{wordToShow}</Text>
+      </Pressable>
+      {isMyTurn ? (
+        <Pressable testID="submit-word" style={[styles.wordBtn, styles.btnSuccess]} onPress={submit}>
+          <Text style={styles.btnText}>✓</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.wordBtnSpacer} />
+      )}
+    </View>
+  )
+
+  const submittedWords = (
+    <SubmittedWords
+      player1={player1}
+      player2={player2}
+      turnPlayerId={turnPlayerId}
+      wordDefinitions={wordDefinitions}
+      wide={isWide}
+    />
+  )
+
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.topBar}>
-          {result ? (
-            <View style={{ width: 90 }} />
-          ) : (
-            <Pressable testID="quit-game" style={[styles.btn, styles.btnDanger]} onPress={() => setConfirmQuit(true)}>
-              <Text style={styles.btnText}>Quit</Text>
-            </Pressable>
-          )}
-          <Text style={styles.timer}>{result ? "" : formatTime(remainingTime)}</Text>
-          {result ? (
-            <View style={{ width: 90 }} />
-          ) : (
-            <Pressable style={[styles.btn, styles.btnPrimary, styles.chatBtn]} onPress={openChat}>
-              <Text style={styles.btnText}>Chat</Text>
-              {unreadCount > 0 ? (
-                <View style={styles.unreadBadge}>
-                  <Text style={styles.unreadText}>{unreadCount}</Text>
-                </View>
-              ) : null}
-            </Pressable>
-          )}
+      {isWide ? (
+        // Desktop: board column on the left, words + always-open chat on the right.
+        <View style={styles.wideRow}>
+          <View style={styles.wideMain}>
+            {topBar}
+            {turnText}
+            {board}
+            {wordBar}
+          </View>
+          <View style={styles.wideSide}>
+            {submittedWords}
+            <View style={styles.sideChat}>
+              <ChatPanel />
+            </View>
+          </View>
         </View>
-
-        <Text style={styles.turnText}>{isMyTurn ? "Your turn" : "Opponent's turn"}</Text>
-
-        <GameBoard
-          grid={grid}
-          selectedCells={selectedCells}
-          newLetterCell={newLetterCell}
-          lastNewLetterCell={lastNewLetterCell}
-          highlightCells={highlightCells}
-          isMyTurn={isMyTurn}
-          onSelectCell={selectCell}
-          onDragCell={dragSelectCell}
-          onPlaceLetter={placeLetter}
-        />
-
-        <View style={styles.wordBar}>
-          {isMyTurn ? (
-            <Pressable style={[styles.wordBtn, styles.btnDanger]} onPress={resetSelection}>
-              <Text style={styles.btnText}>✕</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.wordBtnSpacer} />
-          )}
-          <Pressable
-            testID="current-word"
-            style={styles.currentWordWrap}
-            onPress={lookUpCurrentWord}
-            disabled={wordToShow.length === 0}
-          >
-            <Text style={[styles.currentWord, wordToShow.length > 0 && styles.currentWordTappable]}>{wordToShow}</Text>
-          </Pressable>
-          {isMyTurn ? (
-            <Pressable testID="submit-word" style={[styles.wordBtn, styles.btnSuccess]} onPress={submit}>
-              <Text style={styles.btnText}>✓</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.wordBtnSpacer} />
-          )}
-        </View>
-
-        <SubmittedWords
-          player1={player1}
-          player2={player2}
-          turnPlayerId={turnPlayerId}
-          wordDefinitions={wordDefinitions}
-        />
-      </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          {topBar}
+          {turnText}
+          {board}
+          {wordBar}
+          {submittedWords}
+        </ScrollView>
+      )}
 
       {/* Transient word error */}
       {wordError ? (
@@ -221,46 +290,10 @@ export default function GameScreen() {
       ) : null}
 
       {/* Chat */}
-      <Modal visible={chatOpen} transparent animationType="slide" onRequestClose={closeChat}>
+      <Modal visible={chatOpen && !isWide} transparent animationType="slide" onRequestClose={closeChat}>
         <KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={styles.chatCard}>
-            <View style={styles.chatHeader}>
-              <Text style={styles.chatTitle}>Chat</Text>
-              <Pressable onPress={closeChat}>
-                <Text style={styles.chatClose}>✕</Text>
-              </Pressable>
-            </View>
-            <ScrollView style={styles.chatMessages} contentContainerStyle={styles.chatMessagesContent}>
-              {messages.length === 0 ? (
-                <Text style={styles.chatEmpty}>No messages yet</Text>
-              ) : (
-                messages.map((msg, i) => {
-                  const mine = msg.senderId === currentUserId
-                  return (
-                    <View key={i} style={[styles.bubbleRow, mine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
-                      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-                        <Text style={styles.bubbleSender}>{msg.senderEmail}</Text>
-                        <Text style={styles.bubbleText}>{msg.message}</Text>
-                      </View>
-                    </View>
-                  )
-                })
-              )}
-            </ScrollView>
-            <View style={styles.chatInputRow}>
-              <TextInput
-                style={styles.chatInput}
-                value={messageInput}
-                onChangeText={setMessageInput}
-                placeholder="Type a message…"
-                placeholderTextColor="#9ca3af"
-                returnKeyType="send"
-                onSubmitEditing={onSendChat}
-              />
-              <Pressable style={[styles.btn, styles.btnPrimary]} onPress={onSendChat}>
-                <Text style={styles.btnText}>Send</Text>
-              </Pressable>
-            </View>
+            <ChatPanel onClose={closeChat} />
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -413,35 +446,15 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 16,
     padding: 16
   },
-  chatHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#374151",
-    paddingBottom: 10,
-    marginBottom: 10
+  wideRow: { flex: 1, flexDirection: "row" },
+  wideMain: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
+  wideSide: {
+    width: SIDEBAR_WIDTH,
+    padding: 16,
+    gap: 16,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: "#374151",
+    backgroundColor: "#0b0b0b"
   },
-  chatTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
-  chatClose: { color: "#9ca3af", fontSize: 18, fontWeight: "700" },
-  chatMessages: { flex: 1 },
-  chatMessagesContent: { gap: 8, paddingVertical: 4 },
-  chatEmpty: { color: "#9ca3af", textAlign: "center", marginTop: 16 },
-  bubbleRow: { flexDirection: "row" },
-  bubbleRowMine: { justifyContent: "flex-end" },
-  bubbleRowTheirs: { justifyContent: "flex-start" },
-  bubble: { maxWidth: "80%", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
-  bubbleMine: { backgroundColor: "#2563eb" },
-  bubbleTheirs: { backgroundColor: "#374151" },
-  bubbleSender: { color: "#d1d5db", fontSize: 11, marginBottom: 2 },
-  bubbleText: { color: "#fff", fontSize: 14 },
-  chatInputRow: { flexDirection: "row", gap: 8, alignItems: "center", paddingTop: 10 },
-  chatInput: {
-    flex: 1,
-    backgroundColor: "#1f2937",
-    color: "#fff",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10
-  }
+  sideChat: { flex: 1, minHeight: 0, backgroundColor: "#111827", borderRadius: 12, padding: 16 },
 })
