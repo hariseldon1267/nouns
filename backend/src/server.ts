@@ -11,6 +11,7 @@ import { isAuthenticated } from "./middleware/auth"
 import { createAuthRouter } from "./routes/auth"
 import adminRouter from "./routes/admin"
 import { serveWebEnabled, testRoutesEnabled } from "./runtimeFlags"
+import { logger } from "./logger"
 
 const passport = require("passport")
 const cookieParser = require("cookie-parser")
@@ -108,12 +109,9 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   // Combine both
   const allUsers = [...registeredUsers, ...guestUsers]
 
-  console.log("[GET ONLINE USERS] Returning:", {
-    totalAvailable: allUsers.length,
-    registeredCount: registeredUsers.length,
-    guestCount: guestUsers.length,
-    users: allUsers.map((u) => ({ id: u._id, email: u.email }))
-  })
+  logger.debug(
+    `[GET ONLINE USERS] ${allUsers.length} available (${registeredUsers.length} registered, ${guestUsers.length} guests)`
+  )
 
   res.json({ onlineUsers: allUsers })
 })
@@ -405,27 +403,20 @@ app.get("/api/passports", isAuthenticated, async (req: Request, res: Response) =
 
 // GAME STATE
 app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: Response) => {
-  console.log("Received request for /api/getCurrentGameState")
-
   if (!req.user || !(req.user as any)._id) {
-    console.log("No user ID found in request")
     return res.status(401).send({ error: "Unauthorized" })
   }
 
   const userId = (req.user as any)._id.toString()
-  console.log(`User ID: ${userId}`)
-
-  console.log("Current games:", JSON.stringify(games, null, 2))
 
   const gameEntry = Object.entries(games).find(
     ([, game]) => game.player1.id.toString() === userId || game.player2.id.toString() === userId
   )
-  console.log("Found game entry:", gameEntry)
+  logger.debug(`[GAME STATE] user ${userId}: ${gameEntry ? gameEntry[0] : "no active game"}`)
 
   if (gameEntry) {
     const [gameId, game] = gameEntry
     const sanitizedGame = sanitizeGame(game)
-    console.log("Sanitized game state:", JSON.stringify(sanitizedGame, null, 2))
     res.json({ game: { ...sanitizedGame, gameId } })
   } else {
     res.status(404).send({ error: "No active game found for this user." })
@@ -434,10 +425,8 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 
 // Helper function to remove circular references before emitting
 function sanitizeGame(game: any): any {
-  console.log("Sanitizing game state:", game)
   const sanitizedGame = { ...game }
   delete sanitizedGame.turnTimer
-  console.log("Sanitized game state:", sanitizedGame)
   return sanitizedGame
 }
 

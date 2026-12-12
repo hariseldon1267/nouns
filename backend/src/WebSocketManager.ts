@@ -12,6 +12,7 @@ import GuestManager from "./GuestManager"
 import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
+import { logger } from "./logger"
 
 // Placeholder pushed into a player's word list when their turn expires without a
 // submission, so the missed turn is visible instead of silently leaving a gap.
@@ -255,18 +256,13 @@ class WebSocketManager {
 
       // Combine and broadcast
       const allUsers = [...registeredUsers, ...guestUsers]
-      console.log("BROADCAST ONLINE USERS - Broadcasting to sockets:", {
-        totalOnline: onlineUserIds.length,
-        registeredCount: registeredUsers.length,
-        guestCount: guestUsers.length,
-        totalAvailable: allUsers.length,
-        userIds: onlineUserIds,
-        allUsers: allUsers.map((u) => ({ id: u._id, email: u.email }))
-      })
+      logger.debug(
+        `BROADCAST ONLINE USERS - ${onlineUserIds.length} online, ${allUsers.length} available (${registeredUsers.length} registered, ${guestUsers.length} guests)`
+      )
       onlineUsers.forEach((socketId) => {
         this.io.to(socketId).emit("online-users-update", { onlineUsers: allUsers })
       })
-      console.log("BROADCAST ONLINE USERS - Sent to", onlineUsers.size, "connected sockets")
+      logger.debug("BROADCAST ONLINE USERS - Sent to", onlineUsers.size, "connected sockets")
     } catch (error) {
       console.error("Error broadcasting online users:", error)
     }
@@ -362,9 +358,6 @@ class WebSocketManager {
     const player1Details = await this.getUserDetails(player1Id)
     const player2Details = await this.getUserDetails(player2Id)
 
-    console.log(`Player1 ${JSON.stringify(player1Details)}`)
-    console.log(`Player2 ${JSON.stringify(player2Details)}`)
-
     if (!player1Details || !player2Details) return
 
     const player1SocketId = onlineUsers.get(player1Id)
@@ -410,8 +403,7 @@ class WebSocketManager {
       messages: [],
       wordDefinitions: {}
     }
-    console.log("Created new game:", JSON.stringify(games[gameId]))
-    console.log("All games:", JSON.stringify(games))
+    logger.info(`Created game ${gameId}: ${player1Id} vs ${player2Id} (${Object.keys(games).length} live)`)
 
     // Calculate potential rating changes
     const kFactor = 32
@@ -491,8 +483,7 @@ class WebSocketManager {
     const { gameId, playerId } = data
     const game = games[gameId]
 
-    console.log(`player-ready emitted from FE - data is ${JSON.stringify(data)}`)
-    console.log(`player-ready emitted from FE - game is ${JSON.stringify(game)}`)
+    logger.debug(`player-ready: player ${playerId} in game ${gameId}`)
 
     if (!game) {
       console.error(`Game with ID ${gameId} not found.`)
@@ -575,7 +566,6 @@ class WebSocketManager {
       }
 
       const game = this.games[gameId]
-      console.log("Game fetched:", game)
 
       if (!game) {
         console.error(`Game with ID ${gameId} not found.`)
@@ -593,13 +583,10 @@ class WebSocketManager {
         return
       }
 
-      console.log("Valid turn. Checking word existence.")
-      console.log("Word to validate:", word)
-      console.log("Word lowercase:", word.toLowerCase())
 
       // Check if the word exists in the database
       const wordExists = await Word.findOne({ word: word.toLowerCase() })
-      console.log("Word exists:", wordExists)
+      logger.debug(`submit-word: "${word}" in game ${gameId} ${wordExists ? "found" : "not found"} in dictionary`)
 
       if (!wordExists) {
         console.error("Word not found.")
@@ -664,9 +651,6 @@ class WebSocketManager {
       // Get socket IDs for both players
       const player1SocketId = onlineUsers.get(game.player1.id)
       const player2SocketId = onlineUsers.get(game.player2.id)
-
-      // Log the game state before broadcasting
-      console.log("Updated game state:", this.sanitizeGame(game))
 
       // Broadcast updated game state to both players
       if (player1SocketId) {
