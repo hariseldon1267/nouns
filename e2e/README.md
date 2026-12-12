@@ -18,7 +18,9 @@ runs [`e2e/stack/start-stack.mts`](stack/start-stack.mts), which:
    41k-word dictionary (with definitions) from
    [`data/dictionary.json.gz`](data/dictionary.json.gz). Your dev
    database is never touched.
-3. **Starts the backend** on `http://localhost:4100` against that database, serving
+3. **Compiles and starts the backend** (`tsc` → `backend/dist`, then
+   `node dist/src/server.js`, exactly as production runs it; a type error fails
+   the stack) on `http://localhost:4100` against that database, serving
    the web build **same-origin** (like production) with the test-only
    `/api/test/*` routes enabled (`ENABLE_TEST_ROUTES=true`).
 

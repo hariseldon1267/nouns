@@ -6,8 +6,9 @@
 //      static bundle production serves. Skip with E2E_SKIP_WEB_BUILD=1.
 //   2. Starts a throwaway in-memory MongoDB (mongodb-memory-server) — never your
 //      dev database — and seeds the word dictionary from e2e/data.
-//   3. Starts the backend against it, serving the web build same-origin (like
-//      production) with the test-only /api/test/* routes switched on.
+//   3. Compiles the backend (`tsc` → backend/dist) and runs the compiled server,
+//      exactly as production does, against that database: serving the web build
+//      same-origin with the test-only /api/test/* routes switched on.
 //
 // Everything is torn down on SIGINT/SIGTERM, or if the backend dies.
 
@@ -55,6 +56,14 @@ function buildWeb() {
   if (res.status !== 0) throw new Error(`expo export failed (exit ${res.status})`)
 }
 
+// Compile the backend the way production does (`npm run build` = tsc). This also
+// type-checks it, so a type error fails the stack, as it would fail a deploy.
+function buildBackend() {
+  log("building backend (tsc)…")
+  const res = spawnSync(path.join(BACKEND, "node_modules/.bin/tsc"), { cwd: BACKEND, stdio: "inherit" })
+  if (res.status !== 0) throw new Error(`backend build failed (exit ${res.status})`)
+}
+
 async function seedDictionary(uri: string) {
   // Use the backend's own mongoose install, so there's one driver version.
   const requireFromBackend = createRequire(path.join(BACKEND, "package.json"))
@@ -75,13 +84,14 @@ async function seedDictionary(uri: string) {
 
 async function main() {
   buildWeb()
+  buildBackend()
 
   mongo = await MongoMemoryServer.create()
   const uri = mongo.getUri(DB_NAME)
   log(`in-memory MongoDB at ${uri}`)
   await seedDictionary(uri)
 
-  backend = spawn(path.join(BACKEND, "node_modules/.bin/ts-node"), ["--transpile-only", "src/server.ts"], {
+  backend = spawn(process.execPath, ["dist/src/server.js"], {
     cwd: BACKEND,
     stdio: "inherit",
     env: {
