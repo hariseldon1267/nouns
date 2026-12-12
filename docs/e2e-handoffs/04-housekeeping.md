@@ -2,26 +2,32 @@
 
 Small, independent items. Read `README.md` in this folder first.
 
-- **Backend logs leak and slow down**: `GET /api/getCurrentGameState` logs
-  `JSON.stringify(games, null, 2)` (every live game, including emails) on each
-  request, and `createPreGame`/`handlePlayerReady` log whole game objects
-  (`backend/src/server.ts` ~line 418, `WebSocketManager.ts` ~lines 413–414, 495).
-  Remove or reduce to ids; consider a log level env var.
-- **Backend CI uses Node 18** (`.github/workflows/test.yml`), which is end-of-life;
-  the e2e workflow uses 24. Align (and check `yarn test` still passes).
-- **`mobile/` has no tracked lockfile** (`**/package-lock.json` is gitignored at
-  the root, but the root `package-lock.json` *is* tracked). CI does
-  `npm install` in `mobile/` unpinned — builds aren't reproducible. Decide on one
-  package manager per package and commit its lockfile; switch CI to `npm ci` /
-  `yarn --frozen-lockfile`.
-- **E2E stack runs the backend via `ts-node --transpile-only`.** Production runs
-  the compiled `dist/`. Consider `npm run build` + `node dist/src/server.js` in
-  `start-stack.mts` for full production parity (watch `WEB_ROOT`, already
-  env-driven).
-- **Unused test endpoint**: `POST /api/test/deleteUser` has no caller since tests
-  use unique users. Keep only if handoff 1 needs it; otherwise remove.
-- **ESLint for tests**: add `eslint-plugin-playwright` (flags missing `await`,
-  `waitForTimeout`, conditional expects) and run it in CI.
+## Done (Dec 2026, commits `cfc6bca` … `84689a6`)
+
+- **Backend logs**: whole game/user objects (emails included) are no longer
+  logged; ids and counts only, via `backend/src/logger.ts` with
+  `LOG_LEVEL=debug|info|warn|error|silent` (default: info in production, debug
+  elsewhere).
+- **Backend CI on Node 24** (`.github/workflows/test.yml`), same as e2e.
+- **Lockfiles**: one package manager per package. Root and `backend/` use yarn
+  (Yarn 1 `yarn.lock`); `mobile/` uses npm and its `package-lock.json` is now
+  tracked (gitignore exception). The duplicate root `package-lock.json` was
+  untracked. E2E CI installs mobile with `npm ci`. Locally, plain `yarn` resolves
+  to Yarn 4 through corepack and rejects the v1 lockfile: use
+  `npx yarn@1.22.22 …` to change root/backend deps.
+- **E2E stack runs the compiled backend** (`tsc` → `node dist/src/server.js`).
+- **`POST /api/test/deleteUser` removed** (no callers).
+- **ESLint for tests**: `npm run lint:e2e` (tsc + `eslint-plugin-playwright`),
+  run in e2e CI.
+
+## Remaining
+
+- **Production build ignores the lockfiles.** The root `build` script (what
+  Render runs) does `rm -rf node_modules package-lock.json && npm install` in
+  `mobile/` and `backend/`, so deploys still resolve dependencies fresh. Switch
+  to `npm ci` in `mobile/` and `yarn install --frozen-lockfile` in `backend/`.
+  This changes the deploy, so the owner should sign off and watch the next one.
 - **Legacy Next.js `frontend/`** is still in the repo and built by
   `build:legacy-frontend`. Owner's call whether to delete it now that the Expo
-  web app is the only frontend.
+  web app is the only frontend. It still has both `yarn.lock` and
+  `package-lock.json` tracked.

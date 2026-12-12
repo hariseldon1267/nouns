@@ -37,7 +37,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 | 1 | [01-coverage-gaps.md](01-coverage-gaps.md) | New scenarios: failure paths, auth UI, reconnect, draw, cancels, chat, keyboard, admin | L — split across sessions by section |
 | 2 | [02-phone-visual-a11y.md](02-phone-visual-a11y.md) | Phone-viewport project, visual snapshots, axe accessibility checks | M |
 | 3 | [03-parallel-stress-flakes.md](03-parallel-stress-flakes.md) | Flakes that appear only at ≥4 workers — investigate app-side causes | M, investigative |
-| 4 | [04-housekeeping.md](04-housekeeping.md) | Smaller cleanups found along the way | S |
+| 4 | [04-housekeeping.md](04-housekeeping.md) | Smaller cleanups: mostly done; deploy lockfiles + legacy frontend left (owner calls) | S |
 
 Suggested order: 1 (auth UI + failure paths first — the most visible gaps), 2,
 then 3 and 4. They are independent; 1's sections can run in parallel sessions as
