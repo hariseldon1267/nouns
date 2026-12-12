@@ -37,7 +37,7 @@ jobs:
 
       - name: Install web app dependencies
         working-directory: ./mobile
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       # e2e/parsed_e2e_description.md is a readable summary of every scenario,
       # generated from the specs. Fail if a spec changed without regenerating it.

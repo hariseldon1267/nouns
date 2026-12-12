@@ -8,7 +8,10 @@ frontend/.next/
 backend/.env
 .DS_Store
 *.log
+# One package manager per package: root, backend use yarn (yarn.lock);
+# mobile uses npm, so its lockfile is the one package-lock.json we track.
 **/package-lock.json
+!/mobile/package-lock.json
 **/.package-lock.json
 .serena
 
