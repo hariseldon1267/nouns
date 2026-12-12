@@ -212,7 +212,6 @@ stack switches it on.
 - `GET /api/test/games` — every live game (`api.gameIdFor`, `api.fillGrid`).
 - `GET /api/test/matchmaking` — user ids in the Find Match queue (`api.matchmakingQueue`).
 - `POST /api/test/seedUser` — upsert a user (`api.seedUser`); returns `userId`.
-- `POST /api/test/deleteUser` — delete a user.
 - `POST /api/test/updateGameState` — overwrite an active game's state (`api.fillGrid`).
 - `POST /api/test/expireTurn` `{ gameId }` — force the current turn to expire
   instead of waiting out the 90s timer (`api.expireTurn`).
