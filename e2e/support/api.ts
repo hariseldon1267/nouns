@@ -21,7 +21,16 @@ export function uniqueName(label: string) {
   return `${label.slice(0, 13)}_${suffix}`
 }
 
-async function ok<T = any>(res: Awaited<ReturnType<APIRequestContext["get"]>>, what: string): Promise<T> {
+// Shapes of the backend responses the suite reads (only the fields it uses).
+interface GamePlayer {
+  id: string
+  email: string
+  score: number
+  [field: string]: unknown
+}
+type LiveGames = Record<string, { player1: GamePlayer; player2: GamePlayer }>
+
+async function ok<T = unknown>(res: Awaited<ReturnType<APIRequestContext["get"]>>, what: string): Promise<T> {
   if (!res.ok()) throw new Error(`${what} failed: ${res.status()} ${await res.text()}`)
   return res.json()
 }
@@ -41,7 +50,10 @@ export class TestApi {
       password: DEFAULT_PASSWORD,
       rating: opts.rating ?? DEFAULT_RATING
     }
-    const body = await ok(await this.request.post(`${API_URL}/api/test/seedUser`, { data: user }), "seedUser")
+    const body = await ok<{ userId: string }>(
+      await this.request.post(`${API_URL}/api/test/seedUser`, { data: user }),
+      "seedUser"
+    )
     return { ...user, id: String(body.userId) }
   }
 
@@ -50,13 +62,16 @@ export class TestApi {
   async register(context: BrowserContext, label: string): Promise<TestUser> {
     const userName = uniqueName(label)
     const data = { email: `${userName}@e2e.test`, userName, password: DEFAULT_PASSWORD }
-    const body = await ok(await context.request.post(`${API_URL}/register`, { data }), `register ${userName}`)
+    const body = await ok<{ user?: { _id?: string; id?: string } }>(
+      await context.request.post(`${API_URL}/register`, { data }),
+      `register ${userName}`
+    )
     return { ...data, id: String(body.user?._id ?? body.user?.id), rating: DEFAULT_RATING }
   }
 
   // Logs in and returns the refresh token (what the web app keeps in localStorage).
   async refreshTokenFor(context: BrowserContext, user: TestUser): Promise<string> {
-    const body = await ok(
+    const body = await ok<{ refreshToken?: string }>(
       await context.request.post(`${API_URL}/login`, { data: { email: user.email, password: user.password } }),
       `login ${user.email}`
     )
@@ -64,7 +79,7 @@ export class TestApi {
     return body.refreshToken
   }
 
-  async games(): Promise<Record<string, any>> {
+  async games(): Promise<LiveGames> {
     return ok(await this.request.get(`${API_URL}/api/test/games`), "list games")
   }
 
@@ -100,7 +115,10 @@ export class TestApi {
 
   // User ids waiting in the Find Match queue, oldest first.
   async matchmakingQueue(): Promise<string[]> {
-    const body = await ok(await this.request.get(`${API_URL}/api/test/matchmaking`), "matchmaking queue")
+    const body = await ok<{ queue: string[] }>(
+      await this.request.get(`${API_URL}/api/test/matchmaking`),
+      "matchmaking queue"
+    )
     return body.queue
   }
 }

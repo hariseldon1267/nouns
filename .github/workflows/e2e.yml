@@ -44,6 +44,11 @@ jobs:
       - name: Check the generated scenario list is up to date
         run: npm run test:e2e:desc:check
 
+      # Type-check + ESLint (eslint-plugin-playwright) over the suite: catches
+      # un-awaited actions/assertions, sleeps and conditional expects.
+      - name: Lint e2e code
+        run: npm run lint:e2e
+
       - name: Cache MongoDB binary
         uses: actions/cache@v4
         with:

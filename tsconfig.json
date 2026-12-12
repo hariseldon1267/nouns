@@ -1,0 +1,14 @@
+{
+  // Type-checks and lints the e2e suite only; backend/ and mobile/ have their own.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["e2e/**/*.ts", "e2e/**/*.mts", "playwright.config.ts"]
+}

@@ -216,6 +216,14 @@ stack switches it on.
 - `POST /api/test/expireTurn` `{ gameId }` — force the current turn to expire
   instead of waiting out the 90s timer (`api.expireTurn`).
 
+## Linting
+
+`npm run lint:e2e` type-checks the suite (root `tsconfig.json`, strict) and runs
+ESLint with `eslint-plugin-playwright` (`eslint.config.mjs`). It fails on
+un-awaited actions/assertions, `waitForTimeout`, conditionals in tests and
+leftover `.only`/`.skip`. Page-object methods named `expect*()` count as
+assertions. CI runs it before the tests.
+
 ## Generated test description
 
 `npm run test:e2e:desc` regenerates `parsed_e2e_description.md` from the specs —
