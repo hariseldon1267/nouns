@@ -2,11 +2,13 @@ import React, { createContext, ReactNode, useContext, useEffect, useMemo, useSta
 
 import {
   apiFetch,
+  getGuestToken,
   login as apiLogin,
   logout as apiLogout,
   refresh,
   register as apiRegister,
-  registerGuest as apiRegisterGuest
+  registerGuest as apiRegisterGuest,
+  setAccessToken
 } from "@/api/client"
 import { clearGuestData, createGuest, getGuestData, GuestData } from "@/lib/guestStorage"
 
@@ -83,6 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }))
   }
 
+  // Guests hold a signed guest token as their access token, so REST calls that
+  // accept guests (e.g. /api/getCurrentGameState for reconnecting) are
+  // authenticated as them. Without it a guest's calls all 401.
+  const startGuestSession = async (guest: GuestData): Promise<void> => {
+    setAccessToken(await getGuestToken(guest.guestId))
+    applyGuest(guest)
+  }
+
   const applyGuest = (guest: GuestData): void => {
     setState((s) => ({
       ...s,
@@ -109,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await loadRegisteredUser()
       } else {
         const guest = await getGuestData()
-        if (guest) applyGuest(guest)
+        if (guest) await startGuestSession(guest)
       }
       setState((s) => ({ ...s, ready: true }))
     })()
@@ -162,7 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       playAsGuest: async () => {
         const guest = (await getGuestData()) || (await createGuest())
-        applyGuest(guest)
+        await startGuestSession(guest)
       },
       logout: async () => {
         await apiLogout()

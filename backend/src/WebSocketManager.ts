@@ -36,7 +36,13 @@ interface Game {
   startingWord: string
   messages: ChatMessage[]
   wordDefinitions: Record<string, string>
+  // Rating each player stands to gain or lose, shown in the pre-game lobby.
+  // Kept on the game so a player who reloads during pre-game sees it again.
+  ratingChanges?: RatingChanges
 }
+
+type RatingOutcomes = { win: number; draw: number; loss: number }
+type RatingChanges = { player1: RatingOutcomes; player2: RatingOutcomes }
 
 interface Player {
   id: string
@@ -282,9 +288,9 @@ class WebSocketManager {
       console.log(`Cleared disconnect timeout for user ID ${userId}`)
     }
 
-    // Skip invite restoration and game reconnection for guests
+    // Guest bookkeeping (guests have no DB record). Reconnect handling below
+    // (invites, matchmaking, game clock) applies to guests and users alike.
     if (userId.startsWith("guest-")) {
-      console.log("Guest user connected, skipping invite restoration and DB operations")
       // Store guest rating if provided
       if (guestRating !== undefined) {
         this.guestManager.setRating(userId, guestRating)
@@ -301,12 +307,6 @@ class WebSocketManager {
       }
       // Update last activity timestamp
       this.guestManager.updateActivity(userId)
-      // Restore matchmaking queue state
-      if (this.matchmakingManager.isInQueue(userId)) {
-        socket.emit("searching-for-match")
-      }
-      this.broadcastOnlineUsers()
-      return
     }
 
     const receivedInvites = this.inviteManager.getPendingInvites(userId)
@@ -408,7 +408,7 @@ class WebSocketManager {
     const player1Expected = calculateEloExpectedScore(player1Rating, player2Rating)
     const player2Expected = calculateEloExpectedScore(player2Rating, player1Rating)
 
-    const ratingChanges = {
+    const ratingChanges: RatingChanges = {
       player1: {
         win: Math.round(kFactor * (1 - player1Expected)),
         draw: Math.round(kFactor * (0.5 - player1Expected)),
@@ -420,6 +420,7 @@ class WebSocketManager {
         loss: Math.round(kFactor * (0 - player2Expected))
       }
     }
+    games[gameId].ratingChanges = ratingChanges
 
     // Notify player 1
     this.io.to(player1SocketId).emit("pre-game", {

@@ -218,6 +218,40 @@ describe('WebSocketManager - Connection', () => {
       // Verify guest stats are accessible (activity was set during connection)
       expect(wsManager.getGuestRating(guestId)).toBe(1100);
     });
+
+    /**
+     * TEST: A guest who reconnects mid-game gets the turn clock back
+     *
+     * Reconnect handling used to be skipped for guests entirely, so a guest who
+     * reloaded during a game came back without a running timer. Guests and
+     * registered users now share the same reconnect path.
+     */
+    it('should restore the turn timer for a guest reconnecting mid-game', () => {
+      const guestId = 'guest-reload';
+      games['game-1'] = {
+        player1: { id: guestId },
+        player2: { id: 'user-2' }
+      } as any;
+      (wsManager as any).timerManager.getRemainingTime = jest.fn().mockReturnValue(42000);
+      const mockSocket = createMockSocket('socket-4');
+
+      (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 1000 });
+
+      expect(mockSocket.emit).toHaveBeenCalledWith('timer-start', { duration: 42000 });
+    });
+
+    /**
+     * TEST: A guest who reconnects in the lobby still sees the invite they sent
+     */
+    it('should restore sent invites for a reconnecting guest', () => {
+      const guestId = 'guest-inviter';
+      (wsManager as any).inviteManager.getSentInvites = jest.fn().mockReturnValue(['user-2']);
+      const mockSocket = createMockSocket('socket-5');
+
+      (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 1000 });
+
+      expect(mockSocket.emit).toHaveBeenCalledWith('sent-invites', { sentInviteUserIds: ['user-2'] });
+    });
   });
 
   describe('broadcastOnlineUsers()', () => {

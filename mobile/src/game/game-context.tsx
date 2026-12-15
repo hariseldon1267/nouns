@@ -308,14 +308,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [stopTimer])
 
-  // ---- Reconnect to an in-progress game ----
-  // On (re)connect, ask the backend whether this user is mid-game and, if so,
-  // drop straight into it. Registered users only — the endpoint keys off the
-  // authenticated user id, and guests have no Bearer token (matches the web app,
-  // which silently 401s for guests). The timer resumes via the `timer-start` the
-  // server re-emits on `user-connected`.
+  // ---- Reconnect to a game in progress ----
+  // On (re)connect, ask the backend whether this user is in a game and, if so,
+  // return to it: the pre-game lobby if both players haven't readied up yet,
+  // otherwise the board. Works for guests too (their guest token is the access
+  // token, see auth-context). The timer resumes via the `timer-start` the server
+  // re-emits on `user-connected`.
   useEffect(() => {
-    if (!socket || !currentUserId || isGuest) return
+    if (!socket || !currentUserId) return
 
     let cancelled = false
     const restore = async () => {
@@ -327,6 +327,24 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (cancelled || !data.game || phaseRef.current !== "idle") return
         const game = data.game
         setGameId(game.gameId)
+        setResult(null)
+        setEndReason(null)
+
+        // A game exists from the moment an invite is accepted; it only starts
+        // once both players are ready.
+        if (!(game.player1.isReady && game.player2.isReady)) {
+          const opponent = game.player1.id === currentUserId ? game.player2 : game.player1
+          setPlayer1(playerFrom(game.player1))
+          setPlayer2(playerFrom(game.player2))
+          setRatingChanges(game.ratingChanges ?? null)
+          setOpponentReady(!!opponent.isReady)
+          setRatingChange(0)
+          setGrid(emptyGrid())
+          resetTurnInput()
+          setPhase("preGame")
+          return
+        }
+
         setGrid(game.gameGrid)
         setTurnPlayerId(game.turn)
         setPlayer1(playerFrom(game.player1))
@@ -337,8 +355,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setMessages(game.messages ?? [])
         setUnreadCount(0)
         setChatOpen(false)
-        setResult(null)
-        setEndReason(null)
         resetTurnInput()
         setPhase("inGame")
       } catch {
@@ -352,7 +368,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelled = true
       socket.off("connect", restore)
     }
-  }, [socket, currentUserId, isGuest, resetTurnInput])
+  }, [socket, currentUserId, resetTurnInput])
 
   // ---- Selection / letter placement (ported from index.tsx) ----
   // `word` is fully derived from the selected path; keep it in sync here so the
