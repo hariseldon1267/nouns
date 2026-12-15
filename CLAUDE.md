@@ -76,6 +76,7 @@ frontend/
 - The server validates every move against its own grid (`backend/src/moveValidation.ts`): one new letter in an empty cell, an orthogonal chain of cells through it, word letters matching the board. The client's `gameGrid` is ignored.
 - Privacy: anything sent about *another* player goes through the allow-lists in `backend/src/publicPayloads.ts` (`toPublicGame`, `toPublicOnlineUser`): names, never emails. Only a player's own email reaches their client (`/api/currentUserData`) and the admin page.
 - Score = word length
+- Ratings: Elo with K = 32 (`backend/src/elo.ts`), draws included: a draw moves the lower-rated player up and the higher-rated one down by the same amount (nothing between equal ratings). The pre-game preview and the real result use the same function, so they always agree.
 - Game ends when grid is full
 - Turn timer: 90 seconds, auto-switches on timeout
 

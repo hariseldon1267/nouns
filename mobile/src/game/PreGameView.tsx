@@ -96,7 +96,7 @@ function Change({ label, value }: { label: string; value: number }) {
   return (
     <View style={styles.change}>
       <Text style={styles.changeLabel}>{label}</Text>
-      <Text style={[styles.changeValue, { color }]}>
+      <Text testID={`rating-change-${label.toLowerCase()}`} style={[styles.changeValue, { color }]}>
         {value > 0 ? "+" : ""}
         {value}
       </Text>

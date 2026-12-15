@@ -122,6 +122,12 @@ Spec: e2e/specs/game-end.spec.ts:
       3. Both players see a draw with no rating change
       4. Back in the lobby, both players have one draw
 
+    Test: A draw against a stronger player gains rating, and matches the pre-game preview
+      1. Alice invites Bob and the pre-game shows each their possible changes
+      2. They play the scripted board to a 48-48 draw
+      3. Alice gains and Bob loses the same amount, as previewed
+      4. Back in the lobby, both have one draw and their new ratings
+
 Spec: e2e/specs/invite-game.spec.ts:
 
   Describe: Playing a game by invitation

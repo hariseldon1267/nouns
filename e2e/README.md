@@ -149,7 +149,7 @@ e2e/
 │   ├── flows.ts               # shared journeys (startGameByInvite, playScriptedGame, …)
 │   ├── board.ts               # the scripted board + the CAT/DOG words played on it
 │   ├── traffic.ts             # records what a page receives (Socket.io frames + XHR bodies)
-│   └── elo.ts                 # expected rating changes (mirrors the backend formula)
+│   └── elo.ts                 # expected rating changes: wins, draws, pre-game preview (independent copy of backend/src/elo.ts)
 ├── pages/                     # page objects: locators + actions + assertions
 │   ├── LobbyPage.ts  PreGamePage.ts  GamePage.ts  GameEndPage.ts  ProfilePage.ts
 │   ├── LoginPage.ts  SignUpPage.ts   # login/register/guest + guest sign-up
@@ -205,7 +205,7 @@ Rules of thumb:
   the page objects.
 - **No fixed sleeps.** To assert something *didn't* happen, check server state
   (`expect.poll(() => api.matchmakingQueue())`) or an observable UI state.
-- **No magic numbers.** Rating changes come from `elo()`; scripted words and
+- **No magic numbers.** Rating changes come from `elo()` / `eloDraw()` / `eloPreview()`; scripted words and
   scores from `support/board.ts`.
 - **Step titles are literal strings** (no template literals): the description
   generator reads them.

@@ -1,6 +1,6 @@
 import { CAT, DOG } from "../support/board"
-import { elo } from "../support/elo"
-import { loadScriptedBoard, openLobbies, returnToLobby, startGameByInvite } from "../support/flows"
+import { elo, eloDraw, eloPreview } from "../support/elo"
+import { loadScriptedBoard, openLobbies, readyUp, returnToLobby, startGameByInvite } from "../support/flows"
 import { expect, test } from "../support/test"
 
 // In every test Alice invites, so she is player 1 and moves first.
@@ -155,6 +155,45 @@ test.describe("A full board", () => {
       await returnToLobby(alice, bob)
       await alice.lobby.expectStats({ rating: alice.user.rating, wins: 0, losses: 0, draws: 1 })
       await bob.lobby.expectStats({ rating: bob.user.rating, wins: 0, losses: 0, draws: 1 })
+    })
+  })
+
+  test("A draw against a stronger player gains rating, and matches the pre-game preview", async ({
+    players,
+    api
+  }) => {
+    const alice = await players.create("alice", { rating: 1000 })
+    const bob = await players.create("bob", { rating: 1200 })
+    const draw = eloDraw(alice.user.rating, bob.user.rating) // Alice gains, Bob loses
+    const level = { player1: 45, player2: 45 }
+
+    await test.step("Alice invites Bob and the pre-game shows each their possible changes", async () => {
+      await openLobbies(alice, bob)
+      await alice.lobby.invite(bob.name)
+      await bob.lobby.accept(alice.name)
+      await alice.preGame.expectRatingChanges(eloPreview(alice.user.rating, bob.user.rating))
+      await bob.preGame.expectRatingChanges(eloPreview(bob.user.rating, alice.user.rating))
+    })
+
+    await test.step("They play the scripted board to a 48-48 draw", async () => {
+      await readyUp(alice, bob)
+      await loadScriptedBoard(api, alice, bob, { scores: level })
+      await alice.game.playWord(CAT)
+      await bob.game.expectTurn("mine")
+      await bob.game.playWord(DOG)
+    })
+
+    await test.step("Alice gains and Bob loses the same amount, as previewed", async () => {
+      expect(draw.a).toBeGreaterThan(0)
+      expect(draw.b).toBe(-draw.a)
+      await alice.end.expectOutcome({ result: "draw", ratingChange: draw.a })
+      await bob.end.expectOutcome({ result: "draw", ratingChange: draw.b })
+    })
+
+    await test.step("Back in the lobby, both have one draw and their new ratings", async () => {
+      await returnToLobby(alice, bob)
+      await alice.lobby.expectStats({ rating: draw.aNew, wins: 0, losses: 0, draws: 1 })
+      await bob.lobby.expectStats({ rating: draw.bNew, wins: 0, losses: 0, draws: 1 })
     })
   })
 })
