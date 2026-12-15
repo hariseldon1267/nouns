@@ -111,12 +111,16 @@ npx playwright show-report
 - Reporters: `list` + `html` locally; CI adds `github` annotations and JUnit
   (`test-results/junit.xml`).
 - On failure: trace, screenshot and video are kept (`test-results/`).
-- Projects: chromium, firefox, webkit.
+- Projects: chromium, firefox, webkit. Locally all three run; CI runs Chromium
+  only (`--project=chromium` in the workflow) to save CI minutes.
 
 ## CI
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the whole suite on
-every PR and push to `main` — same self-booting stack, no external services. It
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the suite on
+**Chromium only** on every PR and push to `main` (to save CI minutes), inside
+Microsoft's Playwright Docker image — same self-booting stack, no external
+services. Firefox and WebKit run locally: `npm run test:e2e` runs all three, so
+run it before pushing. It
 also fails if `parsed_e2e_description.md` is stale. The HTML report is uploaded on
 every run; traces/screenshots/videos on failure.
 
