@@ -30,6 +30,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
+      # The checkout is owned by the runner's user, not the container's root,
+      # so git refuses it ("Not a git repository") unless it is marked safe.
+      # The scenario-list check below runs `git diff`.
+      - name: Trust the checkout in git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Install root dependencies (Playwright, mongodb-memory-server)
         run: yarn install --frozen-lockfile --network-timeout 100000
 
