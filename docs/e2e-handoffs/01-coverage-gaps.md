@@ -92,7 +92,18 @@ These need an **unauthenticated** context: add a `players.anonymous()` (or a
 `guestPage`) fixture that returns a plain page in a fresh context (still closed
 by the fixture). Keep the fast API login for every other spec.
 
-## C. Reconnect — `specs/reconnect.spec.ts`
+## C. Reconnect — `specs/reconnect.spec.ts`  ✅ DONE (2026-12-15)
+
+Done: reload mid-game on your turn (same board, scores, turn, running clock;
+then play on to the end), reload in pre-game (back in pre-game, sees the
+opponent is ready, game starts), reload in the lobby with a sent invite (still
+pending, can be accepted), and a guest reloading mid-game. App bugs found and
+fixed: a reload during pre-game dropped the player onto the board with a frozen
+clock while the opponent was still in pre-game; a guest who reloaded mid-game
+lost the game (no token for the restore call, and the server skipped all
+reconnect handling for guests). Unit tests added in `connection.test.ts`.
+
+Original brief:
 
 High-risk area for a socket app, untested. Mid-game, `alice.page.reload()` →
 she's back on the board with the same letters, scores, whose-turn and a running

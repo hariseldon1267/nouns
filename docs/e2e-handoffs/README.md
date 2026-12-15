@@ -34,7 +34,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What | Size |
 |---|------|------|------|
-| 1 | [01-coverage-gaps.md](01-coverage-gaps.md) | New scenarios: ~~failure paths (A)~~, ~~auth UI (B)~~, reconnect, draw, cancels, chat, keyboard, admin | L — split across sessions by section |
+| 1 | [01-coverage-gaps.md](01-coverage-gaps.md) | New scenarios: ~~failure paths (A)~~, ~~auth UI (B)~~, ~~reconnect (C)~~, draw, cancels, chat, keyboard, admin | L — split across sessions by section |
 | 2 | [02-phone-visual-a11y.md](02-phone-visual-a11y.md) | Phone-viewport project, visual snapshots, axe accessibility checks | M |
 | 3 | [03-parallel-stress-flakes.md](03-parallel-stress-flakes.md) | Flakes that appear only at ≥4 workers — investigate app-side causes | M, investigative |
 | 4 | [04-housekeeping.md](04-housekeeping.md) | Smaller cleanups: mostly done; deploy lockfiles + legacy frontend left (owner calls) | S |

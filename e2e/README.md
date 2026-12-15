@@ -134,6 +134,7 @@ e2e/
 │   ├── game-end.spec.ts       # quitting, missed turns, forfeits
 │   ├── word-validation.spec.ts # rejected moves: client- and server-side checks
 │   ├── auth.spec.ts           # real login/register/guest screens, guest → account
+│   ├── reconnect.spec.ts      # reloading mid-game / in pre-game / with a sent invite
 │   ├── country.spec.ts        # country detection, flags, passports
 │   └── lobby.spec.ts          # presence / logout
 ├── support/

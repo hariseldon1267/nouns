@@ -61,7 +61,7 @@ export default function PreGameView() {
         </Pressable>
       </View>
 
-      <Text style={opponentReady ? styles.opponentReady : styles.waiting}>
+      <Text testID="opponent-status" style={opponentReady ? styles.opponentReady : styles.waiting}>
         {opponentReady ? "Opponent is ready!" : "Waiting for opponent…"}
       </Text>
     </View>

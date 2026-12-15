@@ -47,6 +47,10 @@ export class GamePage {
     return this.page.getByTestId(`words-${column}`).getByTestId("missed-turn")
   }
 
+  get timer() {
+    return this.page.getByTestId("turn-timer")
+  }
+
   get turnIndicator() {
     return this.page.getByTestId("turn-indicator")
   }
@@ -127,6 +131,14 @@ export class GamePage {
 
   async expectTurn(whose: "mine" | "opponent") {
     await expect(this.turnIndicator).toHaveText(whose === "mine" ? "Your turn" : "Opponent's turn")
+  }
+
+  // The turn clock shows m:ss and is counting down (its text changes within a
+  // couple of ticks).
+  async expectTimerRunning() {
+    await expect(this.timer).toHaveText(/^\d:\d\d$/)
+    const shown = await this.timer.textContent()
+    await expect(this.timer).not.toHaveText(shown ?? "")
   }
 
   async expectScores(scores: { player1: number; player2: number }) {

@@ -162,7 +162,9 @@ export default function GameScreen() {
           <Text style={styles.btnText}>Quit</Text>
         </Pressable>
       )}
-      <Text style={styles.timer}>{result ? "" : formatTime(remainingTime)}</Text>
+      <Text testID="turn-timer" style={styles.timer}>
+        {result ? "" : formatTime(remainingTime)}
+      </Text>
       {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
       {result || isWide ? (
         <View style={{ width: 90 }} />

@@ -130,6 +130,36 @@ Spec: e2e/specs/matchmaking.spec.ts:
       7. The matched players ready up and play the scripted game to the end
       8. Back in the lobby, both players' stats reflect the result
 
+Spec: e2e/specs/reconnect.spec.ts:
+
+  Describe: Reloading the page
+
+    Test: Mid-game, the player is back on the same board and can play on
+      1. Alice and Bob start a game and Alice plays CAT
+      2. Bob reloads the page on his turn
+      3. Bob is back on the board with CAT, the scores and his turn
+      4. Alice still sees the game, waiting for Bob
+      5. Bob plays DOG and the game ends normally
+
+    Test: In the pre-game lobby, the player is back there and can still start
+      1. Alice invites Bob and Bob accepts
+      2. Bob gets ready, then Alice reloads the page
+      3. Alice is back in the pre-game lobby and sees Bob is ready
+      4. Alice gets ready and the game starts for both
+
+    Test: In the lobby, a sent invite is still pending and can be accepted
+      1. Alice invites Bob
+      2. Alice reloads the page
+      3. Alice still sees her invite to Bob as pending
+      4. Bob accepts and both reach the pre-game lobby
+
+    Test: Mid-game, a guest is back on the same board
+      1. A visitor plays as a guest
+      2. The guest and Bob start a game and the guest plays CAT
+      3. The guest reloads the page
+      4. The guest is back on the board with CAT and the scores
+      5. Bob plays DOG and the guest sees the game end
+
 Spec: e2e/specs/word-validation.spec.ts:
 
   Describe: Rejected moves
