@@ -121,6 +121,7 @@ export default function GameScreen() {
     if (wordToShow.length === 0) return
     try {
       const res = await apiFetch(`/api/word/${wordToShow.toLowerCase()}`)
+      if (!res.ok) throw new Error(`Word lookup failed: ${res.status}`)
       const data = await res.json()
       setDefWord(wordToShow)
       setDefText(data.exists ? data.description : null)
