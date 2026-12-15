@@ -111,7 +111,7 @@ describe('WebSocketManager - Game Flow', () => {
       games[gameId] = {
         player1: {
           id: 'user-1',
-          email: 'player1@test.com', userName: 'player1',
+          userName: 'player1',
           score: 0,
           selectedCells: [],
           words: [],
@@ -120,7 +120,7 @@ describe('WebSocketManager - Game Flow', () => {
         },
         player2: {
           id: 'user-2',
-          email: 'player2@test.com', userName: 'player2',
+          userName: 'player2',
           score: 0,
           selectedCells: [],
           words: [],
@@ -356,7 +356,7 @@ describe('WebSocketManager - Game Flow', () => {
       games[gameId] = {
         player1: {
           id: 'user-1',
-          email: 'player1@test.com', userName: 'player1',
+          userName: 'player1',
           score: 0,
           selectedCells: [],
           words: [],
@@ -364,7 +364,7 @@ describe('WebSocketManager - Game Flow', () => {
         },
         player2: {
           id: 'user-2',
-          email: 'player2@test.com', userName: 'player2',
+          userName: 'player2',
           score: 0,
           selectedCells: [],
           words: [],
@@ -875,7 +875,7 @@ describe('WebSocketManager - Game Flow', () => {
       games['game-active'] = {
         player1: {
           id: 'user-1',
-          email: 'player1@test.com', userName: 'player1',
+          userName: 'player1',
           score: 7,
           selectedCells: [],
           words: ['LETTER'],
@@ -883,7 +883,7 @@ describe('WebSocketManager - Game Flow', () => {
         },
         player2: {
           id: 'user-2',
-          email: 'player2@test.com', userName: 'player2',
+          userName: 'player2',
           score: 0,
           selectedCells: [],
           words: [],

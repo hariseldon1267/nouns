@@ -200,7 +200,7 @@ function OnlineUserRow({
   onCancel: () => void
 }) {
   const flag = user.country ? countryCodeToFlag(user.country) + " " : ""
-  const name = user.userName || user.email
+  const name = user.userName
   return (
     <View testID={`user-row-${name}`} style={styles.userRow}>
       <View style={styles.userInfo}>

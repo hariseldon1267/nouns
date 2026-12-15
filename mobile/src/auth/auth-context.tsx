@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: true,
       isGuest: true,
       currentUserId: guest.guestId,
-      email: `Guest-${guest.guestId.slice(-6)}`,
+      email: null,
       userName: `Guest-${guest.guestId.slice(-6)}`,
       country: null,
       stats: { rating: guest.rating, wins: guest.wins, losses: guest.losses, draws: guest.draws }

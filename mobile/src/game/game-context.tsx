@@ -40,7 +40,7 @@ interface RatingChanges {
 
 export interface ChatMessage {
   senderId: string
-  senderEmail: string
+  senderName: string
   message: string
   timestamp: number
 }
@@ -51,7 +51,7 @@ const emptyPlayer = (): GamePlayer => ({ id: null, name: "", rating: 1000, count
 
 const playerFrom = (p: any): GamePlayer => ({
   id: p?.id ?? null,
-  name: p?.userName || p?.email || "",
+  name: p?.userName || "",
   rating: p?.rating ?? 1000,
   country: p?.country ?? null,
   score: p?.score ?? 0,

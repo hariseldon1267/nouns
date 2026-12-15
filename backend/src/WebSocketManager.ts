@@ -14,6 +14,7 @@ import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
 import { logger } from "./logger"
 import { validateMove, type Cell } from "./moveValidation"
+import { displayName, guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
 
 // Placeholder pushed into a player's word list when their turn expires without a
 // submission, so the missed turn is visible instead of silently leaving a gap.
@@ -46,7 +47,6 @@ type RatingChanges = { player1: RatingOutcomes; player2: RatingOutcomes }
 
 interface Player {
   id: string
-  email: string
   userName: string
   score: number
   selectedCells: any[]
@@ -57,7 +57,7 @@ interface Player {
 
 interface ChatMessage {
   senderId: string
-  senderEmail: string
+  senderName: string
   message: string
   timestamp: number
 }
@@ -191,11 +191,9 @@ class WebSocketManager {
   private async getUserDetails(userId: string) {
     // Handle guests (no DB lookup needed)
     if (userId.startsWith("guest-")) {
-      const guestName = `Guest-${userId.slice(-6)}`
       return {
         id: userId,
-        email: guestName,
-        userName: guestName,
+        userName: guestDisplayName(userId),
         rating: this.guestManager.getRating(userId),
         country: this.guestManager.getCountry(userId)
       }
@@ -203,12 +201,11 @@ class WebSocketManager {
 
     // Regular user DB fetch
     try {
-      const user = await User.findById(userId, "email userName _id rating country").lean()
+      const user = await User.findById(userId, "userName _id rating country").lean()
       if (user) {
         return {
           id: user._id,
-          email: user.email,
-          userName: user.userName || user.email,
+          userName: displayName(user),
           rating: user.rating || 1000,
           country: user.country || null
         }
@@ -241,20 +238,21 @@ class WebSocketManager {
       const availableRegisteredIds = registeredIds.filter((userId) => !usersInGames.has(userId))
       const availableGuestIds = guestIds.filter((userId) => !usersInGames.has(userId))
 
-      // Fetch registered users from DB
-      const registeredUsers = await User.find(
-        { _id: { $in: availableRegisteredIds } },
-        "email userName rating country"
-      ).lean()
+      // Fetch registered users from DB. Everyone online receives this list, so
+      // only public fields: never the email.
+      const registeredUsers = (
+        await User.find({ _id: { $in: availableRegisteredIds } }, "userName rating country").lean()
+      ).map(toPublicOnlineUser)
 
       // Create guest user objects (no DB)
-      const guestUsers = availableGuestIds.map((guestId) => ({
-        _id: guestId,
-        email: `Guest-${guestId.slice(-6)}`,
-        userName: `Guest-${guestId.slice(-6)}`,
-        rating: this.guestManager.getRating(guestId),
-        country: this.guestManager.getCountry(guestId)
-      }))
+      const guestUsers = availableGuestIds.map((guestId) =>
+        toPublicOnlineUser({
+          _id: guestId,
+          userName: guestDisplayName(guestId),
+          rating: this.guestManager.getRating(guestId),
+          country: this.guestManager.getCountry(guestId)
+        })
+      )
 
       // Combine and broadcast
       const allUsers = [...registeredUsers, ...guestUsers]
@@ -373,7 +371,6 @@ class WebSocketManager {
     games[gameId] = {
       player1: {
         id: player1Id,
-        email: player1Details.email,
         userName: player1Details.userName,
         score: 0,
         selectedCells: [],
@@ -382,7 +379,6 @@ class WebSocketManager {
       },
       player2: {
         id: player2Id,
-        email: player2Details.email,
         userName: player2Details.userName,
         score: 0,
         selectedCells: [],
@@ -427,14 +423,12 @@ class WebSocketManager {
       gameId,
       player1: {
         id: player1Id,
-        email: player1Details.email,
         userName: player1Details.userName,
         rating: player1Details.rating,
         country: player1Details.country
       },
       player2: {
         id: player2Id,
-        email: player2Details.email,
         userName: player2Details.userName,
         rating: player2Details.rating,
         country: player2Details.country
@@ -448,14 +442,12 @@ class WebSocketManager {
       gameId,
       player1: {
         id: player1Id,
-        email: player1Details.email,
         userName: player1Details.userName,
         rating: player1Details.rating,
         country: player1Details.country
       },
       player2: {
         id: player2Id,
-        email: player2Details.email,
         userName: player2Details.userName,
         rating: player2Details.rating,
         country: player2Details.country
@@ -524,8 +516,8 @@ class WebSocketManager {
 
       if (player1SocketId && player2SocketId) {
         // Emit an event to both players to start the game using their socket IDs
-        this.io.to(player1SocketId).emit("game-start", { gameId, gameData: game })
-        this.io.to(player2SocketId).emit("game-start", { gameId, gameData: game })
+        this.io.to(player1SocketId).emit("game-start", { gameId, gameData: toPublicGame(game) })
+        this.io.to(player2SocketId).emit("game-start", { gameId, gameData: toPublicGame(game) })
 
         console.log(
           `Emitting 'game-start' to Player 1 (ID: ${game.player1.id}, Socket ID: ${player1SocketId}) and Player 2 (ID: ${game.player2.id}, Socket ID: ${player2SocketId}) with Game ID: ${gameId}`
@@ -673,12 +665,12 @@ class WebSocketManager {
     if (!isPlayer1 && !isPlayer2) return
 
     // Get sender display name
-    const senderEmail = isPlayer1 ? game.player1.userName : game.player2.userName
+    const senderName = isPlayer1 ? game.player1.userName : game.player2.userName
 
     // Create chat message object
     const chatMessage: ChatMessage = {
       senderId,
-      senderEmail,
+      senderName,
       message: message.trim(),
       timestamp: Date.now()
     }
@@ -698,10 +690,9 @@ class WebSocketManager {
     }
   }
 
-  // Helper function to remove circular references before emitting
-  private sanitizeGame(game: any): any {
-    const sanitizedGame = { ...game }
-    return sanitizedGame
+  // What both players may see of a game (allow-list: no emails, no server state)
+  private sanitizeGame(game: any) {
+    return toPublicGame(game)
   }
 
   private handleCancelPreGame(data: any): void {
@@ -1263,10 +1254,10 @@ class WebSocketManager {
     const player2SocketId = onlineUsers.get(game.player2.id)
 
     if (player1SocketId) {
-      this.io.to(player1SocketId).emit("game-state-update", game)
+      this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
     }
     if (player2SocketId) {
-      this.io.to(player2SocketId).emit("game-state-update", game)
+      this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
     }
 
     console.log(`DEBUG: Grid filled with hardcoded test values. 2 cells empty at [0][0] and [4][4]`)

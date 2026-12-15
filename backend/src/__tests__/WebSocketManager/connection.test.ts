@@ -278,7 +278,7 @@ describe('WebSocketManager - Connection', () => {
       // Mock User.find to return registered user
       mockUser.find = jest.fn().mockReturnValue({
         lean: jest.fn().mockResolvedValue([
-          { _id: registeredId, email: 'test@test.com', rating: 1050 }
+          { _id: registeredId, userName: 'tester', rating: 1050 }
         ])
       });
 
@@ -296,7 +296,7 @@ describe('WebSocketManager - Connection', () => {
       // Verify
       expect(mockUser.find).toHaveBeenCalledWith(
         { _id: { $in: [registeredId] } },
-        'email userName rating country'
+        'userName rating country'
       );
 
       const updateEvents = emitCalls.filter(c => c.event === 'online-users-update');
@@ -327,7 +327,7 @@ describe('WebSocketManager - Connection', () => {
       // Verify User.find NOT called for guests
       expect(mockUser.find).toHaveBeenCalledWith(
         { _id: { $in: [] } },
-        'email userName rating country'
+        'userName rating country'
       );
 
       // Verify guest in broadcast
@@ -346,8 +346,8 @@ describe('WebSocketManager - Connection', () => {
 
       // Create active game
       games['game-active'] = {
-        player1: { id: user1Id, email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [], country: null },
-        player2: { id: user2Id, email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [], country: null },
+        player1: { id: user1Id, userName: 'player1', score: 0, selectedCells: [], words: [], country: null },
+        player2: { id: user2Id, userName: 'player2', score: 0, selectedCells: [], words: [], country: null },
         gameGrid: [],
         turn: user1Id,
         lastSubmittedWord: '',

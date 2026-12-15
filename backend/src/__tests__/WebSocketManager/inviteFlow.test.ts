@@ -170,7 +170,6 @@ describe('WebSocketManager - Invite Flow', () => {
       const inviteManager = (wsManager as any).inviteManager;
       jest.spyOn(inviteManager as any, 'getUserDetails').mockResolvedValue({
         id: senderId,
-        email: 'sender@test.com',
         userName: 'sender',
         rating: 1000
       });
@@ -246,7 +245,6 @@ describe('WebSocketManager - Invite Flow', () => {
       const inviteManager = (wsManager as any).inviteManager;
       jest.spyOn(inviteManager as any, 'getUserDetails').mockResolvedValue({
         id: guestId,
-        email: 'Guest-abc123',
         userName: 'Guest-abc123',
         rating: 1000
       });
@@ -284,7 +282,6 @@ describe('WebSocketManager - Invite Flow', () => {
       const inviteManager = (wsManager as any).inviteManager;
       jest.spyOn(inviteManager as any, 'getUserDetails').mockResolvedValue({
         id: senderId,
-        email: 'sender@test.com',
         userName: 'sender',
         rating: 1000
       });
@@ -322,7 +319,7 @@ describe('WebSocketManager - Invite Flow', () => {
      *
      * EXPECTED BEHAVIOR:
      * 1. A new game object is created in the games map
-     * 2. Game has both players' info (id, email, score)
+     * 2. Game has both players' info ((id, userName, score))
      * 3. Game has a 5x5 grid with starting word in middle row
      * 4. Both players receive "pre-game" event to show lobby
      * 5. Pre-game event includes rating changes preview
@@ -344,8 +341,8 @@ describe('WebSocketManager - Invite Flow', () => {
       // Mock getUserDetails to return both users' info
       // mockResolvedValueOnce = first call returns this, second call returns next one
       jest.spyOn(wsManager as any, 'getUserDetails')
-        .mockResolvedValueOnce({ id: inviterId, email: 'inviter@test.com', userName: 'inviter', rating: 1000 })
-        .mockResolvedValueOnce({ id: inviteeId, email: 'invitee@test.com', userName: 'invitee', rating: 1050 });
+        .mockResolvedValueOnce({ id: inviterId, userName: 'inviter', rating: 1000 })
+        .mockResolvedValueOnce({ id: inviteeId, userName: 'invitee', rating: 1050 });
 
       // Create mock socket for invitee (person accepting invite)
       const mockSocket = createMockSocket('socket-2');
@@ -404,8 +401,8 @@ describe('WebSocketManager - Invite Flow', () => {
       (inviteManager as any).pendingInvites.set(inviteeId, [{ fromUserId: inviterId, fromUserName: 'inviter@test.com' }]);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
-        .mockResolvedValueOnce({ id: inviterId, email: 'inviter@test.com', userName: 'inviter', rating: 1200 })
-        .mockResolvedValueOnce({ id: inviteeId, email: 'invitee@test.com', userName: 'invitee', rating: 1000 });
+        .mockResolvedValueOnce({ id: inviterId, userName: 'inviter', rating: 1200 })
+        .mockResolvedValueOnce({ id: inviteeId, userName: 'invitee', rating: 1000 });
 
       const mockSocket = createMockSocket('socket-2');
       mockSocket.emit = jest.fn();
@@ -451,8 +448,8 @@ describe('WebSocketManager - Invite Flow', () => {
       guestManager.setRating(guestId, 1100);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
-        .mockResolvedValueOnce({ id: registeredId, email: 'user@test.com', userName: 'testuser', rating: 1000 })
-        .mockResolvedValueOnce({ id: guestId, email: 'Guest-abc123', userName: 'Guest-abc123', rating: 1100 });
+        .mockResolvedValueOnce({ id: registeredId, userName: 'testuser', rating: 1000 })
+        .mockResolvedValueOnce({ id: guestId, userName: 'Guest-abc123', rating: 1100 });
 
       const mockSocket = createMockSocket('socket-2');
       mockSocket.emit = jest.fn();
@@ -469,7 +466,7 @@ describe('WebSocketManager - Invite Flow', () => {
       // Verify game created with guest
       const gameId = Object.keys(games)[0];
       expect(games[gameId].player2.id).toBe(guestId);
-      expect(games[gameId].player2.email).toContain('Guest');
+      expect(games[gameId].player2.userName).toContain('Guest');
     });
 
     it('should handle two guests accepting', async () => {
@@ -488,8 +485,8 @@ describe('WebSocketManager - Invite Flow', () => {
       guestManager.setRating(guest2Id, 1000);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
-        .mockResolvedValueOnce({ id: guest1Id, email: 'Guest-1', userName: 'Guest-1', rating: 1000 })
-        .mockResolvedValueOnce({ id: guest2Id, email: 'Guest-2', userName: 'Guest-2', rating: 1000 });
+        .mockResolvedValueOnce({ id: guest1Id, userName: 'Guest-1', rating: 1000 })
+        .mockResolvedValueOnce({ id: guest2Id, userName: 'Guest-2', rating: 1000 });
 
       const mockSocket = createMockSocket('socket-2');
       mockSocket.emit = jest.fn();
@@ -581,8 +578,8 @@ describe('WebSocketManager - Invite Flow', () => {
       (inviteManager as any).sentInvites.set(inviterId, [inviteeId]);
 
       jest.spyOn(wsManager as any, 'getUserDetails')
-        .mockResolvedValueOnce({ id: inviterId, email: 'inviter@test.com', userName: 'inviter', rating: 1000 })
-        .mockResolvedValueOnce({ id: inviteeId, email: 'invitee@test.com', userName: 'invitee', rating: 1000 });
+        .mockResolvedValueOnce({ id: inviterId, userName: 'inviter', rating: 1000 })
+        .mockResolvedValueOnce({ id: inviteeId, userName: 'invitee', rating: 1000 });
 
       // Mock cleanup methods on inviteManager
       const cleanupSpy = jest.spyOn(inviteManager, 'cleanupInvitesForPlayer');
@@ -612,8 +609,8 @@ describe('WebSocketManager - Invite Flow', () => {
     it('should emit pre-game-cancelled to both players', () => {
       const gameId = 'game-pregame';
       games[gameId] = {
-        player1: { id: 'user-1', email: 'p1@test.com', userName: 'player1', score: 0, selectedCells: [], words: [], country: null },
-        player2: { id: 'user-2', email: 'p2@test.com', userName: 'player2', score: 0, selectedCells: [], words: [], country: null },
+        player1: { id: 'user-1', userName: 'player1', score: 0, selectedCells: [], words: [], country: null },
+        player2: { id: 'user-2', userName: 'player2', score: 0, selectedCells: [], words: [], country: null },
         gameGrid: [],
         turn: 'user-1',
         lastSubmittedWord: '',
@@ -670,7 +667,6 @@ describe('WebSocketManager - Invite Flow', () => {
       }
       jest.spyOn(wsManager as any, 'getUserDetails').mockImplementation(async (id: any) => ({
         id,
-        email: `${id}@test.com`,
         userName: id,
         rating: 1000
       }));

@@ -46,7 +46,7 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
                 style={[styles.bubbleRow, mine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}
               >
                 <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-                  <Text style={styles.bubbleSender}>{msg.senderEmail}</Text>
+                  <Text style={styles.bubbleSender}>{msg.senderName}</Text>
                   <Text style={styles.bubbleText}>{msg.message}</Text>
                 </View>
               </View>

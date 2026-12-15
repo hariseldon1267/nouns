@@ -7,6 +7,7 @@ import { Server as SocketIOServer } from "socket.io"
 import GuestManager from "../GuestManager"
 import { issueAccessToken, verifyAccessToken, issueGuestToken, REFRESH_TTL_DAYS, AccessTokenPayload } from "../auth/tokens"
 import { issueRefreshToken, rotateRefreshToken, revokeRefreshToken } from "../auth/refreshTokenService"
+import { toPublicOnlineUser } from "../publicPayloads"
 
 const passport = require("passport")
 
@@ -244,7 +245,10 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
 
       try {
         const realUserIds = Array.from(onlineUsers.keys()).filter((id) => !id.startsWith("guest-"))
-        const users = await User.find({ _id: { $in: realUserIds } }, "email").lean()
+        // Public fields only: every online player receives this list.
+        const users = (await User.find({ _id: { $in: realUserIds } }, "userName rating country").lean()).map(
+          toPublicOnlineUser
+        )
         onlineUsers.forEach((socketId) => {
           io.to(socketId).emit("online-users-update", { onlineUsers: users })
         })

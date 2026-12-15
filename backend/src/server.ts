@@ -12,6 +12,7 @@ import { createAuthRouter } from "./routes/auth"
 import adminRouter from "./routes/admin"
 import { serveWebEnabled, testRoutesEnabled } from "./runtimeFlags"
 import { logger } from "./logger"
+import { guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
 
 const passport = require("passport")
 const cookieParser = require("cookie-parser")
@@ -96,15 +97,20 @@ app.get("/api/getOnlineUsers", isAuthenticated, async (req, res) => {
   const realUserIds = availableUserIds.filter((id) => !id.startsWith("guest-"))
 
   // Fetch registered users from database
-  const registeredUsers = await User.find({ _id: { $in: realUserIds } }, "email rating country").lean()
+  // Public fields only: this list describes other players, so never the email.
+  const registeredUsers = (
+    await User.find({ _id: { $in: realUserIds } }, "userName rating country").lean()
+  ).map(toPublicOnlineUser)
 
   // Create guest user objects (no DB)
-  const guestUsers = guestIds.map((guestId) => ({
-    _id: guestId,
-    email: `Guest-${guestId.slice(-6)}`,
-    rating: wsManager.getGuestRating(guestId),
-    country: wsManager.getGuestCountry(guestId)
-  }))
+  const guestUsers = guestIds.map((guestId) =>
+    toPublicOnlineUser({
+      _id: guestId,
+      userName: guestDisplayName(guestId),
+      rating: wsManager.getGuestRating(guestId),
+      country: wsManager.getGuestCountry(guestId)
+    })
+  )
 
   // Combine both
   const allUsers = [...registeredUsers, ...guestUsers]
@@ -416,19 +422,11 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 
   if (gameEntry) {
     const [gameId, game] = gameEntry
-    const sanitizedGame = sanitizeGame(game)
-    res.json({ game: { ...sanitizedGame, gameId } })
+    res.json({ game: { ...toPublicGame(game), gameId } })
   } else {
     res.status(404).send({ error: "No active game found for this user." })
   }
 })
-
-// Helper function to remove circular references before emitting
-function sanitizeGame(game: any): any {
-  const sanitizedGame = { ...game }
-  delete sanitizedGame.turnTimer
-  return sanitizedGame
-}
 
 // WORD LOOKUP
 // Public: the dictionary is reference data, and guests (who hold no access token
@@ -458,7 +456,7 @@ testRouter.use((_req, res, next) => {
   next()
 })
 
-// Every live game (players incl. emails, grids, scores). Lets e2e helpers find a
+// Every live game (players, grids, scores). Lets e2e helpers find a
 // player's game id. Was an unguarded /api/debug/games that leaked in production.
 testRouter.get("/games", (_req: Request, res: Response) => {
   res.json(games)
@@ -543,10 +541,10 @@ testRouter.post("/updateGameState", async (req: Request, res: Response) => {
   const player2SocketId = onlineUsers.get(game.player2.id)
 
   if (player1SocketId) {
-    io.to(player1SocketId).emit("game-state-update", game)
+    io.to(player1SocketId).emit("game-state-update", toPublicGame(game))
   }
   if (player2SocketId) {
-    io.to(player2SocketId).emit("game-state-update", game)
+    io.to(player2SocketId).emit("game-state-update", toPublicGame(game))
   }
 
   res.send({ message: "Game state updated", game })
