@@ -133,17 +133,20 @@ e2e/
 │   ├── matchmaking.spec.ts    # Find Match queue (@smoke, Chromium only, serial)
 │   ├── game-end.spec.ts       # quitting, missed turns, forfeits
 │   ├── word-validation.spec.ts # rejected moves: client- and server-side checks
+│   ├── auth.spec.ts           # real login/register/guest screens, guest → account
 │   ├── country.spec.ts        # country detection, flags, passports
 │   └── lobby.spec.ts          # presence / logout
 ├── support/
 │   ├── test.ts                # `test` with the `api` + `players` fixtures — import from here
 │   ├── player.ts              # Player: user + browser context + all page objects
+│   ├── visitor.ts             # Visitor: logged-out browser; playAsGuest() → Player
 │   ├── api.ts                 # TestApi: seeding + /api/test/* calls
 │   ├── flows.ts               # shared journeys (startGameByInvite, playScriptedGame, …)
 │   ├── board.ts               # the scripted board + the CAT/DOG words played on it
 │   └── elo.ts                 # expected rating changes (mirrors the backend formula)
 ├── pages/                     # page objects: locators + actions + assertions
 │   ├── LobbyPage.ts  PreGamePage.ts  GamePage.ts  GameEndPage.ts  ProfilePage.ts
+│   ├── LoginPage.ts  SignUpPage.ts   # login/register/guest + guest sign-up
 ├── env.ts                     # base/API URLs, shared by config + support
 ├── stack/start-stack.mts      # boots the isolated test stack (see above)
 ├── data/dictionary.json.gz    # word dictionary seeded into the test DB
@@ -183,6 +186,9 @@ test("Quitting loses the game", async ({ players, api }) => {
 
 Rules of thumb:
 
+- **Logged-out flows:** `players.visitor()` gives a fresh context with nobody
+  logged in (for the login/register/guest screens); `visitor.playAsGuest()`
+  returns the guest as a `Player`, so the shared flows work for guests.
 - **Fixtures, not manual setup.** `players.create(label, { rating?, country? })`
   gives a fresh, unique, logged-in user in its own browser context; contexts are
   closed by the fixture even when the test fails. `country` registers through the

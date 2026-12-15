@@ -1,3 +1,56 @@
+Spec: e2e/specs/auth.spec.ts:
+
+  Describe: Logging in
+
+    Test: Log in with email and password
+      1. Alice opens the login screen and logs in
+      2. The lobby shows her name and stats
+
+    Test: A wrong password is rejected
+      1. Alice logs in with the wrong password
+      2. She sees an error and stays on the login screen
+
+    Test: Logging out returns to the login screen, also after a reload
+      1. Alice opens the lobby and logs out
+      2. She is on the login screen
+      3. Reloading the page keeps her logged out
+
+  Describe: Registering
+
+    Test: Register a new account
+      1. A visitor switches to the register form and signs up
+      2. They land in the lobby with a new player's stats
+
+    Test: Registration rejects bad or taken usernames and emails
+      1. A visitor opens the register form
+      2. A two-letter username is too short
+      3. A username with spaces or symbols is refused
+      4. A username someone already has is refused
+      5. An email someone already registered is refused
+      6. The visitor is still on the register form
+
+  Describe: Playing as a guest
+
+    Test: Play as guest
+      1. A visitor chooses Play as guest
+      2. The lobby shows a guest name, starting stats and the sign-up banner
+
+    Test: A guest who signs up keeps the stats they earned
+      1. A visitor plays as a guest
+      2. The guest starts a game with Bob on the scripted board
+      3. The guest looks up the word they are building
+      4. The guest plays CAT and Bob plays DOG, filling the board
+      5. The guest wins and the lobby shows the new rating
+      6. The guest signs up from the banner, keeping their stats
+      7. The new account shows the stats the guest earned
+      8. The stats are saved on the server: they survive a reload
+
+    Test: A guest who signs up can start fresh instead
+      1. A visitor plays as a guest
+      2. The guest beats Bob in a game
+      3. The guest signs up from the banner, choosing to start fresh
+      4. The new account starts with default stats
+
 Spec: e2e/specs/country.spec.ts:
 
   Describe: Countries and passports

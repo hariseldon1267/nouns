@@ -64,6 +64,7 @@ export default function LoginScreen() {
 
       {isRegister ? (
         <TextInput
+          testID="auth-username"
           style={styles.input}
           placeholder="Username"
           placeholderTextColor="#999"
@@ -75,6 +76,7 @@ export default function LoginScreen() {
       ) : null}
 
       <TextInput
+        testID="auth-email"
         style={styles.input}
         placeholder="Email"
         placeholderTextColor="#999"
@@ -85,6 +87,7 @@ export default function LoginScreen() {
         editable={!busy}
       />
       <TextInput
+        testID="auth-password"
         style={styles.input}
         placeholder="Password"
         placeholderTextColor="#999"
@@ -94,9 +97,18 @@ export default function LoginScreen() {
         editable={!busy}
       />
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text testID="auth-error" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
 
-      <Pressable style={[styles.button, busy && styles.buttonDisabled]} onPress={submit} disabled={busy}>
+      <Pressable
+        testID="auth-submit"
+        style={[styles.button, busy && styles.buttonDisabled]}
+        onPress={submit}
+        disabled={busy}
+      >
         {busy ? (
           <ActivityIndicator color="#fff" />
         ) : (
@@ -105,6 +117,7 @@ export default function LoginScreen() {
       </Pressable>
 
       <Pressable
+        testID="auth-mode-toggle"
         onPress={() => {
           setError(null)
           setMode(isRegister ? "login" : "register")
@@ -118,7 +131,12 @@ export default function LoginScreen() {
 
       <View style={styles.divider} />
 
-      <Pressable style={[styles.guestButton, busy && styles.buttonDisabled]} onPress={guest} disabled={busy}>
+      <Pressable
+        testID="play-as-guest"
+        style={[styles.guestButton, busy && styles.buttonDisabled]}
+        onPress={guest}
+        disabled={busy}
+      >
         <Text style={styles.guestButtonText}>Play as guest</Text>
       </Pressable>
     </>

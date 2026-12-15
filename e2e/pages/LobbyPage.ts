@@ -26,6 +26,15 @@ export class LobbyPage {
     return this.userRow(name).getByTestId("cancel-btn")
   }
 
+  get playerName() {
+    return this.page.getByTestId("player-name")
+  }
+
+  // "You're playing as a guest. Sign up to save your progress →"
+  get guestBanner() {
+    return this.page.getByTestId("guest-banner")
+  }
+
   get connectionStatus() {
     return this.page.getByTestId("connection-status")
   }
@@ -97,6 +106,11 @@ export class LobbyPage {
 
   async logout() {
     await this.logoutButton.click()
+  }
+
+  // Opens the guest → registered sign-up screen.
+  async openSignUp() {
+    await this.guestBanner.click()
   }
 
   // ---- assertions ----

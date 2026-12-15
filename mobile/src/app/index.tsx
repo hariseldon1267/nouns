@@ -61,7 +61,9 @@ export default function LobbyScreen() {
     <Pressable testID="player-stats" style={styles.statsCard} onPress={() => router.push("/profile")}>
       <View style={styles.nameRow}>
         {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
-        <Text style={styles.name}>{userName || email}</Text>
+        <Text testID="player-name" style={styles.name}>
+          {userName || email}
+        </Text>
         <Text style={styles.chevron}>›</Text>
       </View>
       <View style={styles.statsRow}>
@@ -81,7 +83,7 @@ export default function LobbyScreen() {
 
   // Guest upsell — only in the lobby, mirrors the web banner
   const guestBanner = isGuest ? (
-    <Pressable style={styles.guestBanner} onPress={() => router.push("/register")}>
+    <Pressable testID="guest-banner" style={styles.guestBanner} onPress={() => router.push("/register")}>
       <Text style={styles.guestBannerText}>
         You're playing as a guest. <Text style={styles.guestBannerLink}>Sign up to save your progress →</Text>
       </Text>

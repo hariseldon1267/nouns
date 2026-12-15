@@ -3,6 +3,7 @@ import { test as base, expect, type BrowserContext } from "@playwright/test"
 import { API_URL } from "../env"
 import { TestApi } from "./api"
 import { Player } from "./player"
+import { Visitor } from "./visitor"
 
 export interface PlayerOptions {
   // Starting rating for a seeded user (default 1000).
@@ -17,6 +18,8 @@ export interface Players {
   // A fresh, unique, logged-in user in their own browser context. `label` only
   // makes names readable in reports (e.g. "alice" → "alice_k3x9q").
   create(label: string, opts?: PlayerOptions): Promise<Player>
+  // A fresh browser context with nobody logged in, on no page yet.
+  visitor(): Promise<Visitor>
 }
 
 interface Fixtures {
@@ -59,6 +62,12 @@ export const test = base.extend<Fixtures>({
         }, refreshToken)
 
         return new Player(user, context, await context.newPage())
+      },
+
+      async visitor() {
+        const context = await browser.newContext()
+        contexts.push(context)
+        return new Visitor(context, await context.newPage())
       }
     })
 

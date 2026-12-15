@@ -33,6 +33,10 @@ the failing action was the most useful technique so far.
    can be null while the lobby shows "Connected", and whether a just-mounted
    RNW `Pressable` can miss a click under load. Logging in `invite()` (temporary)
    plus `page.on("console")` in a scratch spec will settle it quickly.
+   Also seen once at **2 workers** (2026-12-15, Firefox, `auth.spec.ts` "start
+   fresh", the guest inviting Bob): 1 failure in 194 runs, not reproducible in
+   74 reruns. The trace shows the click done and no "Cancel" on any row, so the
+   press went nowhere rather than to another row.
 2. **Page stuck on the boot spinner** (WebKit). The second player's page never
    leaves the root `ActivityIndicator` (`RootNavigator` in
    `mobile/src/app/_layout.tsx`, `!ready`). In the trace,

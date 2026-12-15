@@ -55,7 +55,22 @@ rejection (the opponent still sees "Opponent's turn").
 
 A table-driven test (`for (const c of CASES) test(...)`) reads well here.
 
-## B. Authentication through the UI — `specs/auth.spec.ts`
+## B. Authentication through the UI — `specs/auth.spec.ts`  ✅ DONE (2026-12-15)
+
+Done: login, wrong password, logout (+ reload), register, registration
+validation (short / invalid / taken username, taken email), play as guest,
+guest → account keeping stats (after the guest really wins a game; also
+re-checks the guest word-lookup bug) and starting fresh. New `players.visitor()`
+fixture, `LoginPage`, `SignUpPage`. App bugs found and fixed: a taken email
+showed only "Registration failed"; after a guest signed up, two lobby screens
+were mounted (`register.tsx` used `router.replace`). Left for the owner:
+- A guest who signs up stays in other players' online list as "Guest-…" for
+  10 s (the disconnect grace period in `handleDisconnect`); inviting that ghost
+  does nothing. `/register-guest` could drop the old guest id immediately.
+- "Log out (guest)" then reload logs the guest straight back in (guest data in
+  localStorage is kept on logout). Possibly intended, to keep guest stats.
+
+Original brief:
 
 Every test logs in via the API. Cover the real forms (`mobile/src/app/login.tsx`,
 which has **no testIDs** — add them: email, password, username, submit, mode
