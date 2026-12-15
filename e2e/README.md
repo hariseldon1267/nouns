@@ -102,7 +102,7 @@ npx playwright show-report
 - **Parallel**: `fullyParallel: true`, `workers: 2`. Safe because every test creates
   its own unique users. Two workers is verified stable with `--repeat-each`;
   higher counts expose app-side timing issues under load — see
-  [`docs/e2e-handoffs/03-parallel-stress-flakes.md`](../docs/e2e-handoffs/03-parallel-stress-flakes.md).
+  [`docs/handoffs/03-parallel-stress-flakes.md`](../docs/handoffs/03-parallel-stress-flakes.md).
 - **Find Match** uses one server-wide queue, so `specs/matchmaking.spec.ts` runs in
   serial mode and on **Chromium only** (it's server logic; the other browsers cover
   the same UI elsewhere). Put any new Find Match test in that file.

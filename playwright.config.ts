@@ -11,7 +11,7 @@ export default defineConfig({
   // parallel. The one global resource is the Find Match queue — see projects.
   // Two workers is stable (verified with --repeat-each). Higher counts surface
   // app-side timing issues under load that are tracked in
-  // docs/e2e-handoffs/03-parallel-stress-flakes.md — don't raise it until fixed.
+  // docs/handoffs/03-parallel-stress-flakes.md — don't raise it until fixed.
   fullyParallel: true,
   workers: 2,
   forbidOnly: CI,
