@@ -8,6 +8,8 @@ import { Visitor } from "./visitor"
 export interface PlayerOptions {
   // Starting rating for a seeded user (default 1000).
   rating?: number
+  // Seed the user as an admin.
+  admin?: boolean
   // Country the backend sees for this browser (via Cloudflare's cf-ipcountry
   // header). Implies registering through the public endpoint, where country
   // detection happens, rather than seeding.

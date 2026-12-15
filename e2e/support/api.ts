@@ -34,6 +34,8 @@ type LiveGames = Record<string, { player1: GamePlayer; player2: GamePlayer }>
 export interface GameHistory {
   words?: { player1?: string[]; player2?: string[] }
   startingWord?: string
+  // Overrides SCRIPTED_SCORES (e.g. level scores for a draw).
+  scores?: { player1: number; player2: number }
 }
 
 function wordsOf(words: string[] | undefined) {
@@ -52,7 +54,7 @@ export class TestApi {
   constructor(private readonly request: APIRequestContext) {}
 
   // Creates a user directly in the database.
-  async seedUser(label: string, opts: { rating?: number } = {}): Promise<TestUser> {
+  async seedUser(label: string, opts: { rating?: number; admin?: boolean } = {}): Promise<TestUser> {
     const userName = uniqueName(label)
     const user = {
       email: `${userName}@e2e.test`,
@@ -60,8 +62,9 @@ export class TestApi {
       password: DEFAULT_PASSWORD,
       rating: opts.rating ?? DEFAULT_RATING
     }
+    const role = opts.admin ? "admin" : "user"
     const body = await ok<{ userId: string }>(
-      await this.request.post(`${API_URL}/api/test/seedUser`, { data: user }),
+      await this.request.post(`${API_URL}/api/test/seedUser`, { data: { ...user, role } }),
       "seedUser"
     )
     return { ...user, id: String(body.userId) }
@@ -109,10 +112,11 @@ export class TestApi {
   async fillGrid(gameId: string, history: GameHistory = {}) {
     const game = (await this.games())[gameId]
     if (!game) throw new Error(`fillGrid: game ${gameId} not found`)
+    const scores = history.scores ?? SCRIPTED_SCORES
     const gameState = {
       gameGrid: SCRIPTED_GRID,
-      player1: { ...game.player1, score: SCRIPTED_SCORES.player1, ...wordsOf(history.words?.player1) },
-      player2: { ...game.player2, score: SCRIPTED_SCORES.player2, ...wordsOf(history.words?.player2) },
+      player1: { ...game.player1, score: scores.player1, ...wordsOf(history.words?.player1) },
+      player2: { ...game.player2, score: scores.player2, ...wordsOf(history.words?.player2) },
       ...(history.startingWord ? { startingWord: history.startingWord } : {})
     }
     await ok(

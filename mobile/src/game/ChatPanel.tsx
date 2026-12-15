@@ -40,7 +40,11 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
           messages.map((msg, i) => {
             const mine = msg.senderId === currentUserId
             return (
-              <View key={i} style={[styles.bubbleRow, mine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}>
+              <View
+                key={i}
+                testID="chat-message"
+                style={[styles.bubbleRow, mine ? styles.bubbleRowMine : styles.bubbleRowTheirs]}
+              >
                 <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
                   <Text style={styles.bubbleSender}>{msg.senderEmail}</Text>
                   <Text style={styles.bubbleText}>{msg.message}</Text>
@@ -61,7 +65,7 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
           returnKeyType="send"
           onSubmitEditing={onSend}
         />
-        <Pressable style={styles.sendBtn} onPress={onSend}>
+        <Pressable testID="chat-send" style={styles.sendBtn} onPress={onSend}>
           <Text style={styles.sendText}>Send</Text>
         </Pressable>
       </View>

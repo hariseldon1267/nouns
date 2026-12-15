@@ -1,4 +1,4 @@
-import { CAT } from "../support/board"
+import { CAT, DOG } from "../support/board"
 import { elo } from "../support/elo"
 import { loadScriptedBoard, openLobbies, returnToLobby, startGameByInvite } from "../support/flows"
 import { expect, test } from "../support/test"
@@ -121,6 +121,40 @@ test.describe("Ending a game early", () => {
       await returnToLobby(alice, bob)
       await alice.lobby.expectStats({ rating: rating.loserNew, losses: 1 })
       await bob.lobby.expectStats({ rating: rating.winnerNew, wins: 1 })
+    })
+  })
+})
+
+test.describe("A full board", () => {
+  test("Level scores when the board fills end in a draw", async ({ players, api }) => {
+    const alice = await players.create("alice")
+    const bob = await players.create("bob")
+    // Level at 45-45; CAT and DOG both score 3, so the full board is 48-48.
+    const level = { player1: 45, player2: 45 }
+
+    await test.step("Alice and Bob start a game on the scripted board, level at 45-45", async () => {
+      await openLobbies(alice, bob)
+      await startGameByInvite(alice, bob)
+      await loadScriptedBoard(api, alice, bob, { scores: level })
+      await alice.game.expectScores(level)
+    })
+
+    await test.step("Alice plays CAT and Bob plays DOG, filling the board", async () => {
+      await alice.game.playWord(CAT)
+      await bob.game.expectTurn("mine")
+      await bob.game.playWord(DOG)
+    })
+
+    // Both rated 1000: a draw moves neither rating.
+    await test.step("Both players see a draw with no rating change", async () => {
+      await alice.end.expectOutcome({ result: "draw", ratingChange: 0 })
+      await bob.end.expectOutcome({ result: "draw", ratingChange: 0 })
+    })
+
+    await test.step("Back in the lobby, both players have one draw", async () => {
+      await returnToLobby(alice, bob)
+      await alice.lobby.expectStats({ rating: alice.user.rating, wins: 0, losses: 0, draws: 1 })
+      await bob.lobby.expectStats({ rating: bob.user.rating, wins: 0, losses: 0, draws: 1 })
     })
   })
 })

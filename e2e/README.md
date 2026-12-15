@@ -131,12 +131,15 @@ e2e/
 ├── specs/                     # one file per feature area
 │   ├── invite-game.spec.ts    # invite → accept → full game → stats (@smoke)
 │   ├── matchmaking.spec.ts    # Find Match queue (@smoke, Chromium only, serial)
-│   ├── game-end.spec.ts       # quitting, missed turns, forfeits
+│   ├── game-end.spec.ts       # quitting, missed turns, forfeits, draw
 │   ├── word-validation.spec.ts # rejected moves: client- and server-side checks
 │   ├── auth.spec.ts           # real login/register/guest screens, guest → account
 │   ├── reconnect.spec.ts      # reloading mid-game / in pre-game / with a sent invite
 │   ├── country.spec.ts        # country detection, flags, passports
-│   └── lobby.spec.ts          # presence / logout
+│   ├── lobby.spec.ts          # presence / logout, cancelling invites and pre-game
+│   ├── chat.spec.ts           # in-game chat (wide layout)
+│   ├── keyboard.spec.ts       # Enter submits, Escape clears
+│   └── admin.spec.ts          # admin access control
 ├── support/
 │   ├── test.ts                # `test` with the `api` + `players` fixtures — import from here
 │   ├── player.ts              # Player: user + browser context + all page objects
@@ -148,6 +151,7 @@ e2e/
 ├── pages/                     # page objects: locators + actions + assertions
 │   ├── LobbyPage.ts  PreGamePage.ts  GamePage.ts  GameEndPage.ts  ProfilePage.ts
 │   ├── LoginPage.ts  SignUpPage.ts   # login/register/guest + guest sign-up
+│   ├── AdminPage.ts                  # admin dashboard
 ├── env.ts                     # base/API URLs, shared by config + support
 ├── stack/start-stack.mts      # boots the isolated test stack (see above)
 ├── data/dictionary.json.gz    # word dictionary seeded into the test DB
@@ -228,7 +232,7 @@ stack switches it on.
 
 - `GET /api/test/games` — every live game (`api.gameIdFor`, `api.fillGrid`).
 - `GET /api/test/matchmaking` — user ids in the Find Match queue (`api.matchmakingQueue`).
-- `POST /api/test/seedUser` — upsert a user (`api.seedUser`); returns `userId`.
+- `POST /api/test/seedUser` — upsert a user, optionally with `role: "admin"` (`api.seedUser`); returns `userId`.
 - `POST /api/test/updateGameState` — overwrite an active game's state (`api.fillGrid`).
 - `POST /api/test/expireTurn` `{ gameId }` — force the current turn to expire
   instead of waiting out the 90s timer (`api.expireTurn`).

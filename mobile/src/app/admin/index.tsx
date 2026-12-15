@@ -25,7 +25,9 @@ export default function AdminHome() {
         <Pressable onPress={() => router.back()} hitSlop={8}>
           <Text style={styles.back}>‹ Back</Text>
         </Pressable>
-        <Text style={styles.title}>Admin Panel</Text>
+        <Text testID="admin-title" style={styles.title}>
+          Admin Panel
+        </Text>
 
         <Pressable style={styles.card} onPress={() => router.push("/admin/users")}>
           <Text style={styles.cardTitle}>User Management</Text>

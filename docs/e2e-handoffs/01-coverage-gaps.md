@@ -113,7 +113,22 @@ with a pending sent invite (the `sent-invites` restore path in
 The fixture's init script now only seeds the refresh token if none is stored, so
 reloads keep the rotated token (see `support/test.ts`).
 
-## D. Remaining flows (smaller; can share one session)
+## D. Remaining flows (smaller; can share one session)  ✅ DONE (2026-12-15)
+
+Done: draw (`game-end.spec.ts`, `fillGrid` takes `scores`), invite cancel and
+pre-game cancel (`lobby.spec.ts`), chat (`chat.spec.ts`), Enter/Escape
+(`keyboard.spec.ts`; the Enter test fails if the capture-phase listener is
+reverted), admin access control (`admin.spec.ts`; `seedUser` takes
+`role: "admin"`, `players.create(label, { admin: true })`). No `eloDraw()`
+helper: a real draw changes **no** ratings (only the draw count), so the draw
+test uses equal ratings. Left for the owner:
+- The pre-game screen promises a draw rating change of `K * (0.5 - expected)`
+  (non-zero when ratings differ), but a real draw changes no ratings. One of
+  the two is wrong.
+- `game-state-update` / `game-start` send the whole game, including both
+  players' **email addresses**, to both clients (visible in dev tools).
+
+Original brief:
 
 - **Draw**: scores equal when the board fills. `api.fillGrid` hard-codes 45–42;
   give it an optional `scores` parameter (default unchanged) and set e.g. 45–45,
@@ -135,7 +150,7 @@ reloads keep the rotated token (see `support/test.ts`).
   `/api/test/seedUser` with an `isAdmin`/role flag (check `backend/models/User.ts`
   and `makeAdmin.ts` for the field).
 
-## Done when
+## Done when  ✅ (2026-12-15: all four sections done)
 
 Each new spec passes on all three browsers with `--repeat-each=5`, the generated
 description is committed, and `e2e/README.md`'s structure section lists the new

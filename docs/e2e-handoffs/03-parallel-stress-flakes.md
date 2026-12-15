@@ -37,6 +37,11 @@ the failing action was the most useful technique so far.
    fresh", the guest inviting Bob): 1 failure in 194 runs, not reproducible in
    74 reruns. The trace shows the click done and no "Cancel" on any row, so the
    press went nowhere rather than to another row.
+   Same day, WebKit, 2 workers: Bob's **Accept** click did nothing (his row still
+   showed Accept, Alice's still showed Cancel; 1 in 195 runs). Both sightings were
+   on a long online list that parallel tests keep updating, which points at
+   `online-users-update` re-renders swallowing presses on rows
+   (`OnlineUserRow` in `mobile/src/app/index.tsx`).
 2. **Page stuck on the boot spinner** (WebKit). The second player's page never
    leaves the root `ActivityIndicator` (`RootNavigator` in
    `mobile/src/app/_layout.tsx`, `!ready`). In the trace,

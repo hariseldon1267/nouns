@@ -472,10 +472,13 @@ testRouter.get("/matchmaking", (_req: Request, res: Response) => {
 
 // Creates or updates a user and cleans up any active game state
 testRouter.post("/seedUser", async (req: Request, res: Response) => {
-  const { email, userName, password, rating, wins, losses, draws } = req.body
+  const { email, userName, password, rating, wins, losses, draws, role } = req.body
 
   if (!email || !password || !userName) {
     return res.status(400).send({ error: "email, userName, and password are required" })
+  }
+  if (role !== undefined && role !== "user" && role !== "admin") {
+    return res.status(400).send({ error: 'role must be "user" or "admin"' })
   }
 
   try {
@@ -487,6 +490,7 @@ testRouter.post("/seedUser", async (req: Request, res: Response) => {
       if (draws !== undefined) user.draws = draws
       if (userName) user.userName = userName
       if (password) user.password = password
+      if (role !== undefined) user.role = role
       await user.save()
     } else {
       user = new User({
@@ -496,7 +500,8 @@ testRouter.post("/seedUser", async (req: Request, res: Response) => {
         rating: rating ?? 1000,
         wins: wins ?? 0,
         losses: losses ?? 0,
-        draws: draws ?? 0
+        draws: draws ?? 0,
+        role: role ?? "user"
       })
       await user.save()
     }

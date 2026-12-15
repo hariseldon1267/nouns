@@ -4,6 +4,11 @@ import { expect, Page } from "@playwright/test"
 export class ProfilePage {
   constructor(private page: Page) {}
 
+  // Only shown to admins.
+  get adminButton() {
+    return this.page.getByTestId("profile-admin")
+  }
+
   get backButton() {
     return this.page.getByTestId("profile-back")
   }

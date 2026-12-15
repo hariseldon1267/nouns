@@ -72,7 +72,11 @@ export default function ProfileScreen() {
               <Text style={styles.btnText}>Passports</Text>
             </Pressable>
             {isAdmin ? (
-              <Pressable style={[styles.btn, styles.btnAdmin]} onPress={() => router.push("/admin")}>
+              <Pressable
+                testID="profile-admin"
+                style={[styles.btn, styles.btnAdmin]}
+                onPress={() => router.push("/admin")}
+              >
                 <Text style={styles.btnText}>Admin Panel</Text>
               </Pressable>
             ) : null}

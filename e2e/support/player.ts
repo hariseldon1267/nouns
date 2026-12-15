@@ -1,5 +1,6 @@
 import { BrowserContext, Page } from "@playwright/test"
 
+import { AdminPage } from "../pages/AdminPage"
 import { GameEndPage } from "../pages/GameEndPage"
 import { GamePage } from "../pages/GamePage"
 import { LobbyPage } from "../pages/LobbyPage"
@@ -17,6 +18,7 @@ export class Player {
   readonly game: GamePage
   readonly end: GameEndPage
   readonly profile: ProfilePage
+  readonly admin: AdminPage
 
   constructor(
     readonly user: TestUser,
@@ -29,6 +31,7 @@ export class Player {
     this.game = new GamePage(page)
     this.end = new GameEndPage(page)
     this.profile = new ProfilePage(page)
+    this.admin = new AdminPage(page)
   }
 
   get name() {

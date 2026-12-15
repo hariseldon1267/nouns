@@ -64,6 +64,15 @@ export class GamePage {
     return this.page.getByTestId("word-error")
   }
 
+  // Chat is inline beside the board on the wide (desktop) layout.
+  get chatInput() {
+    return this.page.getByTestId("chat-input")
+  }
+
+  get chatMessages() {
+    return this.page.getByTestId("chat-message")
+  }
+
   get definitionWord() {
     return this.page.getByTestId("def-word")
   }
@@ -91,6 +100,16 @@ export class GamePage {
   async playWord(word: ScriptedWord) {
     await this.buildWord(word)
     await this.submitButton.click()
+  }
+
+  async sendChat(message: string) {
+    await this.chatInput.fill(message)
+    await this.page.getByTestId("chat-send").click()
+  }
+
+  // Keyboard shortcuts (web): Enter submits the selected word, Escape clears it.
+  async pressKey(key: "Enter" | "Escape") {
+    await this.page.keyboard.press(key)
   }
 
   async quit() {

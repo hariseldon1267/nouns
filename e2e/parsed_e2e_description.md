@@ -1,3 +1,15 @@
+Spec: e2e/specs/admin.spec.ts:
+
+  Describe: Admin access
+
+    Test: A regular player sees no admin entry and is turned away from /admin
+      1. Alice's profile has no admin button
+      2. Opening /admin directly sends her back to the lobby
+
+    Test: An admin reaches the dashboard from the profile
+      1. The admin opens their profile and taps Admin
+      2. The admin dashboard is shown
+
 Spec: e2e/specs/auth.spec.ts:
 
   Describe: Logging in
@@ -51,6 +63,16 @@ Spec: e2e/specs/auth.spec.ts:
       3. The guest signs up from the banner, choosing to start fresh
       4. The new account starts with default stats
 
+Spec: e2e/specs/chat.spec.ts:
+
+  Describe: In-game chat
+
+    Test: Messages reach the opponent, in order, under the sender's name
+      1. Alice and Bob start a game
+      2. Alice says good luck and Bob sees it
+      3. Bob replies and both see the conversation in order
+      4. Sending clears the message box
+
 Spec: e2e/specs/country.spec.ts:
 
   Describe: Countries and passports
@@ -92,6 +114,14 @@ Spec: e2e/specs/game-end.spec.ts:
       3. Alice forfeits and Bob wins, each told why
       4. Back in the lobby, both players' stats reflect the result
 
+  Describe: A full board
+
+    Test: Level scores when the board fills end in a draw
+      1. Alice and Bob start a game on the scripted board, level at 45-45
+      2. Alice plays CAT and Bob plays DOG, filling the board
+      3. Both players see a draw with no rating change
+      4. Back in the lobby, both players have one draw
+
 Spec: e2e/specs/invite-game.spec.ts:
 
   Describe: Playing a game by invitation
@@ -108,6 +138,20 @@ Spec: e2e/specs/invite-game.spec.ts:
       9. Back in the lobby, both players' stats reflect the result
       10. Both players can invite each other again
 
+Spec: e2e/specs/keyboard.spec.ts:
+
+  Describe: Keyboard shortcuts
+
+    Test: Enter submits the selected word
+      1. Alice and Bob start a game on the scripted board
+      2. Alice builds CAT and presses Enter
+      3. CAT is played and it is Bob's turn
+
+    Test: Escape clears the selection and the placed letter
+      1. Alice and Bob start a game on the scripted board
+      2. Alice builds CAT and presses Escape
+      3. The word box is empty, the C is gone and it is still her turn
+
 Spec: e2e/specs/lobby.spec.ts:
 
   Describe: Lobby presence
@@ -115,6 +159,18 @@ Spec: e2e/specs/lobby.spec.ts:
     Test: A player who logs out disappears from other players' lobbies
       1. Both players open the lobby; Bob sees Alice online
       2. Alice logs out and drops off Bob's list right away
+
+  Describe: Invites and the pre-game lobby
+
+    Test: Cancelling an invite withdraws it from the other player
+      1. Alice invites Bob, who sees an Accept button
+      2. Alice cancels the invite
+      3. Bob's Accept button is gone and both can invite again
+
+    Test: Leaving the pre-game lobby sends both players back to the lobby
+      1. Alice invites Bob and Bob accepts
+      2. Bob leaves the pre-game lobby
+      3. Both are back in the lobby and can invite each other again
 
 Spec: e2e/specs/matchmaking.spec.ts:
 
