@@ -43,6 +43,14 @@ async function issueTokenPair(res: Response, userId: string, role: "user" | "adm
   return { user, accessToken, refreshToken }
 }
 
+const EMAIL_TAKEN = "Email is already registered"
+
+// Checked up front so the user gets a clear message: otherwise the save fails on
+// the unique index and the raw database error came back as "Registration failed".
+async function emailTaken(email: unknown): Promise<boolean> {
+  return typeof email === "string" && !!(await User.exists({ email }))
+}
+
 export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager): express.Router {
   const router = express.Router()
 
@@ -64,6 +72,9 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
       const existingUserName = await User.findOne({ userName: trimmedUserName })
       if (existingUserName) {
         return res.status(400).send({ error: "Username is already taken" })
+      }
+      if (await emailTaken(email)) {
+        return res.status(400).send({ error: EMAIL_TAKEN })
       }
 
       const country = getCountryFromRequest(req)
@@ -100,6 +111,9 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
       const existingUserName = await User.findOne({ userName: trimmedUserName })
       if (existingUserName) {
         return res.status(400).send({ error: "Username is already taken" })
+      }
+      if (await emailTaken(email)) {
+        return res.status(400).send({ error: EMAIL_TAKEN })
       }
 
       // Security: Use backend's verified stats instead of trusting client

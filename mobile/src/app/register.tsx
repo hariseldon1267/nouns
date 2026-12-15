@@ -23,9 +23,13 @@ export default function RegisterScreen() {
   const [busy, setBusy] = useState(false)
 
   // Once we're no longer a guest (fresh conversion, or arrived here by mistake as
-  // a registered user) there's nothing to do here — return to the lobby.
+  // a registered user) there's nothing to do here — return to the lobby. Pop back
+  // to the lobby that pushed us rather than replace(): replace() would leave that
+  // lobby underneath and mount a second one (two lobby screens at once).
   useEffect(() => {
-    if (!isGuest) router.replace("/")
+    if (isGuest) return
+    if (router.canGoBack()) router.back()
+    else router.replace("/")
   }, [isGuest, router])
 
   const submit = async () => {
@@ -90,19 +94,24 @@ export default function RegisterScreen() {
             </Text>
           </View>
 
-          <Pressable style={styles.radioRow} onPress={() => setKeepStats(true)}>
+          <Pressable testID="signup-keep-stats" style={styles.radioRow} onPress={() => setKeepStats(true)}>
             <View style={[styles.radio, keepStats && styles.radioOn]} />
             <Text style={styles.radioLabel}>Keep my current stats</Text>
           </Pressable>
-          <Pressable style={styles.radioRow} onPress={() => setKeepStats(false)}>
+          <Pressable testID="signup-fresh-stats" style={styles.radioRow} onPress={() => setKeepStats(false)}>
             <View style={[styles.radio, !keepStats && styles.radioOn]} />
             <Text style={styles.radioLabel}>Start fresh with default stats (1000 rating)</Text>
           </Pressable>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <Text testID="signup-error" style={styles.error}>
+            {error}
+          </Text>
+        ) : null}
 
         <TextInput
+          testID="signup-email"
           style={styles.input}
           placeholder="Email"
           placeholderTextColor="#9ca3af"
@@ -113,6 +122,7 @@ export default function RegisterScreen() {
           editable={!busy}
         />
         <TextInput
+          testID="signup-username"
           style={styles.input}
           placeholder="Username (3–20 chars)"
           placeholderTextColor="#9ca3af"
@@ -122,6 +132,7 @@ export default function RegisterScreen() {
           editable={!busy}
         />
         <TextInput
+          testID="signup-password"
           style={styles.input}
           placeholder="Password (min 6)"
           placeholderTextColor="#9ca3af"
@@ -131,6 +142,7 @@ export default function RegisterScreen() {
           editable={!busy}
         />
         <TextInput
+          testID="signup-confirm"
           style={styles.input}
           placeholder="Confirm password"
           placeholderTextColor="#9ca3af"
@@ -140,7 +152,12 @@ export default function RegisterScreen() {
           editable={!busy}
         />
 
-        <Pressable style={[styles.btn, styles.btnPrimary, busy && styles.btnDisabled]} onPress={submit} disabled={busy}>
+        <Pressable
+          testID="signup-submit"
+          style={[styles.btn, styles.btnPrimary, busy && styles.btnDisabled]}
+          onPress={submit}
+          disabled={busy}
+        >
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Save progress &amp; register</Text>}
         </Pressable>
       </ScrollView>
