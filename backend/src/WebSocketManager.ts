@@ -13,6 +13,7 @@ import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
 import { logger } from "./logger"
+import { validateMove, type Cell } from "./moveValidation"
 
 // Placeholder pushed into a player's word list when their turn expires without a
 // submission, so the missed turn is visible instead of silently leaving a gap.
@@ -22,11 +23,6 @@ export const MISSED_TURN_PLACEHOLDER = "---"
 // Total missed turns (cumulative, not necessarily consecutive) that forfeit the
 // game. Reaching this loses, like quitting — keeps players from stalling.
 export const MAX_MISSED_TURNS = 2
-
-interface Cell {
-  row: number
-  column: number
-}
 
 interface Game {
   player1: Player
@@ -557,7 +553,9 @@ class WebSocketManager {
 
   private async handleSubmitWord(socket: Socket, data: any): Promise<void> {
     try {
-      const { gameId, word, gameGrid, selectedCells, newLetterCell } = data
+      // Any gameGrid the client sends is ignored: the new grid is built from the
+      // server's own copy (see validateMove).
+      const { gameId } = data
 
       if (!gameId) {
         console.error("Game ID is undefined")
@@ -583,6 +581,15 @@ class WebSocketManager {
         return
       }
 
+      // Check the move against the server's grid before touching the database.
+      const move = validateMove(game.gameGrid, data)
+      if (move.ok === false) {
+        logger.debug(`submit-word: rejected move in game ${gameId}: ${move.reason}`)
+        socket.emit("submit-word-failure", move.reason)
+        socket.emit("game-state-update", this.sanitizeGame(game))
+        return
+      }
+      const { word } = move
 
       // Check if the word exists in the database
       const wordExists = await Word.findOne({ word: word.toLowerCase() })
@@ -611,36 +618,15 @@ class WebSocketManager {
         return
       }
 
-      // A new letter MUST be placed each turn
-      if (!newLetterCell) {
-        console.error("No new letter placed.")
-        socket.emit("submit-word-failure", "You must place a new letter")
-        socket.emit("game-state-update", this.sanitizeGame(game))
-        return
-      }
-
-      // The new letter MUST be included in the selected cells
-      if (selectedCells) {
-        const newLetterIncluded = selectedCells.some(
-          (cell: Cell) => cell.row === newLetterCell.row && cell.column === newLetterCell.column
-        )
-        if (!newLetterIncluded) {
-          console.error("New letter not included in word.")
-          socket.emit("submit-word-failure", "Must use the new letter you added")
-          socket.emit("game-state-update", this.sanitizeGame(game))
-          return
-        }
-      }
-
       // Update the game state
-      game.gameGrid = JSON.parse(JSON.stringify(gameGrid))
+      game.gameGrid = move.grid
       const currentPlayer = game.turn === game.player1.id ? game.player1 : game.player2
       currentPlayer.words.push(word)
       currentPlayer.score += word.length
       game.wordDefinitions[word.toLowerCase()] = wordExists.description || "No definition available"
       game.lastSubmittedWord = word
-      game.lastSubmittedCells = selectedCells || []
-      game.lastNewLetterCell = newLetterCell || null
+      game.lastSubmittedCells = move.cells
+      game.lastNewLetterCell = move.newLetterCell
 
       // Switch turns
       game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id

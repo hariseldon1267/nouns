@@ -332,6 +332,24 @@ describe('WebSocketManager - Game Flow', () => {
   });
 
   describe('handleSubmitWord()', () => {
+    // Legal moves on the board below (HELLO across the middle row). The server
+    // checks every move against its own grid, so these must really fit it.
+    // LOW: W placed under the O, traced L-O-W.
+    const LOW = {
+      word: 'LOW',
+      selectedCells: [{ row: 2, column: 3 }, { row: 2, column: 4 }, { row: 3, column: 4 }],
+      newLetterCell: { row: 3, column: 4 }
+    };
+    // HELLOS: S placed under the O, traced along the whole middle row (6 letters).
+    const HELLOS = {
+      word: 'HELLOS',
+      selectedCells: [
+        { row: 2, column: 0 }, { row: 2, column: 1 }, { row: 2, column: 2 },
+        { row: 2, column: 3 }, { row: 2, column: 4 }, { row: 3, column: 4 }
+      ],
+      newLetterCell: { row: 3, column: 4 }
+    };
+
     beforeEach(() => {
       // Setup active game
       const gameId = 'game-active';
@@ -374,7 +392,7 @@ describe('WebSocketManager - Game Flow', () => {
 
       // Mock Word.findOne to accept valid words
       mockWord.findOne = jest.fn().mockImplementation(({ word }) => {
-        const validWords = ['apple', 'world', 'test', 'house', 'hello'];
+        const validWords = ['low', 'hellos', 'hello'];
         return validWords.includes(word)
           ? Promise.resolve({ word })
           : Promise.resolve(null);
@@ -386,11 +404,11 @@ describe('WebSocketManager - Game Flow', () => {
      *
      * SCENARIO:
      * - Game is active, it's player 1's turn
-     * - Player 1 submits the word "APPLE" (5 letters, valid dictionary word)
+     * - Player 1 places W under the O and submits "LOW" (3 letters, valid word)
      *
      * EXPECTED BEHAVIOR:
      * 1. Word is validated (exists in DB, not already used, not the starting word)
-     * 2. Player 1's score increases by 5 (word length)
+     * 2. Player 1's score increases by 3 (word length)
      * 3. Word is added to player 1's words array
      * 4. Turn switches to player 2
      * 5. Timer resets to 90 seconds
@@ -418,45 +436,20 @@ describe('WebSocketManager - Game Flow', () => {
       // Spy on checkGameEnd to verify it's called
       const checkGameEndSpy = jest.spyOn(wsManager as any, 'checkGameEnd').mockResolvedValue(undefined);
 
-      // New grid state with APPLE spelled using the new letter A at [1,0]
-      const newGrid = [
-        ['', '', '', '', ''],
-        ['A', '', '', '', ''],
-        ['H', 'E', 'L', 'L', 'O'],
-        ['P', '', '', '', ''],
-        ['P', '', '', '', ''],
-        ['L', '', '', '', ''],
-        ['E', '', '', '', '']
-      ];
-
-      // Selected cells for APPLE (A at [1,0] is the new letter)
-      const selectedCells = [
-        { row: 1, column: 0 },  // A (new letter)
-        { row: 2, column: 0 },  // P (from grid - but grid shows H here, this is conceptual)
-        { row: 3, column: 0 },  // P
-        { row: 4, column: 0 },  // L
-        { row: 5, column: 0 }   // E
-      ];
-
       // ========== ACT (Execute the code we're testing) ==========
-      await (wsManager as any).handleSubmitWord(mockSocket, {
-        gameId,
-        word: 'APPLE',
-        gameGrid: newGrid,
-        selectedCells,
-        newLetterCell: { row: 1, column: 0 }  // The A was placed here
-      });
+      await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW });
 
       // ========== ASSERT (Verify the results) ==========
 
-      // 1. Verify score increased by word length (5)
-      expect(games[gameId].player1.score).toBe(5);
+      // 1. Verify score increased by word length (3)
+      expect(games[gameId].player1.score).toBe(3);
 
       // 2. Verify word was added to player's words list
-      expect(games[gameId].player1.words).toContain('APPLE');
+      expect(games[gameId].player1.words).toContain('LOW');
 
-      // 3. Verify lastSubmittedWord was updated
-      expect(games[gameId].lastSubmittedWord).toBe('APPLE');
+      // 3. Verify lastSubmittedWord was updated, and the new letter is on the board
+      expect(games[gameId].lastSubmittedWord).toBe('LOW');
+      expect(games[gameId].gameGrid[3][4]).toBe('W');
 
       // 4. Verify turn switched to player 2
       expect(games[gameId].turn).toBe('user-2');
@@ -488,7 +481,7 @@ describe('WebSocketManager - Game Flow', () => {
      * TEST: Word validation - dictionary check
      *
      * SCENARIO:
-     * - Player submits a word that doesn't exist in the dictionary (e.g., "NOTAWORD")
+     * - Player makes a legal move, but the word isn't in the dictionary
      *
      * EXPECTED BEHAVIOR:
      * - Word lookup in database returns null (not found)
@@ -514,13 +507,8 @@ describe('WebSocketManager - Game Flow', () => {
       mockSocket.emit = jest.fn();
 
       // ========== ACT (Execute - submit invalid word) ==========
-      await (wsManager as any).handleSubmitWord(mockSocket, {
-        gameId,
-        word: 'NOTAWORD',  // Not in dictionary
-        gameGrid: games[gameId].gameGrid,
-        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
-        newLetterCell: { row: 0, column: 0 }
-      });
+      // A legal move whose word the (mocked) dictionary doesn't know
+      await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW });
 
       // ========== ASSERT (Verify) ==========
 
@@ -530,14 +518,15 @@ describe('WebSocketManager - Game Flow', () => {
       // 2. Verify game state unchanged
       expect(games[gameId].player1.score).toBe(0);      // Score unchanged
       expect(games[gameId].turn).toBe('user-1');         // Turn NOT switched
+      expect(games[gameId].gameGrid[3][4]).toBe('');     // Letter NOT placed
     });
 
     /**
      * TEST: Word validation - already used check
      *
      * SCENARIO:
-     * - Player tries to submit "APPLE"
-     * - Opponent already used "APPLE" in a previous turn
+     * - Player tries to submit "LOW"
+     * - Opponent already used "LOW" in a previous turn
      *
      * EXPECTED BEHAVIOR:
      * - Validation fails with "Word already used"
@@ -548,19 +537,13 @@ describe('WebSocketManager - Game Flow', () => {
       const gameId = 'game-active';
       const mockSocket = createMockSocket('socket-1');
 
-      // Player 2 already used "APPLE" in previous turn
-      games[gameId].player2.words.push('APPLE');
+      // Player 2 already used "LOW" in previous turn
+      games[gameId].player2.words.push('LOW');
 
       mockSocket.emit = jest.fn();
 
       // ========== ACT (Execute - try to reuse word) ==========
-      await (wsManager as any).handleSubmitWord(mockSocket, {
-        gameId,
-        word: 'APPLE',  // Already used by player2
-        gameGrid: games[gameId].gameGrid,
-        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
-        newLetterCell: { row: 0, column: 0 }
-      });
+      await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW });
 
       // ========== ASSERT (Verify) ==========
 
@@ -575,8 +558,9 @@ describe('WebSocketManager - Game Flow', () => {
      * TEST: Word validation - starting word check
      *
      * SCENARIO:
-     * - Game started with "HELLO" as the center word
-     * - Player tries to submit "HELLO" as their word
+     * - The game's starting word is "LOW" (set for this test, so a legal move
+     *   can spell it; normally the starting word fills the middle row)
+     * - Player places W and submits "LOW"
      *
      * EXPECTED BEHAVIOR:
      * - Validation fails with "Can't use starting word"
@@ -590,15 +574,10 @@ describe('WebSocketManager - Game Flow', () => {
       const mockSocket = createMockSocket('socket-1');
 
       mockSocket.emit = jest.fn();
+      games[gameId].startingWord = 'LOW';
 
       // ========== ACT (Execute - try to submit starting word) ==========
-      await (wsManager as any).handleSubmitWord(mockSocket, {
-        gameId,
-        word: 'HELLO',  // Same as games[gameId].startingWord
-        gameGrid: games[gameId].gameGrid,
-        selectedCells: [{ row: 2, column: 0 }, { row: 2, column: 1 }, { row: 2, column: 2 }, { row: 2, column: 3 }, { row: 2, column: 4 }],
-        newLetterCell: { row: 2, column: 0 }
-      });
+      await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW });
 
       // ========== ASSERT (Verify) ==========
 
@@ -698,10 +677,10 @@ describe('WebSocketManager - Game Flow', () => {
      * TEST: Score calculation based on word length
      *
      * SCENARIO:
-     * - Player submits "TESTING" (7 letters)
+     * - Player submits "HELLOS" (6 letters)
      *
      * EXPECTED BEHAVIOR:
-     * - Score increases by 7 (one point per letter)
+     * - Score increases by 6 (one point per letter)
      *
      * WHY: Score = word length. This is the core scoring mechanic.
      */
@@ -722,22 +701,13 @@ describe('WebSocketManager - Game Flow', () => {
       // Mock checkGameEnd to avoid side effects
       jest.spyOn(wsManager as any, 'checkGameEnd').mockResolvedValue(undefined);
 
-      // ========== ACT (Execute - submit 7-letter word) ==========
-      await (wsManager as any).handleSubmitWord(mockSocket, {
-        gameId,
-        word: 'TESTING',  // 7 letters
-        gameGrid: games[gameId].gameGrid,
-        selectedCells: [
-          { row: 0, column: 0 }, { row: 0, column: 1 }, { row: 0, column: 2 },
-          { row: 0, column: 3 }, { row: 0, column: 4 }, { row: 1, column: 0 }, { row: 1, column: 1 }
-        ],
-        newLetterCell: { row: 0, column: 0 }
-      });
+      // ========== ACT (Execute - submit 6-letter word) ==========
+      await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...HELLOS });
 
       // ========== ASSERT (Verify) ==========
 
-      // Verify score increased by word length (7)
-      expect(games[gameId].player1.score).toBe(7);
+      // Verify score increased by word length (6)
+      expect(games[gameId].player1.score).toBe(6);
     });
 
     /**
@@ -764,13 +734,7 @@ describe('WebSocketManager - Game Flow', () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
 
       // ========== ACT (Execute) ==========
-      await (wsManager as any).handleSubmitWord(mockSocket, {
-        gameId,
-        word: 'APPLE',
-        gameGrid: games[gameId].gameGrid,
-        selectedCells: [{ row: 0, column: 0 }, { row: 0, column: 1 }],
-        newLetterCell: { row: 0, column: 0 }
-      });
+      await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW });
 
       // ========== ASSERT (Verify) ==========
 
@@ -819,6 +783,89 @@ describe('WebSocketManager - Game Flow', () => {
       expect(mockSocket.emit).toHaveBeenCalledWith('submit-word-failure', 'Game ID is missing');
 
       consoleErrorSpy.mockRestore();
+    });
+
+    /**
+     * FORGED MOVES
+     *
+     * The client's checks can be bypassed by anyone sending socket events
+     * directly, so the server validates every move against its own grid.
+     * (Before this, it copied the client's whole gameGrid over the board.)
+     */
+    describe('forged moves', () => {
+      const HELLO_GRID = [
+        ['', '', '', '', ''],
+        ['', '', '', '', ''],
+        ['H', 'E', 'L', 'L', 'O'],
+        ['', '', '', '', ''],
+        ['', '', '', '', '']
+      ];
+
+      let mockSocket: any;
+
+      beforeEach(() => {
+        mockSocket = createMockSocket('socket-1');
+        mockSocket.emit = jest.fn();
+        const mockIo = (wsManager as any).getIoInstance();
+        mockIo.to = jest.fn(() => ({ emit: jest.fn() }));
+        (wsManager as any).timerManager.resetTimer = jest.fn();
+        jest.spyOn(wsManager as any, 'checkGameEnd').mockResolvedValue(undefined);
+      });
+
+      it('ignores the grid the client sends and places only the new letter', async () => {
+        const gameId = 'game-active';
+        const forgedGrid = HELLO_GRID.map((row) => row.map(() => 'Z'));
+
+        await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW, gameGrid: forgedGrid });
+
+        const expected = HELLO_GRID.map((row) => [...row]);
+        expected[3][4] = 'W';
+        expect(games[gameId].gameGrid).toEqual(expected);
+        expect(games[gameId].player1.score).toBe(3);
+      });
+
+      it('rejects a word that does not match the letters on the board', async () => {
+        const gameId = 'game-active';
+
+        // Claims X where the board has L
+        await (wsManager as any).handleSubmitWord(mockSocket, { gameId, ...LOW, word: 'XOW' });
+
+        expect(mockSocket.emit).toHaveBeenCalledWith('submit-word-failure', "Word doesn't match selection");
+        expect(mockWord.findOne).not.toHaveBeenCalled();
+        expect(games[gameId].turn).toBe('user-1');
+        expect(games[gameId].gameGrid).toEqual(HELLO_GRID);
+      });
+
+      it('rejects placing the new letter on a cell that already has one', async () => {
+        const gameId = 'game-active';
+
+        // "Places" A on top of the O at [2][4]
+        await (wsManager as any).handleSubmitWord(mockSocket, {
+          gameId,
+          word: 'LA',
+          selectedCells: [{ row: 2, column: 3 }, { row: 2, column: 4 }],
+          newLetterCell: { row: 2, column: 4 }
+        });
+
+        expect(mockSocket.emit).toHaveBeenCalledWith('submit-word-failure', 'Invalid move');
+        expect(games[gameId].turn).toBe('user-1');
+        expect(games[gameId].gameGrid).toEqual(HELLO_GRID);
+      });
+
+      it('rejects letters that are not connected', async () => {
+        const gameId = 'game-active';
+
+        // H and O are both on the board but not next to each other
+        await (wsManager as any).handleSubmitWord(mockSocket, {
+          gameId,
+          word: 'HOW',
+          selectedCells: [{ row: 2, column: 0 }, { row: 2, column: 4 }, { row: 3, column: 4 }],
+          newLetterCell: { row: 3, column: 4 }
+        });
+
+        expect(mockSocket.emit).toHaveBeenCalledWith('submit-word-failure', 'Letters must be connected');
+        expect(games[gameId].turn).toBe('user-1');
+      });
     });
   });
 

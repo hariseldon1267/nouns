@@ -17,13 +17,17 @@ unused, not in dictionary, already used, starting word), each asserting the
 toast (`word-error`), that the turn did not pass (`turn-indicator`) and that
 scores are unchanged (`player-score`). "Same letter twice" and "letters must be
 connected" are unreachable from the UI (selection only accepts unselected,
-adjacent tiles), so they're not tested. **Finding left for the owner:**
-`handleSubmitWord` (`backend/src/WebSocketManager.ts`) replaces the whole board
-with the `gameGrid` the client sends (`game.gameGrid = …gameGrid`) and never
-checks adjacency, that `word` matches the selected cells, or that only one
-letter was added. A modified client can rewrite the board and play any
-dictionary word. Fixing it means validating the move against the server's own
-grid, with unit tests, plus a raw-socket e2e test that a forged move is refused.
+adjacent tiles), so they're not tested here.
+
+**Finding (fixed 2026-12-15):** `handleSubmitWord` used to copy the client's
+whole `gameGrid` over the board and never checked adjacency, that the word
+matched the selected cells, or that only one letter was added, so a modified
+client could rewrite the board. The server now validates every move against
+its own grid and builds the new grid itself (`backend/src/moveValidation.ts`;
+unit tests in `__tests__/moveValidation.test.ts` and the "forged moves" block
+of `gameFlow.test.ts`). Not done: a raw-socket e2e test. A second socket for
+the same user takes over their `onlineUsers` entry and disconnects the browser
+from the game, so it needs a different approach.
 
 Original brief:
 
