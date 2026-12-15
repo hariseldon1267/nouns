@@ -6,7 +6,8 @@ import { Server as HTTPServer } from "http"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
-import { getRandomWord, calculateNewEloRatings, calculateEloExpectedScore, getCountryFromRequest } from "./utils"
+import { getRandomWord, getCountryFromRequest } from "./utils"
+import { ratingChangesForResult, ratingOutcomes, type GameResult, type RatingOutcomes } from "./elo"
 import TimerManager from "./TimerManager"
 import GuestManager from "./GuestManager"
 import InviteManager from "./InviteManager"
@@ -42,7 +43,6 @@ interface Game {
   ratingChanges?: RatingChanges
 }
 
-type RatingOutcomes = { win: number; draw: number; loss: number }
 type RatingChanges = { player1: RatingOutcomes; player2: RatingOutcomes }
 
 interface Player {
@@ -397,24 +397,10 @@ class WebSocketManager {
     }
     logger.info(`Created game ${gameId}: ${player1Id} vs ${player2Id} (${Object.keys(games).length} live)`)
 
-    // Calculate potential rating changes
-    const kFactor = 32
-    const player1Rating = player1Details.rating
-    const player2Rating = player2Details.rating
-    const player1Expected = calculateEloExpectedScore(player1Rating, player2Rating)
-    const player2Expected = calculateEloExpectedScore(player2Rating, player1Rating)
-
+    // Potential rating changes, from the same Elo function the result uses
     const ratingChanges: RatingChanges = {
-      player1: {
-        win: Math.round(kFactor * (1 - player1Expected)),
-        draw: Math.round(kFactor * (0.5 - player1Expected)),
-        loss: Math.round(kFactor * (0 - player1Expected))
-      },
-      player2: {
-        win: Math.round(kFactor * (1 - player2Expected)),
-        draw: Math.round(kFactor * (0.5 - player2Expected)),
-        loss: Math.round(kFactor * (0 - player2Expected))
-      }
+      player1: ratingOutcomes(player1Details.rating, player2Details.rating),
+      player2: ratingOutcomes(player2Details.rating, player1Details.rating)
     }
     games[gameId].ratingChanges = ratingChanges
 
@@ -929,215 +915,62 @@ class WebSocketManager {
     }
   }
 
+  // Applies a finished game to both players: rating (Elo, draws included) and the
+  // win/loss/draw count. Registered players are saved to the database, guests are
+  // kept in memory. Returns each player's rating change for `game-ended`.
   private async updateUserStats(
     player1Id: string,
     player2Id: string,
-    result: "draw" | "player1Wins" | "player2Wins"
+    result: GameResult
   ): Promise<{ player1Change: number; player2Change: number } | null> {
     try {
-      const isPlayer1Guest = player1Id.startsWith("guest-")
-      const isPlayer2Guest = player2Id.startsWith("guest-")
-
-      // If both are guests, calculate rating changes but don't save to DB
-      if (isPlayer1Guest && isPlayer2Guest) {
-        console.log("Both players are guests, calculating rating changes without DB save")
-        const player1OldRating = this.guestManager.getRating(player1Id)
-        const player2OldRating = this.guestManager.getRating(player2Id)
-
-        // Get current stats or initialize
-        const player1Stats = this.guestManager.getStats(player1Id)
-        const player2Stats = this.guestManager.getStats(player2Id)
-
-        if (result === "player1Wins") {
-          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1OldRating, player2OldRating)
-          this.guestManager.setRating(player1Id, winnerNewRating)
-          this.guestManager.setRating(player2Id, loserNewRating)
-          this.guestManager.setStats(player1Id, {
-            wins: player1Stats.wins + 1,
-            losses: player1Stats.losses,
-            draws: player1Stats.draws
-          })
-          this.guestManager.setStats(player2Id, {
-            wins: player2Stats.wins,
-            losses: player2Stats.losses + 1,
-            draws: player2Stats.draws
-          })
-          this.guestManager.updateActivity(player1Id)
-          this.guestManager.updateActivity(player2Id)
-          console.log(`Updated guest ratings: ${player1Id}=${winnerNewRating}, ${player2Id}=${loserNewRating}`)
-          return {
-            player1Change: winnerNewRating - player1OldRating,
-            player2Change: loserNewRating - player2OldRating
-          }
-        } else if (result === "player2Wins") {
-          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2OldRating, player1OldRating)
-          this.guestManager.setRating(player1Id, loserNewRating)
-          this.guestManager.setRating(player2Id, winnerNewRating)
-          this.guestManager.setStats(player1Id, {
-            wins: player1Stats.wins,
-            losses: player1Stats.losses + 1,
-            draws: player1Stats.draws
-          })
-          this.guestManager.setStats(player2Id, {
-            wins: player2Stats.wins + 1,
-            losses: player2Stats.losses,
-            draws: player2Stats.draws
-          })
-          this.guestManager.updateActivity(player1Id)
-          this.guestManager.updateActivity(player2Id)
-          console.log(`Updated guest ratings: ${player1Id}=${loserNewRating}, ${player2Id}=${winnerNewRating}`)
-          return {
-            player1Change: loserNewRating - player1OldRating,
-            player2Change: winnerNewRating - player2OldRating
-          }
-        } else {
-          // Draw - no rating change
-          this.guestManager.setStats(player1Id, {
-            wins: player1Stats.wins,
-            losses: player1Stats.losses,
-            draws: player1Stats.draws + 1
-          })
-          this.guestManager.setStats(player2Id, {
-            wins: player2Stats.wins,
-            losses: player2Stats.losses,
-            draws: player2Stats.draws + 1
-          })
-          this.guestManager.updateActivity(player1Id)
-          this.guestManager.updateActivity(player2Id)
-          return { player1Change: 0, player2Change: 0 }
-        }
-      }
-
-      // If one is guest, update only the registered user
-      if (isPlayer1Guest || isPlayer2Guest) {
-        console.log("One player is guest, updating only registered user")
-        const guestId = isPlayer1Guest ? player1Id : player2Id
-        const registeredUserId = isPlayer1Guest ? player2Id : player1Id
-        const registeredUser = await User.findById(registeredUserId)
-
-        if (!registeredUser) {
-          console.error("Registered user not found for updating stats.")
-          return null
-        }
-
-        const oldRating = registeredUser.rating
-        const guestOldRating = this.guestManager.getRating(guestId)
-
-        // Get current guest stats
-        const guestStats = this.guestManager.getStats(guestId)
-
-        // Determine if registered user won, lost, or drew
-        const registeredUserWon =
-          (isPlayer1Guest && result === "player2Wins") || (isPlayer2Guest && result === "player1Wins")
-        const registeredUserLost =
-          (isPlayer1Guest && result === "player1Wins") || (isPlayer2Guest && result === "player2Wins")
-
-        let guestNewRating = guestOldRating
-        let guestRatingChange = 0
-
-        if (registeredUserWon) {
-          registeredUser.wins += 1
-          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(registeredUser.rating, guestOldRating)
-          registeredUser.rating = winnerNewRating
-          guestNewRating = loserNewRating
-          guestRatingChange = loserNewRating - guestOldRating
-          this.guestManager.setStats(guestId, {
-            wins: guestStats.wins,
-            losses: guestStats.losses + 1,
-            draws: guestStats.draws
-          })
-        } else if (registeredUserLost) {
-          registeredUser.losses += 1
-          const { winnerNewRating, loserNewRating } = calculateNewEloRatings(guestOldRating, registeredUser.rating)
-          guestNewRating = winnerNewRating
-          registeredUser.rating = loserNewRating
-          guestRatingChange = winnerNewRating - guestOldRating
-          this.guestManager.setStats(guestId, {
-            wins: guestStats.wins + 1,
-            losses: guestStats.losses,
-            draws: guestStats.draws
-          })
-        } else {
-          registeredUser.draws += 1
-          guestRatingChange = 0
-          this.guestManager.setStats(guestId, {
-            wins: guestStats.wins,
-            losses: guestStats.losses,
-            draws: guestStats.draws + 1
-          })
-        }
-
-        await registeredUser.save()
-
-        // Update stored guest rating and last activity
-        this.guestManager.setRating(guestId, guestNewRating)
-        this.guestManager.updateActivity(guestId)
-        console.log(`Updated guest rating: ${guestId}=${guestNewRating} (change: ${guestRatingChange})`)
-
-        const registeredUserRatingChange = registeredUser.rating - oldRating
-
-        return {
-          player1Change: isPlayer1Guest ? guestRatingChange : registeredUserRatingChange,
-          player2Change: isPlayer2Guest ? guestRatingChange : registeredUserRatingChange
-        }
-      }
-
-      // Both are registered users - existing logic
-      const player1 = await User.findById(player1Id)
-      const player2 = await User.findById(player2Id)
-
-      if (!player1 || !player2) {
+      const isGuest = (id: string) => id.startsWith("guest-")
+      const user1 = isGuest(player1Id) ? null : await User.findById(player1Id)
+      const user2 = isGuest(player2Id) ? null : await User.findById(player2Id)
+      if ((!isGuest(player1Id) && !user1) || (!isGuest(player2Id) && !user2)) {
         console.error("One or both players not found for updating stats.")
         return null
       }
 
-      const player1OldRating = player1.rating
-      const player2OldRating = player2.rating
+      const ratingOf = (id: string, user: any): number => (user ? user.rating ?? 1000 : this.guestManager.getRating(id))
+      const player1Rating = ratingOf(player1Id, user1)
+      const player2Rating = ratingOf(player2Id, user2)
+      const changes = ratingChangesForResult(player1Rating, player2Rating, result)
 
-      console.log(
-        `RATING DEBUG: Before game end - Player1: ${player1OldRating}, Player2: ${player2OldRating}, Result: ${result}`
+      const outcome1 = result === "player1Wins" ? "wins" : result === "draw" ? "draws" : "losses"
+      const outcome2 = result === "player2Wins" ? "wins" : result === "draw" ? "draws" : "losses"
+      await this.applyResult(player1Id, user1, player1Rating + changes.player1Change, outcome1)
+      await this.applyResult(player2Id, user2, player2Rating + changes.player2Change, outcome2)
+
+      logger.debug(
+        `Ratings after ${result}: ${player1Id} ${player1Rating}→${player1Rating + changes.player1Change}, ` +
+          `${player2Id} ${player2Rating}→${player2Rating + changes.player2Change}`
       )
-
-      if (result === "player1Wins") {
-        player1.wins += 1
-        player2.losses += 1
-        const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player1.rating, player2.rating)
-        console.log(
-          `RATING DEBUG: Player1 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`
-        )
-        player1.rating = winnerNewRating
-        player2.rating = loserNewRating
-      } else if (result === "player2Wins") {
-        player1.losses += 1
-        player2.wins += 1
-        const { winnerNewRating, loserNewRating } = calculateNewEloRatings(player2.rating, player1.rating)
-        console.log(
-          `RATING DEBUG: Player2 wins - winnerNewRating: ${winnerNewRating}, loserNewRating: ${loserNewRating}`
-        )
-        player2.rating = winnerNewRating
-        player1.rating = loserNewRating
-      } else {
-        player1.draws += 1
-        player2.draws += 1
-      }
-
-      await player1.save()
-      await player2.save()
-
-      const changes = {
-        player1Change: player1.rating - player1OldRating,
-        player2Change: player2.rating - player2OldRating
-      }
-
-      console.log(
-        `RATING DEBUG: After save - Player1: ${player1.rating} (change: ${changes.player1Change}), Player2: ${player2.rating} (change: ${changes.player2Change})`
-      )
-
       return changes
     } catch (error) {
       console.error("Error updating user stats:", error)
       return null
     }
+  }
+
+  private async applyResult(
+    playerId: string,
+    user: any,
+    newRating: number,
+    outcome: "wins" | "losses" | "draws"
+  ): Promise<void> {
+    if (user) {
+      user.rating = newRating
+      user[outcome] = (user[outcome] ?? 0) + 1
+      await user.save()
+      return
+    }
+    const { wins, losses, draws } = this.guestManager.getStats(playerId)
+    const stats = { wins, losses, draws }
+    stats[outcome] += 1
+    this.guestManager.setRating(playerId, newRating)
+    this.guestManager.setStats(playerId, stats)
+    this.guestManager.updateActivity(playerId)
   }
 
   private async collectPassport(game: Game, result: "draw" | "player1Wins" | "player2Wins"): Promise<void> {

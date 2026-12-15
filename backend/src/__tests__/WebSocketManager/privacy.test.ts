@@ -23,8 +23,6 @@ jest.mock('../../state', () => ({
 }));
 jest.mock('../../utils', () => ({
   getRandomWord: jest.fn().mockResolvedValue('HELLO'),
-  calculateNewEloRatings: jest.fn().mockReturnValue({ winnerNewRating: 1016, loserNewRating: 984 }),
-  calculateEloExpectedScore: jest.fn().mockReturnValue(0.5),
   getCountryFromRequest: jest.fn().mockReturnValue(null)
 }));
 

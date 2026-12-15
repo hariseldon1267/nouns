@@ -40,11 +40,9 @@ jest.mock('../../state', () => ({
   games: {}                 // Maps gameId -> game object
 }));
 
-// Mock utility functions (we control word generation and Elo calculations)
+// Mock utility functions (we control word generation; Elo maths in ../../elo is real)
 jest.mock('../../utils', () => ({
   getRandomWord: jest.fn().mockResolvedValue('APPLE'),  // Always return "APPLE" as starting word
-  calculateNewEloRatings: jest.fn().mockReturnValue({ winnerNewRating: 1016, loserNewRating: 984 }),
-  calculateEloExpectedScore: jest.fn().mockReturnValue(0.5),
   getCountryFromRequest: jest.fn().mockReturnValue(null)
 }));
 

@@ -1,36 +1,23 @@
 import Word from "../models/Word" // Adjust the import path according to your project structure
 import geoip from "geoip-country"
 import { Request } from "express"
+import { ELO_K, expectedScore, ratingChange } from "./elo"
 
-/**
- * Calculate expected score for Elo rating
- * @param playerRating - Current player's rating
- * @param opponentRating - Opponent's rating
- * @returns Expected score (probability of winning) between 0 and 1
- */
+// Elo maths lives in ./elo (shared by the pre-game preview and game results);
+// these wrappers keep the older winner/loser API.
 export function calculateEloExpectedScore(playerRating: number, opponentRating: number): number {
-  return 1 / (1 + Math.pow(10, (opponentRating - playerRating) / 400))
+  return expectedScore(playerRating, opponentRating)
 }
 
-/**
- * Calculate new Elo ratings after a game
- * @param winnerRating - Winner's current rating
- * @param loserRating - Loser's current rating
- * @param kFactor - K-factor for rating adjustment (default: 32)
- * @returns New ratings for both players
- */
 export function calculateNewEloRatings(
   winnerRating: number,
   loserRating: number,
-  kFactor: number = 32
+  kFactor: number = ELO_K
 ): { winnerNewRating: number; loserNewRating: number } {
-  const winnerExpected = calculateEloExpectedScore(winnerRating, loserRating)
-  const loserExpected = calculateEloExpectedScore(loserRating, winnerRating)
-
-  const winnerNewRating = Math.round(winnerRating + kFactor * (1 - winnerExpected))
-  const loserNewRating = Math.round(loserRating + kFactor * (0 - loserExpected))
-
-  return { winnerNewRating, loserNewRating }
+  return {
+    winnerNewRating: winnerRating + ratingChange(winnerRating, loserRating, 1, kFactor),
+    loserNewRating: loserRating + ratingChange(loserRating, winnerRating, 0, kFactor)
+  }
 }
 
 export async function getRandomWord(): Promise<string> {

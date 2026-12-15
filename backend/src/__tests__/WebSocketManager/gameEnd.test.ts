@@ -39,20 +39,16 @@ jest.mock('../../state', () => ({
   games: {}                 // gameId -> game object
 }));
 
-// Mock Elo calculation utilities
-// IMPORTANT: For simplicity, we mock Elo to always add/subtract 16 points
-// Real Elo calculations are tested in utils.test.ts
+// Mock utilities (word generation, country lookup). The Elo maths in ../../elo is
+// NOT mocked: rating changes below are real Elo values (K = 32), and the maths
+// itself is tested in elo.test.ts.
 jest.mock('../../utils', () => ({
   getRandomWord: jest.fn().mockResolvedValue('APPLE'),
-  calculateNewEloRatings: jest.fn((winnerRating, loserRating) => ({
-    winnerNewRating: winnerRating + 16,   // Winner gains 16 points
-    loserNewRating: loserRating - 16      // Loser loses 16 points
-  })),
-  calculateEloExpectedScore: jest.fn().mockReturnValue(0.5),  // 50% expected score
   getCountryFromRequest: jest.fn().mockReturnValue(null)
 }));
 
 import { onlineUsers, games } from '../../state';
+import { ratingOutcomes } from '../../elo';
 
 const mockUser = User as jest.Mocked<typeof User>;
 
@@ -379,10 +375,10 @@ describe('WebSocketManager - Game End', () => {
      * - Player 1 (1000 rating) defeats Player 2 (1050 rating)
      *
      * EXPECTED BEHAVIOR:
-     * 1. Player 1: wins++ (5→6), rating increases (1000→1016)
-     * 2. Player 2: losses++ (4→5), rating decreases (1050→1034)
+     * 1. Player 1: wins++ (5→6), rating increases (1000→1018: the underdog gains more than 16)
+     * 2. Player 2: losses++ (4→5), rating decreases (1050→1032)
      * 3. Both users saved to MongoDB
-     * 4. Returns { player1Change: +16, player2Change: -16 }
+     * 4. Returns { player1Change: +18, player2Change: -18 }
      *
      * WHY: This is standard competitive mode - stats persist forever in DB
      */
@@ -419,9 +415,9 @@ describe('WebSocketManager - Game End', () => {
 
       // Verify stats updated
       expect(mockPlayer1.wins).toBe(6);
-      expect(mockPlayer1.rating).toBe(1016); // Mocked to +16
+      expect(mockPlayer1.rating).toBe(1018);
       expect(mockPlayer2.losses).toBe(5);
-      expect(mockPlayer2.rating).toBe(1034); // Mocked to -16
+      expect(mockPlayer2.rating).toBe(1032);
 
       // Verify saved
       expect(mockPlayer1.save).toHaveBeenCalled();
@@ -429,8 +425,8 @@ describe('WebSocketManager - Game End', () => {
 
       // Verify return value
       expect(result).toEqual({
-        player1Change: 16,
-        player2Change: -16
+        player1Change: 18,
+        player2Change: -18
       });
     });
 
@@ -491,7 +487,7 @@ describe('WebSocketManager - Game End', () => {
      *
      * EXPECTED BEHAVIOR:
      * - Both: draws++ (0→1)
-     * - No rating change (returns 0 for both)
+     * - Equal ratings, so no rating change (returns 0 for both)
      */
     it('should update stats for registered users on draw', async () => {
       const player1Id = 'user-1';
@@ -619,7 +615,7 @@ describe('WebSocketManager - Game End', () => {
      * - Two guests tie
      *
      * EXPECTED BEHAVIOR:
-     * - Both: draws++ (0→1), no rating change
+     * - Both: draws++ (0→1), no rating change (equal ratings)
      * - Stored in memory only
      */
     it('should update guest stats for two guests on draw', async () => {
@@ -653,8 +649,8 @@ describe('WebSocketManager - Game End', () => {
      * - Guest wins
      *
      * EXPECTED BEHAVIOR:
-     * 1. Guest: rating 1000→1016, wins 0→1 (MEMORY)
-     * 2. Registered: rating 1050→1034, losses 2→3 (DATABASE)
+     * 1. Guest: rating 1000→1018, wins 0→1 (MEMORY)
+     * 2. Registered: rating 1050→1032, losses 2→3 (DATABASE)
      * 3. Hybrid storage: DB for registered, memory for guest
      *
      * WHY THIS IS CRITICAL:
@@ -683,17 +679,17 @@ describe('WebSocketManager - Game End', () => {
       const result = await (wsManager as any).updateUserStats(guestId, registeredId, 'player1Wins');
 
       // Verify guest rating updated in memory
-      expect(wsManager.getGuestRating(guestId)).toBe(1016);
+      expect(wsManager.getGuestRating(guestId)).toBe(1018);
       expect(wsManager.getGuestStats(guestId).wins).toBe(1);
 
       // Verify registered user stats updated in DB
       expect(mockRegistered.losses).toBe(3);
-      expect(mockRegistered.rating).toBe(1034);
+      expect(mockRegistered.rating).toBe(1032);
       expect(mockRegistered.save).toHaveBeenCalled();
 
       expect(result).toEqual({
-        player1Change: 16,
-        player2Change: -16
+        player1Change: 18,
+        player2Change: -18
       });
     });
 
@@ -811,6 +807,68 @@ describe('WebSocketManager - Game End', () => {
       expect(result).toBeNull();
 
       consoleErrorSpy.mockRestore();
+    });
+
+    /**
+     * Draws between UNEQUAL ratings move ratings like normal Elo: the lower-rated
+     * player gains, the higher-rated one loses the same amount. 1000 vs 1200:
+     * expected score 0.24 vs 0.76, so 32 × (0.5 − 0.24) ≈ +8 / −8.
+     * One test per storage path: registered, guests, and mixed.
+     */
+    describe('draw between unequal ratings', () => {
+      const registered = (id: string, rating: number) => ({
+        _id: id, rating, wins: 0, losses: 0, draws: 0, save: jest.fn().mockResolvedValue(true)
+      });
+
+      it('two registered users: lower gains, higher loses, both saved', async () => {
+        const low = registered('user-low', 1000);
+        const high = registered('user-high', 1200);
+        mockUser.findById = jest.fn((id) => Promise.resolve(id === low._id ? low : high)) as any;
+
+        const result = await (wsManager as any).updateUserStats(low._id, high._id, 'draw');
+
+        expect(result).toEqual({ player1Change: 8, player2Change: -8 });
+        expect(low).toMatchObject({ rating: 1008, draws: 1, wins: 0, losses: 0 });
+        expect(high).toMatchObject({ rating: 1192, draws: 1, wins: 0, losses: 0 });
+        expect(low.save).toHaveBeenCalled();
+        expect(high.save).toHaveBeenCalled();
+      });
+
+      it('two guests: ratings change in memory', async () => {
+        const guestManager = (wsManager as any).guestManager;
+        guestManager.setRating('guest-high', 1200);
+        guestManager.setRating('guest-low', 1000);
+
+        const result = await (wsManager as any).updateUserStats('guest-high', 'guest-low', 'draw');
+
+        expect(result).toEqual({ player1Change: -8, player2Change: 8 });
+        expect(wsManager.getGuestStats('guest-high')).toEqual({ rating: 1192, wins: 0, losses: 0, draws: 1 });
+        expect(wsManager.getGuestStats('guest-low')).toEqual({ rating: 1008, wins: 0, losses: 0, draws: 1 });
+      });
+
+      it('guest vs registered: both sides change', async () => {
+        const guestManager = (wsManager as any).guestManager;
+        guestManager.setRating('guest-low', 1000);
+        const high = registered('user-high', 1200);
+        mockUser.findById = jest.fn().mockResolvedValue(high) as any;
+
+        const result = await (wsManager as any).updateUserStats('guest-low', high._id, 'draw');
+
+        expect(result).toEqual({ player1Change: 8, player2Change: -8 });
+        expect(wsManager.getGuestStats('guest-low')).toMatchObject({ rating: 1008, draws: 1 });
+        expect(high).toMatchObject({ rating: 1192, draws: 1 });
+      });
+
+      it('the real change equals the pre-game preview', async () => {
+        const preview = { low: ratingOutcomes(1000, 1200).draw, high: ratingOutcomes(1200, 1000).draw };
+        const low = registered('user-low', 1000);
+        const high = registered('user-high', 1200);
+        mockUser.findById = jest.fn((id) => Promise.resolve(id === low._id ? low : high)) as any;
+
+        const result = await (wsManager as any).updateUserStats(low._id, high._id, 'draw');
+
+        expect(result).toEqual({ player1Change: preview.low, player2Change: preview.high });
+      });
     });
   });
 

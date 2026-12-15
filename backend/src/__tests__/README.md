@@ -42,13 +42,15 @@ npm test -- --watch -t "guest"                # watch a subset
 
 ```
 src/__tests__/
-├── utils.test.ts                   # Elo rating math (calculateEloExpectedScore, calculateNewEloRatings)
+├── elo.test.ts                     # Elo maths (src/elo.ts): draws, rounding, preview equals result
+├── utils.test.ts                   # legacy Elo wrappers (calculateEloExpectedScore, calculateNewEloRatings)
 └── WebSocketManager/
     ├── connection.test.ts          # connect/reconnect/disconnect/logout, online-users list
     ├── inviteFlow.test.ts          # send/accept invite, create game, cancel pre-game
     ├── gameFlow.test.ts            # player-ready → game start, submit-word validation/scoring/turns
     ├── gameEnd.test.ts             # board-full + quit, winner detection, Elo + stats updates
-    └── guestStats.test.ts          # in-memory guest rating/stats storage + isolation
+    ├── guestStats.test.ts          # in-memory guest rating/stats storage + isolation
+    └── privacy.test.ts             # no other player's email in any payload
 ```
 
 ~90 tests total. Each `WebSocketManager/*` file opens with a doc-comment
