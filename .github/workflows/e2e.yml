@@ -13,20 +13,22 @@ concurrency:
 
 jobs:
   e2e:
-    # Pinned: ubuntu-latest is now 26.04, and Playwright 1.58 has no browser
-    # builds for it (install fails). Move to ubuntu-latest once Playwright does.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Microsoft's Playwright image ships the browsers and every system package
+    # they need, so nothing is downloaded from Ubuntu's mirrors (a slow mirror
+    # once stalled `playwright install-deps` past the job timeout). It also has
+    # Node 24 and yarn. Keep the tag equal to @playwright/test in package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.0-noble
+    env:
+      # Firefox refuses to start when $HOME belongs to another user, which is
+      # the case for the runner's default HOME inside the container.
+      HOME: /root
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
-
-      # Node 24 runs the TypeScript stack launcher (e2e/stack/start-stack.mts) natively.
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
+        uses: actions/checkout@v5
 
       - name: Install root dependencies (Playwright, mongodb-memory-server)
         run: yarn install --frozen-lockfile --network-timeout 100000
@@ -52,23 +54,8 @@ jobs:
       - name: Cache MongoDB binary
         uses: actions/cache@v4
         with:
-          path: ~/.cache/mongodb-binaries
+          path: /root/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-
-      - name: Cache Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-
-      - name: Install Playwright browsers
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps
-
-      - name: Install Playwright system dependencies
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps
 
       # Playwright's webServer boots the isolated stack itself: web build,
       # in-memory MongoDB seeded from e2e/data, backend on :4100.

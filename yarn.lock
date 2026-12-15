@@ -113,9 +113,9 @@
   dependencies:
     sparse-bitfield "^3.0.3"
 
-"@playwright/test@^1.58.0":
+"@playwright/test@1.58.0":
   version "1.58.0"
-  resolved "https://registry.npmjs.org/@playwright/test/-/test-1.58.0.tgz"
+  resolved "https://registry.yarnpkg.com/@playwright/test/-/test-1.58.0.tgz#7e768ebaadd4db5531fee812d876a0641f4fa10a"
   integrity sha512-fWza+Lpbj6SkQKCrU6si4iu+fD2dD3gxNHFhUPxsfXBPhnv3rRSQVd0NtBUT9Z/RhF/boCBcuUaMUSTRTopjZg==
   dependencies:
     playwright "1.58.0"

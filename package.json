@@ -19,7 +19,7 @@
     "lint:e2e": "tsc -p tsconfig.json && eslint e2e playwright.config.ts --max-warnings 0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.0",
+    "@playwright/test": "1.58.0",
     "@types/node": "^24",
     "eslint": "^9",
     "eslint-plugin-playwright": "^2.12.2",
