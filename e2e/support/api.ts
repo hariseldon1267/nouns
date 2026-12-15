@@ -24,7 +24,7 @@ export function uniqueName(label: string) {
 // Shapes of the backend responses the suite reads (only the fields it uses).
 interface GamePlayer {
   id: string
-  email: string
+  userName: string
   score: number
   [field: string]: unknown
 }
@@ -92,6 +92,20 @@ export class TestApi {
     return body.refreshToken
   }
 
+  // GET /api/getOnlineUsers as `user` (a REST twin of the lobby's socket list),
+  // returned as raw text so specs can check exactly what was sent.
+  async onlineUsersAs(user: TestUser): Promise<string> {
+    const login = await ok<{ accessToken: string }>(
+      await this.request.post(`${API_URL}/login`, { data: { email: user.email, password: user.password } }),
+      `login ${user.email}`
+    )
+    const res = await this.request.get(`${API_URL}/api/getOnlineUsers`, {
+      headers: { Authorization: `Bearer ${login.accessToken}` }
+    })
+    if (!res.ok()) throw new Error(`getOnlineUsers failed: ${res.status()} ${await res.text()}`)
+    return res.text()
+  }
+
   async games(): Promise<LiveGames> {
     return ok(await this.request.get(`${API_URL}/api/test/games`), "list games")
   }
@@ -100,7 +114,7 @@ export class TestApi {
   async gameIdFor(user: TestUser): Promise<string> {
     const games = await this.games()
     for (const [gameId, game] of Object.entries(games)) {
-      if ([game.player1, game.player2].some((p) => p?.id === user.id || p?.email === user.email)) return gameId
+      if ([game.player1, game.player2].some((p) => p?.id === user.id)) return gameId
     }
     throw new Error(`no live game for ${user.userName}`)
   }

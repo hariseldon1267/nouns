@@ -186,6 +186,23 @@ Spec: e2e/specs/matchmaking.spec.ts:
       7. The matched players ready up and play the scripted game to the end
       8. Back in the lobby, both players' stats reflect the result
 
+Spec: e2e/specs/privacy.spec.ts:
+
+  Describe: Privacy
+
+    Test: No browser ever receives another player's email
+      1. Carol, Alice and Bob are in the lobby and see each other
+      2. Alice invites Bob and they start a game
+      3. They chat and Alice plays CAT
+      4. Bob reloads mid-game and the game is restored from the server
+      5. Bob plays DOG and the game ends
+      6. Each browser received the other players' names
+      7. No browser received another player's email
+
+    Test: The online players endpoint lists names, not emails
+      1. Alice and Bob are in the lobby
+      2. Alice asks the API who is online and gets Bob's name but not his email
+
 Spec: e2e/specs/reconnect.spec.ts:
 
   Describe: Reloading the page

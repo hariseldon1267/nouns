@@ -43,13 +43,14 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 | 3 | [03-parallel-stress-flakes.md](03-parallel-stress-flakes.md) | Flakes under parallel load (a click that does nothing) — investigate app-side causes | M, investigative |
 | 4 | [04-housekeeping.md](04-housekeeping.md) | Smaller cleanups: mostly done; deploy lockfiles + legacy frontend left (owner calls) | S |
 | 5 | [05-draw-rating.md](05-draw-rating.md) | App fix: draws change ratings (Elo), preview and result agree | S–M |
-| 6 | [06-hide-emails.md](06-hide-emails.md) | App fix: other players' emails are sent to clients (online list, game data) | M |
 | 7 | [07-guest-ghost-after-signup.md](07-guest-ghost-after-signup.md) | App fix: old "Guest-…" stays in online lists for 10 s after sign-up | S |
 | 8 | [08-guest-logout.md](08-guest-logout.md) | App fix: guest logout + reload logs straight back in | S |
 
 Handoff 1 (coverage gaps: failure paths, auth UI, reconnect, draw, cancels,
 chat, keyboard, admin) is done and was removed; 5–8 are the app bugs it found.
-Suggested order: 6 (privacy), 5, 8, 7, then 2, 3, 4. They are independent.
+Handoff 6 (other players' emails sent to clients) is done and was removed: see
+`backend/src/publicPayloads.ts` and `e2e/specs/privacy.spec.ts`.
+Suggested order: 5, 8, 7, then 2, 3, 4. They are independent.
 
 ## Ground rules for every session
 

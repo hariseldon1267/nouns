@@ -138,6 +138,7 @@ e2e/
 │   ├── country.spec.ts        # country detection, flags, passports
 │   ├── lobby.spec.ts          # presence / logout, cancelling invites and pre-game
 │   ├── chat.spec.ts           # in-game chat (wide layout)
+│   ├── privacy.spec.ts        # no other player's email in any socket frame / API response
 │   ├── keyboard.spec.ts       # Enter submits, Escape clears
 │   └── admin.spec.ts          # admin access control
 ├── support/
@@ -147,6 +148,7 @@ e2e/
 │   ├── api.ts                 # TestApi: seeding + /api/test/* calls
 │   ├── flows.ts               # shared journeys (startGameByInvite, playScriptedGame, …)
 │   ├── board.ts               # the scripted board + the CAT/DOG words played on it
+│   ├── traffic.ts             # records what a page receives (Socket.io frames + XHR bodies)
 │   └── elo.ts                 # expected rating changes (mirrors the backend formula)
 ├── pages/                     # page objects: locators + actions + assertions
 │   ├── LobbyPage.ts  PreGamePage.ts  GamePage.ts  GameEndPage.ts  ProfilePage.ts
