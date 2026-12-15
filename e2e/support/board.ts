@@ -45,3 +45,36 @@ export const DOG: ScriptedWord = {
     [4, 4]
   ]
 }
+
+// ---- Moves the server rejects (word-validation spec) ----
+
+// C placed in the top-left gap, then C-B-P down the left column: not a word.
+export const NOT_A_WORD: ScriptedWord = {
+  word: "CBP",
+  place: { cell: [0, 0], letter: "C" },
+  path: [
+    [0, 0],
+    [1, 0],
+    [2, 0]
+  ]
+}
+
+// N placed in the bottom-right gap, then R-A-D-O-N along the bottom row. A real
+// word, used as the game's starting word to test that it can't be played again.
+export const RADON: ScriptedWord = {
+  word: "RADON",
+  place: { cell: [4, 4], letter: "N" },
+  path: [
+    [4, 0],
+    [4, 1],
+    [4, 2],
+    [4, 3],
+    [4, 4]
+  ]
+}
+
+// A-T along the top row: existing letters only, no gap filled.
+export const AT_PATH: CellRef[] = [
+  [0, 1],
+  [0, 2]
+]

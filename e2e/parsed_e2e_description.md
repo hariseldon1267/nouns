@@ -76,3 +76,39 @@ Spec: e2e/specs/matchmaking.spec.ts:
       6. Carol searches with nobody else waiting, stays queued, then cancels
       7. The matched players ready up and play the scripted game to the end
       8. Back in the lobby, both players' stats reflect the result
+
+Spec: e2e/specs/word-validation.spec.ts:
+
+  Describe: Rejected moves
+
+    Test: A one-letter word is rejected
+      1. Alice and Bob start a game on the scripted board
+      2. Alice places C and submits it on its own
+      3. Alice is told the word is too short and keeps her turn
+
+    Test: A word without a new letter is rejected
+      1. Alice and Bob start a game on the scripted board
+      2. Alice traces AT from letters already on the board and submits
+      3. Alice is told to place a new letter and keeps her turn
+
+    Test: A word that leaves out the new letter is rejected
+      1. Alice and Bob start a game on the scripted board
+      2. Alice places C but traces AT next to it and submits
+      3. Alice is told to use the new letter and keeps her turn
+
+    Test: A word that is not in the dictionary is rejected
+      1. Alice and Bob start a game on the scripted board
+      2. Alice submits CBP
+      3. Alice is told the word was not found and keeps her turn
+      4. The letter Alice placed is removed from both boards
+      5. Alice can still play a valid word on the same turn
+
+    Test: A word that was already played is rejected
+      1. Alice and Bob start a game where Bob already played CAT
+      2. Alice submits CAT
+      3. Alice is told the word was already used and keeps her turn
+
+    Test: The starting word cannot be played again
+      1. Alice and Bob start a game whose starting word is RADON
+      2. Alice submits RADON
+      3. Alice is told she can't use the starting word and keeps her turn

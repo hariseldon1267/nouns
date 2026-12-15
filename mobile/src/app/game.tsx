@@ -179,7 +179,7 @@ export default function GameScreen() {
     </View>
   )
 
-  const turnText = <Text style={styles.turnText}>{isMyTurn ? "Your turn" : "Opponent's turn"}</Text>
+  const turnText = <Text testID="turn-indicator" style={styles.turnText}>{isMyTurn ? "Your turn" : "Opponent's turn"}</Text>
 
   const board = (
     <GameBoard
@@ -264,7 +264,7 @@ export default function GameScreen() {
       {/* Transient word error */}
       {wordError ? (
         <View style={styles.errorToast}>
-          <Text style={styles.errorText}>{wordError}</Text>
+          <Text testID="word-error" style={styles.errorText}>{wordError}</Text>
         </View>
       ) : null}
 

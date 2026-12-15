@@ -128,6 +128,7 @@ e2e/
 │   ├── invite-game.spec.ts    # invite → accept → full game → stats (@smoke)
 │   ├── matchmaking.spec.ts    # Find Match queue (@smoke, Chromium only, serial)
 │   ├── game-end.spec.ts       # quitting, missed turns, forfeits
+│   ├── word-validation.spec.ts # rejected moves: client- and server-side checks
 │   ├── country.spec.ts        # country detection, flags, passports
 │   └── lobby.spec.ts          # presence / logout
 ├── support/
@@ -200,7 +201,12 @@ Rules of thumb:
 two empty cells, [0][0] and [4][4], and scores 45–42 in player 1's favour. Player 1
 plays `CAT` (places C at [0][0]), player 2 plays `DOG` (places G at [4][4]); the
 board is then full and player 1 wins 48–45. `playScriptedGame(api, p1, p2)` does
-all of that. The player who invites (or queues first) is player 1 and moves first.
+all of that.
+
+`fillGrid(gameId, history)` / `loadScriptedBoard(api, p1, p2, history)` can also
+load game history: words each player already played (`words: { player2: ["CAT"] }`)
+and the starting word (`startingWord`). `board.ts` also defines moves the
+server rejects (`NOT_A_WORD`, `RADON` as a starting word). The player who invites (or queues first) is player 1 and moves first.
 
 ## Test-only backend endpoints (`/api/test/*`)
 

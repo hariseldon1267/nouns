@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test"
 
-import type { TestApi } from "./api"
+import type { GameHistory, TestApi } from "./api"
 import { CAT, DOG } from "./board"
 import type { Player } from "./player"
 
@@ -28,9 +28,9 @@ export async function startGameByInvite(host: Player, guest: Player) {
 
 // Loads the scripted board (support/board.ts) into the players' live game and
 // waits until both screens show it. Returns the game id.
-export async function loadScriptedBoard(api: TestApi, p1: Player, p2: Player) {
+export async function loadScriptedBoard(api: TestApi, p1: Player, p2: Player, history?: GameHistory) {
   const gameId = await api.gameIdFor(p1.user)
-  await api.fillGrid(gameId)
+  await api.fillGrid(gameId, history)
   await expect(p1.game.cell(0, 1)).toHaveText("A")
   await expect(p2.game.cell(0, 1)).toHaveText("A")
   return gameId

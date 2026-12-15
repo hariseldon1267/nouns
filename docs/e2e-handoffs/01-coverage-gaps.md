@@ -10,7 +10,22 @@ Conventions recap: create users with `players.create(label)`, arrange state with
 no `waitForTimeout`. New testIDs go on the React Native components in
 `mobile/src/...` (rendered as `data-testid`) and their locators in `e2e/pages/`.
 
-## A. Word validation failure paths — `specs/word-validation.spec.ts`  (highest value)
+## A. Word validation failure paths — `specs/word-validation.spec.ts`  ✅ DONE (2026-12-15)
+
+Done: one test per reachable rejection (too short, no new letter, new letter
+unused, not in dictionary, already used, starting word), each asserting the
+toast (`word-error`), that the turn did not pass (`turn-indicator`) and that
+scores are unchanged (`player-score`). "Same letter twice" and "letters must be
+connected" are unreachable from the UI (selection only accepts unselected,
+adjacent tiles), so they're not tested. **Finding left for the owner:**
+`handleSubmitWord` (`backend/src/WebSocketManager.ts`) replaces the whole board
+with the `gameGrid` the client sends (`game.gameGrid = …gameGrid`) and never
+checks adjacency, that `word` matches the selected cells, or that only one
+letter was added. A modified client can rewrite the board and play any
+dictionary word. Fixing it means validating the move against the server's own
+grid, with unit tests, plus a raw-socket e2e test that a forged move is refused.
+
+Original brief:
 
 Nothing currently tests a rejected move. Two layers produce errors:
 

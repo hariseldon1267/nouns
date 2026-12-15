@@ -95,7 +95,7 @@ function PlayerColumn({
           {flag}
           {player.name}
         </Text>
-        <Text style={[styles.headerScore, active && styles.headerNameActive]}>{player.score}</Text>
+        <Text testID="player-score" style={[styles.headerScore, active && styles.headerNameActive]}>{player.score}</Text>
       </View>
       <ScrollView style={[styles.wordList, wide && styles.wordListWide]}>
         {player.words.length === 0 ? (

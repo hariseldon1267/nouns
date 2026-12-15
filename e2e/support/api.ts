@@ -30,6 +30,16 @@ interface GamePlayer {
 }
 type LiveGames = Record<string, { player1: GamePlayer; player2: GamePlayer }>
 
+// Optional game history loaded alongside the scripted board (see fillGrid).
+export interface GameHistory {
+  words?: { player1?: string[]; player2?: string[] }
+  startingWord?: string
+}
+
+function wordsOf(words: string[] | undefined) {
+  return words ? { words } : {}
+}
+
 async function ok<T = unknown>(res: Awaited<ReturnType<APIRequestContext["get"]>>, what: string): Promise<T> {
   if (!res.ok()) throw new Error(`${what} failed: ${res.status()} ${await res.text()}`)
   return res.json()
@@ -94,13 +104,16 @@ export class TestApi {
 
   // Loads SCRIPTED_GRID + SCRIPTED_SCORES into a live game and broadcasts it to
   // both players. The endpoint shallow-merges, so full player objects are sent.
-  async fillGrid(gameId: string) {
+  // `history` adds what happened "earlier" in the game (words already played, the
+  // starting word) for specs that need it; by default neither is touched.
+  async fillGrid(gameId: string, history: GameHistory = {}) {
     const game = (await this.games())[gameId]
     if (!game) throw new Error(`fillGrid: game ${gameId} not found`)
     const gameState = {
       gameGrid: SCRIPTED_GRID,
-      player1: { ...game.player1, score: SCRIPTED_SCORES.player1 },
-      player2: { ...game.player2, score: SCRIPTED_SCORES.player2 }
+      player1: { ...game.player1, score: SCRIPTED_SCORES.player1, ...wordsOf(history.words?.player1) },
+      player2: { ...game.player2, score: SCRIPTED_SCORES.player2, ...wordsOf(history.words?.player2) },
+      ...(history.startingWord ? { startingWord: history.startingWord } : {})
     }
     await ok(
       await this.request.post(`${API_URL}/api/test/updateGameState`, { data: { gameId, gameState } }),

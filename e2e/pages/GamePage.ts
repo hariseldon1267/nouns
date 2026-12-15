@@ -47,6 +47,19 @@ export class GamePage {
     return this.page.getByTestId(`words-${column}`).getByTestId("missed-turn")
   }
 
+  get turnIndicator() {
+    return this.page.getByTestId("turn-indicator")
+  }
+
+  score(column: "player1" | "player2") {
+    return this.page.getByTestId(`words-${column}`).getByTestId("player-score")
+  }
+
+  // Transient toast for a rejected move (client- or server-side validation).
+  get wordError() {
+    return this.page.getByTestId("word-error")
+  }
+
   get definitionWord() {
     return this.page.getByTestId("def-word")
   }
@@ -101,5 +114,23 @@ export class GamePage {
 
   async expectCell([row, col]: CellRef, letter: string) {
     await expect(this.cell(row, col)).toContainText(letter)
+  }
+
+  // An empty cell is a text input waiting for a letter.
+  async expectEmptyCell([row, col]: CellRef) {
+    await expect(this.cell(row, col)).toHaveValue("")
+  }
+
+  async expectError(message: string) {
+    await expect(this.wordError).toHaveText(message)
+  }
+
+  async expectTurn(whose: "mine" | "opponent") {
+    await expect(this.turnIndicator).toHaveText(whose === "mine" ? "Your turn" : "Opponent's turn")
+  }
+
+  async expectScores(scores: { player1: number; player2: number }) {
+    await expect(this.score("player1")).toHaveText(String(scores.player1))
+    await expect(this.score("player2")).toHaveText(String(scores.player2))
   }
 }
