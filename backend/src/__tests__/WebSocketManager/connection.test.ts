@@ -9,7 +9,7 @@
  * - handleUserConnected() - User connects/reconnects, rating sync
  * - broadcastOnlineUsers() - User list management (who's available to challenge)
  * - handleDisconnect() - Disconnect timeout handling (10-second grace period)
- * - handleUserLogout() - Immediate logout (clear all data)
+ * - handleUserLogout() - Immediate logout (offline at once; a guest's stats are kept)
  *
  * WHY THESE TESTS MATTER:
  * Connection handling is critical for real-time gameplay:
@@ -472,12 +472,14 @@ describe('WebSocketManager - Connection', () => {
       expect(broadcastSpy).toHaveBeenCalled();
     });
 
-    it('should clear guest data on logout', () => {
+    // A logged-out guest can resume with "Play as guest" (and later sign up
+    // keeping their stats), so their record must survive logout. It is still
+    // dropped after 24h of inactivity by GuestManager.
+    it('should take a guest offline but keep their rating and stats', () => {
       const guestId = 'guest-abc';
       const mockSocket = createMockSocket('socket-1');
       onlineUsers.set(guestId, 'socket-1');
 
-      // Set guest data via guestManager
       const guestManager = (wsManager as any).guestManager;
       guestManager.setRating(guestId, 1100);
       guestManager.setStats(guestId, { wins: 2, losses: 1, draws: 0 });
@@ -486,12 +488,11 @@ describe('WebSocketManager - Connection', () => {
       // Execute
       (wsManager as any).handleUserLogout(mockSocket);
 
-      // Verify guest data cleared (returns defaults)
-      expect(wsManager.getGuestRating(guestId)).toBe(1000);
+      expect(onlineUsers.has(guestId)).toBe(false);
       expect(wsManager.getGuestStats(guestId)).toEqual({
-        rating: 1000,
-        wins: 0,
-        losses: 0,
+        rating: 1100,
+        wins: 2,
+        losses: 1,
         draws: 0
       });
     });

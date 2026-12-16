@@ -725,11 +725,9 @@ class WebSocketManager {
       // Remove from matchmaking queue if present
       this.matchmakingManager.removeFromQueue(userIdToLogout)
 
-      // Clear guest data if guest
-      if (userIdToLogout.startsWith("guest-")) {
-        this.guestManager.clearData(userIdToLogout)
-        console.log(`Cleared guest data for ${userIdToLogout}`)
-      }
+      // A guest's record (rating, W/L/D) is kept: the app lets a logged-out
+      // guest resume with "Play as guest", and signing up then keeps the stats
+      // verified here. GuestManager drops it after 24h of inactivity.
 
       // Clear any pending disconnect timeout
       if (this.disconnectTimeouts.has(userIdToLogout)) {

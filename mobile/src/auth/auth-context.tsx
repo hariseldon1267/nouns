@@ -10,7 +10,15 @@ import {
   registerGuest as apiRegisterGuest,
   setAccessToken
 } from "@/api/client"
-import { clearGuestData, createGuest, getGuestData, GuestData } from "@/lib/guestStorage"
+import {
+  clearGuestData,
+  createGuest,
+  getGuestData,
+  GuestData,
+  isGuestLoggedOut,
+  setGuestLoggedOut,
+  startupSession
+} from "@/lib/guestStorage"
 
 interface UserStats {
   rating: number
@@ -106,20 +114,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }))
   }
 
-  // Bootstrap on launch — mirrors the web app's auth effect: try to mint an
-  // access token from the stored refresh token (a registered session wins and
-  // any leftover guest is dropped); otherwise fall back to an existing guest.
+  // Bootstrap on launch: try to mint an access token from the stored refresh
+  // token (a registered session wins and any leftover guest is dropped);
+  // otherwise resume a stored guest, unless that guest logged out.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       const token = await refresh()
       if (cancelled) return
-      if (token) {
+      const guest = token ? null : await getGuestData()
+      const session = startupSession({
+        hasRegisteredSession: !!token,
+        guest,
+        guestLoggedOut: await isGuestLoggedOut()
+      })
+      if (session === "registered") {
         await clearGuestData()
         await loadRegisteredUser()
-      } else {
-        const guest = await getGuestData()
-        if (guest) await startGuestSession(guest)
+      } else if (session === "guest" && guest) {
+        await startGuestSession(guest)
       }
       setState((s) => ({ ...s, ready: true }))
     })()
@@ -170,11 +183,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return { ok: false, error: data?.error || "Registration failed" }
       },
+      // Resumes the stored guest (and their stats) if there is one, even after
+      // they logged out; otherwise creates a new guest.
       playAsGuest: async () => {
         const guest = (await getGuestData()) || (await createGuest())
+        await setGuestLoggedOut(false)
         await startGuestSession(guest)
       },
       logout: async () => {
+        // Keep a guest's record (it is their stats) but don't resume it on start-up.
+        if (state.isGuest) await setGuestLoggedOut(true)
         await apiLogout()
         setState({ ...initialState, ready: true })
       },

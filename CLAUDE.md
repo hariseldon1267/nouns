@@ -46,6 +46,7 @@ frontend/
    - Guest stats: rating, wins, losses, draws
    - Convert to registered account with `/register-guest` endpoint
    - Guest progress preserved when registering
+   - Guest logout keeps the guest record (it is their stats) but sets a `guestLoggedOut` flag, so start-up shows the login screen; "Play as guest" resumes the same guest. The server keeps the guest's record on logout too (dropped after 24h idle), since sign-up verifies stats against it
    - Guest rating changes calculated and updated after games
 
 3. **Database Setup**
