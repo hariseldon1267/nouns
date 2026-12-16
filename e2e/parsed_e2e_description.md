@@ -57,6 +57,15 @@ Spec: e2e/specs/auth.spec.ts:
       7. The new account shows the stats the guest earned
       8. The stats are saved on the server: they survive a reload
 
+    Test: A guest who logs out stays logged out, and can come back with their stats
+      1. A visitor plays as a guest
+      2. The guest beats Bob on the scripted board
+      3. The guest logs out: login screen, and Bob no longer sees them online
+      4. Reloading the page keeps the guest logged out
+      5. Play as guest brings back the same guest
+      6. With the same name and the stats they earned
+      7. Signing up now keeps those stats
+
     Test: A guest who signs up can start fresh instead
       1. A visitor plays as a guest
       2. The guest beats Bob in a game

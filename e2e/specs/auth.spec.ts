@@ -194,6 +194,52 @@ test.describe("Playing as a guest", () => {
     })
   })
 
+  test("A guest who logs out stays logged out, and can come back with their stats", async ({ players, api }) => {
+    const visitor = await players.visitor()
+    const account = newAccount("comeback")
+    const rating = elo(DEFAULT_RATING, DEFAULT_RATING)
+
+    const guest = await test.step("A visitor plays as a guest", () => visitor.playAsGuest())
+
+    const bob = await test.step("The guest beats Bob on the scripted board", async () => {
+      const opponent = await guestBeatsBob(guest, players, api)
+      await guest.game.playWord(CAT)
+      await opponent.game.playWord(DOG)
+      await guest.end.expectOutcome({ result: "win", ratingChange: rating.winner })
+      await returnToLobby(guest, opponent)
+      await expect(opponent.lobby.userRow(guest.name)).toBeVisible()
+      return opponent
+    })
+
+    await test.step("The guest logs out: login screen, and Bob no longer sees them online", async () => {
+      await guest.lobby.logout()
+      await visitor.login.expectVisible()
+      await expect(bob.lobby.userRow(guest.name)).toBeHidden()
+    })
+
+    await test.step("Reloading the page keeps the guest logged out", async () => {
+      await visitor.page.reload()
+      await visitor.login.expectVisible()
+    })
+
+    const returning = await test.step("Play as guest brings back the same guest", () => visitor.playAsGuest())
+
+    await test.step("With the same name and the stats they earned", async () => {
+      expect(returning.name).toBe(guest.name)
+      await expect(returning.lobby.playerName).toHaveText(guest.name)
+      await returning.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+    })
+
+    // The server checks a guest's stats against its own record at sign-up, so
+    // that record has to survive the logout too.
+    await test.step("Signing up now keeps those stats", async () => {
+      await returning.lobby.openSignUp()
+      await visitor.signUp.register(account, "keep")
+      await expect(visitor.lobby.playerName).toHaveText(account.userName)
+      await visitor.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+    })
+  })
+
   test("A guest who signs up can start fresh instead", async ({ players, api }) => {
     const visitor = await players.visitor()
     const account = newAccount("fresh")
