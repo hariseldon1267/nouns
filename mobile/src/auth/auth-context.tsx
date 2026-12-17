@@ -120,21 +120,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const token = await refresh()
-      if (cancelled) return
-      const guest = token ? null : await getGuestData()
-      const session = startupSession({
-        hasRegisteredSession: !!token,
-        guest,
-        guestLoggedOut: await isGuestLoggedOut()
-      })
-      if (session === "registered") {
-        await clearGuestData()
-        await loadRegisteredUser()
-      } else if (session === "guest" && guest) {
-        await startGuestSession(guest)
+      try {
+        const token = await refresh()
+        if (cancelled) return
+        const guest = token ? null : await getGuestData()
+        const session = startupSession({
+          hasRegisteredSession: !!token,
+          guest,
+          guestLoggedOut: await isGuestLoggedOut()
+        })
+        if (session === "registered") {
+          await clearGuestData()
+          await loadRegisteredUser()
+        } else if (session === "guest" && guest) {
+          await startGuestSession(guest)
+        }
+      } catch {
+        // A failed request (e.g. the network dropped) must not leave the app on
+        // the boot spinner for good: whatever didn't load stays logged out.
+      } finally {
+        if (!cancelled) setState((s) => ({ ...s, ready: true }))
       }
-      setState((s) => ({ ...s, ready: true }))
     })()
     return () => {
       cancelled = true

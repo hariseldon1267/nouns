@@ -27,6 +27,10 @@ Spec: e2e/specs/auth.spec.ts:
       2. She is on the login screen
       3. Reloading the page keeps her logged out
 
+    Test: If loading her profile fails at start-up, the app shows the login screen, not an endless spinner
+      1. Alice opens the app while the profile request fails on the network
+      2. She lands on the login screen
+
   Describe: Registering
 
     Test: Register a new account

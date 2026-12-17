@@ -74,6 +74,21 @@ test.describe("Logging in", () => {
       await alice.login.expectVisible()
     })
   })
+
+  test("If loading her profile fails at start-up, the app shows the login screen, not an endless spinner", async ({
+    players
+  }) => {
+    const alice = await players.create("alice")
+
+    await test.step("Alice opens the app while the profile request fails on the network", async () => {
+      await alice.page.route("**/api/currentUserData", (route) => route.abort())
+      await alice.page.goto("/")
+    })
+
+    await test.step("She lands on the login screen", async () => {
+      await alice.login.expectVisible()
+    })
+  })
 })
 
 test.describe("Registering", () => {
