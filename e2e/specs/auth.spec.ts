@@ -194,6 +194,33 @@ test.describe("Playing as a guest", () => {
     })
   })
 
+  // No waiting allowed: the old guest id used to linger for the 10 s reconnect
+  // grace, longer than the default expect timeout.
+  test("After a guest signs up, others see only the new name, at once", async ({ players }) => {
+    const visitor = await players.visitor()
+    const account = newAccount("newname")
+    const bob = await players.create("bob")
+
+    const guest = await test.step("A guest and Bob are in the lobby; Bob sees the guest", async () => {
+      const g = await visitor.playAsGuest()
+      await bob.lobby.open()
+      await expect(bob.lobby.userRow(g.name)).toBeVisible()
+      return g
+    })
+
+    await test.step("The guest signs up, starting fresh", async () => {
+      await guest.lobby.openSignUp()
+      await visitor.signUp.register(account, "fresh")
+      await expect(visitor.lobby.playerName).toHaveText(account.userName)
+    })
+
+    await test.step("Bob sees the new name and no guest left behind", async () => {
+      await expect(bob.lobby.userRow(account.userName)).toBeVisible()
+      // Only this guest's row: guests from tests running in parallel may be online.
+      await expect(bob.lobby.userRow(guest.name)).toBeHidden()
+    })
+  })
+
   test("A guest who logs out stays logged out, and can come back with their stats", async ({ players, api }) => {
     const visitor = await players.visitor()
     const account = newAccount("comeback")

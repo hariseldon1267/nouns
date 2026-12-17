@@ -42,15 +42,15 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 | 2 | [02-phone-visual-a11y.md](02-phone-visual-a11y.md) | Phone-viewport project, visual snapshots, axe accessibility checks | M |
 | 3 | [03-parallel-stress-flakes.md](03-parallel-stress-flakes.md) | Flakes under parallel load (a click that does nothing) — investigate app-side causes | M, investigative |
 | 4 | [04-housekeeping.md](04-housekeeping.md) | Smaller cleanups: mostly done; deploy lockfiles + legacy frontend left (owner calls) | S |
-| 7 | [07-guest-ghost-after-signup.md](07-guest-ghost-after-signup.md) | App fix: old "Guest-…" stays in online lists for 10 s after sign-up | S |
 
 Handoff 1 (coverage gaps: failure paths, auth UI, reconnect, draw, cancels,
 chat, keyboard, admin) is done and was removed; 5–8 are the app bugs it found.
 Done and removed: handoff 6 (other players' emails sent to clients; see
 `backend/src/publicPayloads.ts`, `e2e/specs/privacy.spec.ts`) and handoff 5
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
-see `startupSession` in `mobile/src/lib/guestStorage.ts`).
-Suggested order: 7, then 2, 3, 4. They are independent.
+see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
+"Guest-…" lingering after sign-up; see `dropConvertedGuest`).
+Suggested order: 2, 3, 4. They are independent.
 
 ## Ground rules for every session
 
