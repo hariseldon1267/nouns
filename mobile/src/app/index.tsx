@@ -7,6 +7,7 @@ import { useAuth } from "@/auth/auth-context"
 import { useGame } from "@/game/game-context"
 import { useLayout } from "@/hooks/use-layout"
 import { countryCodeToFlag } from "@/lib/country"
+import { useHeldWhilePressed } from "@/lobby/use-held-while-pressed"
 import { useLobby } from "@/lobby/use-lobby"
 import { useSocket } from "@/net/socket-context"
 import { OnlineUser } from "@/types"
@@ -45,7 +46,9 @@ export default function LobbyScreen() {
 
   const { isWide } = useLayout()
 
-  const others = onlineUsers.filter((u) => u._id !== currentUserId)
+  // The list stays put while one of its buttons is being pressed (see the hook).
+  const { shown: shownUsers, hold: holdList, release: releaseList } = useHeldWhilePressed(onlineUsers)
+  const others = shownUsers.filter((u) => u._id !== currentUserId)
 
   // Tell the server we're leaving so other players see us drop immediately. Without
   // this the backend keeps us listed for its 10s disconnect grace period (the old
@@ -125,6 +128,8 @@ export default function LobbyScreen() {
             onInvite={() => invite(user._id)}
             onAccept={() => acceptInvite(user._id)}
             onCancel={() => cancelInvite(user._id)}
+            onPressIn={holdList}
+            onPressOut={releaseList}
           />
         ))
       )}
@@ -190,7 +195,9 @@ function OnlineUserRow({
   received,
   onInvite,
   onAccept,
-  onCancel
+  onCancel,
+  onPressIn,
+  onPressOut
 }: {
   user: OnlineUser
   waiting: boolean
@@ -198,11 +205,14 @@ function OnlineUserRow({
   onInvite: () => void
   onAccept: () => void
   onCancel: () => void
+  onPressIn: () => void
+  onPressOut: () => void
 }) {
+  const press = { onPressIn, onPressOut }
   const flag = user.country ? countryCodeToFlag(user.country) + " " : ""
   const name = user.userName
   return (
-    <View testID={`user-row-${name}`} style={styles.userRow}>
+    <View testID={`user-row-${name}`} style={styles.userRow} onPointerDown={onPressIn}>
       <View style={styles.userInfo}>
         <Text style={styles.userName} numberOfLines={1}>
           {flag}
@@ -211,15 +221,15 @@ function OnlineUserRow({
         <Text style={styles.userRating}>Rating: {user.rating}</Text>
       </View>
       {waiting ? (
-        <Pressable testID="cancel-btn" style={[styles.btn, styles.btnDanger, styles.rowBtn]} onPress={onCancel}>
+        <Pressable testID="cancel-btn" {...press} style={[styles.btn, styles.btnDanger, styles.rowBtn]} onPress={onCancel}>
           <Text style={styles.btnText}>Cancel</Text>
         </Pressable>
       ) : received ? (
-        <Pressable testID="accept-btn" style={[styles.btn, styles.btnSuccess, styles.rowBtn]} onPress={onAccept}>
+        <Pressable testID="accept-btn" {...press} style={[styles.btn, styles.btnSuccess, styles.rowBtn]} onPress={onAccept}>
           <Text style={styles.btnText}>Accept</Text>
         </Pressable>
       ) : (
-        <Pressable testID="invite-btn" style={[styles.btn, styles.btnPrimary, styles.rowBtn]} onPress={onInvite}>
+        <Pressable testID="invite-btn" {...press} style={[styles.btn, styles.btnPrimary, styles.rowBtn]} onPress={onInvite}>
           <Text style={styles.btnText}>Invite</Text>
         </Pressable>
       )}

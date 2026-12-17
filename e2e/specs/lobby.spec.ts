@@ -19,6 +19,36 @@ test.describe("Lobby presence", () => {
 })
 
 test.describe("Invites and the pre-game lobby", () => {
+  test("An invite goes through even if someone comes online while the button is held", async ({ players }) => {
+    const alice = await players.create("alice")
+    const carol = await players.create("carol") // registered before Bob, so listed above him
+    const bob = await players.create("bob")
+    await openLobbies(alice, bob)
+
+    const release = await test.step("Alice presses Invite on Bob's row and holds it", () =>
+      alice.lobby.holdInvite(bob.name)
+    )
+
+    await test.step("Carol comes online, above Bob in the list", async () => {
+      await carol.lobby.open()
+      // Bob gets the same list update as Alice.
+      await expect(bob.lobby.userRow(carol.name)).toBeVisible()
+    })
+
+    await test.step("Alice lets go: the invite reaches Bob, not anyone else", async () => {
+      await release()
+      await expect(alice.lobby.cancelInviteButton(bob.name)).toBeVisible()
+      await expect(bob.lobby.acceptButton(alice.name)).toBeVisible()
+      await expect(alice.lobby.inviteButton(carol.name)).toBeVisible()
+    })
+
+    await test.step("Carol's row did come in above Bob's", async () => {
+      const carolRow = await alice.lobby.userRow(carol.name).boundingBox()
+      const bobRow = await alice.lobby.userRow(bob.name).boundingBox()
+      expect(carolRow!.y).toBeLessThan(bobRow!.y)
+    })
+  })
+
   test("Cancelling an invite withdraws it from the other player", async ({ players }) => {
     const alice = await players.create("alice")
     const bob = await players.create("bob")

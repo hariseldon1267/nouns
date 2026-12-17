@@ -85,6 +85,34 @@ export class LobbyPage {
     await expect(this.cancelInviteButton(name)).toBeVisible()
   }
 
+  // Presses the Invite button on `name`'s row and keeps it held; the returned
+  // function lifts the pointer. For checking what happens mid-press.
+  async holdInvite(name: string): Promise<() => Promise<void>> {
+    const button = this.inviteButton(name)
+    // The list can move between finding the button and pressing it, so check
+    // what the pointer actually went down on; if it missed, slide off before
+    // letting go (so nothing is clicked) and try again.
+    await expect(async () => {
+      await button.scrollIntoViewIfNeeded()
+      const box = await button.boundingBox()
+      if (!box) throw new Error(`no Invite button for ${name}`)
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await this.page.mouse.move(point.x, point.y)
+      await this.page.mouse.down()
+      const onButton = await this.page.evaluate(
+        ({ x, y, rowId }) =>
+          !!document.elementFromPoint(x, y)?.closest(`[data-testid="${rowId}"] [data-testid="invite-btn"]`),
+        { ...point, rowId: `user-row-${name}` }
+      )
+      if (!onButton) {
+        await this.page.mouse.move(0, 0)
+        await this.page.mouse.up()
+        throw new Error(`the pointer missed ${name}'s Invite button`)
+      }
+    }).toPass()
+    return () => this.page.mouse.up()
+  }
+
   async accept(name: string) {
     await this.acceptButton(name).click()
   }

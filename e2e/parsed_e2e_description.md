@@ -186,6 +186,12 @@ Spec: e2e/specs/lobby.spec.ts:
 
   Describe: Invites and the pre-game lobby
 
+    Test: An invite goes through even if someone comes online while the button is held
+      1. Alice presses Invite on Bob's row and holds it
+      2. Carol comes online, above Bob in the list
+      3. Alice lets go: the invite reaches Bob, not anyone else
+      4. Carol's row did come in above Bob's
+
     Test: Cancelling an invite withdraws it from the other player
       1. Alice invites Bob, who sees an Accept button
       2. Alice cancels the invite
