@@ -96,6 +96,72 @@ requests), which no app code explains. Both failures went through these stalls:
 Symptom 3 ("Connecting…") was not seen in ~1000 runs; treat it as fixed by
 `fbf2819`.
 
+## How to debug (what worked on 2026-12-18)
+
+**Catch a failure with logs, print them only when it fails.** Put temporary
+`console.log`s in the app (e.g. `acceptInvite` in `mobile/src/lobby/use-lobby.ts`,
+with `Math.round(performance.now())` timestamps), collect them in the spec and
+dump them in a `catch` around the failing assertion:
+
+```ts
+const log: string[] = []
+alice.page.on("console", (m) => log.push(m.text()))
+// …
+try {
+  await expect(alice.lobby.cancelInviteButton(bob.name)).toBeVisible()
+} catch (e) {
+  console.log("DBGLOG\n" + log.join("\n"))
+  throw e
+}
+```
+
+Then loop until it fails: `npx playwright test <spec> -g "<title>"
+--project=webkit --workers=4 --repeat-each=12 --reporter=line > log`, and grep
+the log for `DBGLOG`. The stack serves a fresh build each run, so app logs are
+picked up without restarting anything (unless `npm run e2e:stack` is running).
+
+**Log which element each pointer event hits, and when the list changes.**
+Inject this with `page.evaluate(fs.readFileSync(...))` from a plain `.js` file.
+Inline TypeScript in `evaluate` with `!` or casts broke the spec transform.
+
+```js
+(() => {
+  const d = (el) => el?.closest ? `${el.closest("[data-testid]")?.getAttribute("data-testid")} in ${el.closest("[data-testid^=user-row]")?.getAttribute("data-testid")}` : "?"
+  for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "pointercancel"])
+    window.addEventListener(t, (e) => console.log(Math.round(performance.now()), t, d(e.target)), true)
+  new MutationObserver(() => console.log(Math.round(performance.now()), "rows:",
+    Array.from(document.querySelectorAll("[data-testid^=user-row]")).map((r) => r.getAttribute("data-testid").slice(9, 14)).join(",")))
+    .observe(document.body, { childList: true, subtree: true })
+})()
+```
+
+`click undefined in undefined`, or a `mouseup` on a different row than the
+`mousedown`, means the press was swallowed. A `rows:` line between them shows
+the list moved.
+
+**Read the trace without the UI.** Unzip `test-results/<test>/trace.zip` into a
+*new* directory. `N-trace.trace` is JSON lines, one file per page:
+- `type: "screencast-frame"` (`timestamp`, `sha1` → `resources/<sha1>`, a JPEG
+  you can open). A gap of several seconds on **every** page at once is a
+  browser/machine stall, not the app.
+- `type: "before"/"log"/"after"` with the same `callId` is Playwright's own log
+  for an action (scrolling, "performing click action", any "intercepts pointer
+  events" retries).
+- `N-trace.network`: each line's `snapshot` has `request.url`,
+  `response.status` and `startedDateTime`. A long gap between the bundle and
+  `/auth/refresh` means a slow boot.
+
+**Things that are easy to trip over:**
+- Playwright checks the hit target only on the first event (pointer-down). A
+  later `mouseup` landing elsewhere goes unreported.
+- RNW's `Pressable` fires `onPressIn` 50ms after pointer-down (`delayPressIn`).
+  Use the raw `onPointerDown` for anything that must happen at once.
+- Firefox/WebKit hit-test `mouseup`/`click` after `pointerup` handlers run.
+  Don't change the layout in a `pointerup` handler.
+- Hand-rolled `page.mouse` presses need `scrollIntoViewIfNeeded()` first (the
+  online list is long under load), and a check of what's actually under the
+  pointer. See `LobbyPage.holdInvite()`.
+
 ## Done when
 
 Root causes are fixed in the app (each with a unit test where feasible) or
