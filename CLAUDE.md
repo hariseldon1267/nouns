@@ -132,7 +132,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 
 ### Authentication
 - `POST /register` - Register new user (email, password, userName); returns `{ user, accessToken, refreshToken }` and sets refresh cookie
-- `POST /register-guest` - Convert guest to registered user (email, password, guestStats); returns tokens like `/register`
+- `POST /register-guest` - Convert guest to registered user (email, password, guestStats); returns tokens like `/register`. Send the guest token as `Authorization: Bearer`: stats are carried over only for the guest it proves (guest ids are public), and that guest id leaves the online list at once (`dropConvertedGuest`)
 - `POST /login` - Login with email/password; returns `{ user, accessToken, refreshToken }` and sets refresh cookie
 - `POST /auth/refresh` - Rotate refresh token (cookie or body) → new access token
 - `POST /auth/logout` - Revoke refresh token + clear cookie (canonical logout)

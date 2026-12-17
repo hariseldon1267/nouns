@@ -159,6 +159,22 @@ class WebSocketManager {
     this.guestManager.clearData(guestId)
   }
 
+  // A guest who signed up is now a registered user with a new id and is never
+  // coming back as the guest: take the guest id offline at once instead of after
+  // the 10 s reconnect grace, so nobody sees (or invites) a "Guest-…" ghost.
+  dropConvertedGuest(guestId: string): void {
+    const timeout = this.disconnectTimeouts.get(guestId)
+    if (timeout) {
+      clearTimeout(timeout)
+      this.disconnectTimeouts.delete(guestId)
+    }
+    onlineUsers.delete(guestId)
+    this.matchmakingManager.removeFromQueue(guestId)
+    this.inviteManager.cleanupInvitesForPlayer(guestId)
+    this.inviteManager.broadcastInviteCleanup(guestId)
+    this.broadcastOnlineUsers()
+  }
+
   private setupEvents(): void {
     this.io.on("connection", (socket: Socket) => {
       console.log("User connected:", socket.id)

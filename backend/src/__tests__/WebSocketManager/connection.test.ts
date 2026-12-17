@@ -528,4 +528,55 @@ describe('WebSocketManager - Connection', () => {
       }).not.toThrow();
     });
   });
+
+  /**
+   * A guest who signs up gets a new user id and never comes back as the guest,
+   * so the guest id must leave the online list at once: no 10 s reconnect
+   * grace, no "Guest-…" ghost other players could still invite.
+   */
+  describe('dropConvertedGuest()', () => {
+    it('takes the guest offline immediately, cancelling the reconnect grace', () => {
+      const guestId = 'guest-abc';
+      onlineUsers.set(guestId, 'socket-1');
+      onlineUsers.set('user-bob', 'socket-bob');
+
+      const timeouts = (wsManager as any).disconnectTimeouts;
+      const graceTimeout = setTimeout(() => {}, 10000);
+      timeouts.set(guestId, graceTimeout);
+      const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
+      const broadcastSpy = jest.spyOn(wsManager as any, 'broadcastOnlineUsers');
+
+      wsManager.dropConvertedGuest(guestId);
+
+      expect(onlineUsers.has(guestId)).toBe(false);
+      expect(onlineUsers.has('user-bob')).toBe(true);
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(graceTimeout);
+      expect(timeouts.has(guestId)).toBe(false);
+      expect(broadcastSpy).toHaveBeenCalled();
+      clearTimeoutSpy.mockRestore();
+    });
+
+    it('withdraws the guest from matchmaking and from invites', () => {
+      const guestId = 'guest-abc';
+      onlineUsers.set(guestId, 'socket-1');
+      onlineUsers.set('user-bob', 'socket-bob');
+
+      const removeFromQueue = jest.spyOn((wsManager as any).matchmakingManager, 'removeFromQueue');
+      const inviteManager = (wsManager as any).inviteManager;
+      inviteManager.pendingInvites.set('user-bob', [{ fromUserId: guestId, fromUserName: 'Guest-abc' }]);
+      inviteManager.sentInvites.set(guestId, ['user-bob']);
+
+      const emits: { socketId: string; event: string; data: any }[] = [];
+      (wsManager as any).getIoInstance().to = jest.fn((socketId: string) => ({
+        emit: jest.fn((event: string, data: any) => emits.push({ socketId, event, data }))
+      }));
+
+      wsManager.dropConvertedGuest(guestId);
+
+      expect(removeFromQueue).toHaveBeenCalledWith(guestId);
+      expect(inviteManager.getPendingInvites('user-bob')).toBeUndefined();
+      expect(inviteManager.getSentInvites(guestId)).toBeUndefined();
+      expect(emits).toContainEqual({ socketId: 'socket-bob', event: 'player-entered-game', data: { playerId: guestId } });
+    });
+  });
 });

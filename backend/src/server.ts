@@ -72,7 +72,10 @@ const io = wsManager.getIoInstance()
 // ============ HTTP ROUTES ============ //
 
 // AUTH ROUTES
-app.use("/", createAuthRouter(io, wsManager.getGuestManager()))
+app.use(
+  "/",
+  createAuthRouter(io, wsManager.getGuestManager(), (guestId) => wsManager.dropConvertedGuest(guestId))
+)
 
 // ADMIN ROUTES
 app.use("/api/admin", adminRouter)

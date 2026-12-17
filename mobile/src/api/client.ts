@@ -153,9 +153,14 @@ export async function registerGuest(
   userName: string,
   guestStats: { guestId: string; rating: number; wins: number; losses: number; draws: number } | null
 ): Promise<{ ok: boolean; data: any }> {
+  // The guest token proves who the guest is: the server only carries stats over,
+  // and takes the old guest offline, for the guest it names.
   const res = await fetch(`${baseUrl}/register-guest`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+    },
     body: JSON.stringify({ email, password, userName, guestStats })
   })
   const data = await res.json().catch(() => ({}))

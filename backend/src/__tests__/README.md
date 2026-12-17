@@ -42,6 +42,7 @@ npm test -- --watch -t "guest"                # watch a subset
 
 ```
 src/__tests__/
+├── registerGuest.test.ts           # POST /register-guest: guest-token check, stats carry-over, old guest dropped
 ├── elo.test.ts                     # Elo maths (src/elo.ts): draws, rounding, preview equals result
 ├── utils.test.ts                   # legacy Elo wrappers (calculateEloExpectedScore, calculateNewEloRatings)
 └── WebSocketManager/

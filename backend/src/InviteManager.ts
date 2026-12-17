@@ -3,7 +3,6 @@ import { onlineUsers } from "./state"
 
 type GetUserDetailsFn = (userId: string) => Promise<{
   id: string
-  email: string
   userName: string
   rating: number
   country: string | null

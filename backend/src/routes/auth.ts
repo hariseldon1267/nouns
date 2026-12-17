@@ -52,7 +52,21 @@ async function emailTaken(email: unknown): Promise<boolean> {
   return typeof email === "string" && !!(await User.exists({ email }))
 }
 
-export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager): express.Router {
+// The guest id proven by the request's Bearer guest token, if any.
+function verifiedGuestId(req: Request): string | null {
+  const header = req.headers.authorization
+  const token = header && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined
+  const payload = verifyAccessToken(token)
+  return payload?.guest ? payload.sub : null
+}
+
+// `onGuestConverted` is called with the old guest id after a guest signs up, so
+// the socket layer can take that id offline straight away.
+export function createAuthRouter(
+  io: SocketIOServer,
+  guestManager: GuestManager,
+  onGuestConverted: (guestId: string) => void = () => {}
+): express.Router {
   const router = express.Router()
 
   router.post("/register", async (req, res) => {
@@ -123,14 +137,23 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
       let verifiedLosses = 0
       let verifiedDraws = 0
 
-      if (guestStats?.guestId) {
-        const backendStats = guestManager.getStats(guestStats.guestId)
+      // The guest signing up, as proven by their guest token. Guest ids are public
+      // (the online list shows them), so the id in the body is never trusted on
+      // its own: that would let anyone claim another guest's stats.
+      const guestId = verifiedGuestId(req)
+      const keepStats = !!guestStats?.guestId && guestStats.guestId === guestId
+      if (guestStats?.guestId && !keepStats) {
+        console.warn(`Guest registration: ignoring stats for ${guestStats.guestId}, no matching guest token`)
+      }
+
+      if (keepStats && guestId) {
+        const backendStats = guestManager.getStats(guestId)
         verifiedRating = backendStats.rating
         verifiedWins = backendStats.wins
         verifiedLosses = backendStats.losses
         verifiedDraws = backendStats.draws
 
-        console.log(`Guest registration - guestId: ${guestStats.guestId}`)
+        console.log(`Guest registration - guestId: ${guestId}`)
         console.log(
           `  Verified (backend): rating=${verifiedRating}, W/L/D=${verifiedWins}/${verifiedLosses}/${verifiedDraws}`
         )
@@ -162,9 +185,11 @@ export function createAuthRouter(io: SocketIOServer, guestManager: GuestManager)
 
       await user.save()
 
-      // Clear guest data from backend after successful registration
-      if (guestStats?.guestId) {
-        guestManager.clearData(guestStats.guestId)
+      // The guest is now this registered user: drop the guest's record and take
+      // the guest id offline right away.
+      if (guestId) {
+        guestManager.clearData(guestId)
+        onGuestConverted(guestId)
       }
 
       const body = await issueTokenPair(res, user._id.toString(), "user", {
