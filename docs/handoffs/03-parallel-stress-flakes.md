@@ -56,6 +56,46 @@ the failing action was the most useful technique so far.
    refresh fix (`fbf2819`); may be gone. Re-check; if it persists, log
    `connect_error` in `mobile/src/net/socket-context.tsx`.
 
+## Progress (2026-12-18)
+
+Baseline at `--workers=4 --repeat-each=3`: 3 failed / 345, all "a press in the
+lobby list does nothing" (two Accepts, one Invite). Fixed so far:
+
+- **Presses swallowed by list updates** (`addce8a`): root cause of symptom 1.
+  The browser sends `click` to the common ancestor of the pointer-down and
+  pointer-up targets; Playwright checks only the pointer-down. An
+  `online-users-update` that moved the rows in between made the pointer come up
+  over another row. The lobby now holds a snapshot of the list while a row is
+  pressed (`mobile/src/lobby/use-held-while-pressed.ts`). Two gotchas found on the
+  way: RNW reports `onPressIn` only 50ms into a press (so the hold also starts on
+  the row's raw `onPointerDown`), and Firefox/WebKit hit-test `mouseup` after the
+  `pointerup` handlers (so the release waits a tick). Test: `lobby.spec.ts`
+  "An invite goes through even if someone comes online while the button is held"
+  (9/9 fail without the fix, 30/30 pass with it). Real users hit this too.
+- **Boot never finishing on a failed request** (`c4577b8`): from symptom 2. A
+  failed fetch in the auth bootstrap left the app on the spinner forever. Test:
+  `auth.spec.ts` "If loading her profile fails at start-up…".
+
+After the fixes: 1 failed / 363 in each of two runs, both WebKit, not yet green
+twice, so `workers` stays at 2. Both runs' traces show **WebKit-wide stalls**:
+every page in the test stops painting for 4–7s at the same moment (no frames, no
+requests), which no app code explains. Both failures went through these stalls:
+
+- `game-end` "Quitting after scoring…": Bob's page stuck on the boot spinner. The
+  bundle loaded, then a 7s stall delayed the first request (`/auth/refresh`) past
+  `LobbyPage.open()`'s 5s check. So symptom 2 is now "slow", not "stuck".
+- `game-end` "Level scores…": Bob's **Accept** click completed cleanly per
+  Playwright (visible, stable, scrolled into view, no interception), yet his row
+  still showed Accept 13s later, so `onPress` never ran. Not the shifted-rows
+  bug (the hold covers that). **Open**: the stalls came right after this click,
+  and it may be a different swallowed press. Next step: temporary `console.log`
+  in `acceptInvite` and in the row's pointer/click handlers, captured via
+  `page.on("console")` and printed only on failure, during 4-worker runs
+  (WebKit only: `--project=webkit` reaches the load faster).
+
+Symptom 3 ("Connecting…") was not seen in ~1000 runs; treat it as fixed by
+`fbf2819`.
+
 ## Done when
 
 Root causes are fixed in the app (each with a unit test where feasible) or
