@@ -1,4 +1,4 @@
-import React, { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react"
+import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
 
 import {
   apiFetch,
@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Pull the registered user's profile from the backend (needs a valid access
   // token in memory already).
-  const loadRegisteredUser = async (): Promise<void> => {
+  const loadRegisteredUser = useCallback(async (): Promise<void> => {
     const res = await apiFetch("/api/currentUserData", { method: "GET" })
     if (!res.ok) return
     const data = await res.json()
@@ -91,17 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         draws: data.draws ?? 0
       }
     }))
-  }
+  }, [])
 
-  // Guests hold a signed guest token as their access token, so REST calls that
-  // accept guests (e.g. /api/getCurrentGameState for reconnecting) are
-  // authenticated as them. Without it a guest's calls all 401.
-  const startGuestSession = async (guest: GuestData): Promise<void> => {
-    setAccessToken(await getGuestToken(guest.guestId))
-    applyGuest(guest)
-  }
-
-  const applyGuest = (guest: GuestData): void => {
+  const applyGuest = useCallback((guest: GuestData): void => {
     setState((s) => ({
       ...s,
       isAuthenticated: true,
@@ -112,7 +104,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       country: null,
       stats: { rating: guest.rating, wins: guest.wins, losses: guest.losses, draws: guest.draws }
     }))
-  }
+  }, [])
+
+  // Guests hold a signed guest token as their access token, so REST calls that
+  // accept guests (e.g. /api/getCurrentGameState for reconnecting) are
+  // authenticated as them. Without it a guest's calls all 401.
+  const startGuestSession = useCallback(
+    async (guest: GuestData): Promise<void> => {
+      setAccessToken(await getGuestToken(guest.guestId))
+      applyGuest(guest)
+    },
+    [applyGuest]
+  )
 
   // Bootstrap on launch: try to mint an access token from the stored refresh
   // token (a registered session wins and any leftover guest is dropped);
@@ -145,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loadRegisteredUser, startGuestSession])
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -211,7 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
     }),
-    [state]
+    [state, applyGuest, loadRegisteredUser, startGuestSession]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

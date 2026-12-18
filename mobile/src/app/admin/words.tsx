@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router"
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
@@ -15,29 +15,39 @@ export default function AdminWords() {
 
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState("")
+  // Bumped to refetch the current page after an add or delete.
+  const [reloads, setReloads] = useState(0)
+  const reload = () => setReloads((n) => n + 1)
+  const query = JSON.stringify([page, search, reloads])
   const [data, setData] = useState<WordsPage | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(null)
+  const loading = loadedQuery !== query
   const [error, setError] = useState<string | null>(null)
 
   const [addOpen, setAddOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<AdminWord | null>(null)
 
-  const load = useCallback(
-    (p: number, q: string) => {
-      if (status !== "ok") return
-      setLoading(true)
-      setError(null)
-      listWords(p, q)
-        .then(setData)
-        .catch(() => setError("Failed to load words"))
-        .finally(() => setLoading(false))
-    },
-    [status]
-  )
-
+  // A response for an older query (typing fast in search) is dropped, so it
+  // can't overwrite a newer one.
   useEffect(() => {
-    load(page, search)
-  }, [load, page, search])
+    if (status !== "ok") return
+    let cancelled = false
+    listWords(page, search)
+      .then((d) => {
+        if (cancelled) return
+        setData(d)
+        setError(null)
+      })
+      .catch(() => {
+        if (!cancelled) setError("Failed to load words")
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedQuery(query)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [status, page, search, query])
 
   const onChangeSearch = (t: string) => {
     setSearch(t)
@@ -54,7 +64,7 @@ export default function AdminWords() {
     }
     // If we just removed the last item on a page past the first, step back.
     if (data && data.words.length === 1 && page > 1) setPage((p) => p - 1)
-    else load(page, search)
+    else reload()
   }
 
   if (status === "checking") {
@@ -146,7 +156,7 @@ export default function AdminWords() {
         onClose={() => setAddOpen(false)}
         onAdded={() => {
           setAddOpen(false)
-          load(page, search)
+          reload()
         }}
       />
 

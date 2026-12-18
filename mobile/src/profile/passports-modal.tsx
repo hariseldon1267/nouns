@@ -13,8 +13,9 @@ export function PassportsModal({ visible, onClose }: { visible: boolean; onClose
 
   useEffect(() => {
     if (!visible) return
+    // The spinner shows only until the first load; on a reopen the last list
+    // stays up while it refreshes.
     let cancelled = false
-    setLoading(true)
     apiFetch("/api/passports", { method: "GET" })
       .then((res) => res.json())
       .then((data) => {

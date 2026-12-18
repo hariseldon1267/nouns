@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import { useLatest } from "@/hooks/use-latest"
 import { Platform } from "react-native"
 
 // Keeps a live value (the online players list) still while the user is pressing
@@ -13,13 +14,12 @@ import { Platform } from "react-native"
 // web, also call `hold` on pointer-down: react-native-web reports onPressIn
 // only 50ms into a press, and the list can move within those 50ms.
 export function useHeldWhilePressed<T>(live: T): { shown: T; hold: () => void; release: () => void } {
-  const liveRef = useRef(live)
-  liveRef.current = live
+  const liveRef = useLatest(live)
   const [held, setHeld] = useState<{ value: T } | null>(null)
 
   // Idempotent: a press can report its start twice (see the row), and the
   // list must stay as it was at the first.
-  const hold = useCallback(() => setHeld((h) => h ?? { value: liveRef.current }), [])
+  const hold = useCallback(() => setHeld((h) => h ?? { value: liveRef.current }), [liveRef])
   // Let go only after the press has been delivered: pointerup comes before
   // mouseup and click, and some browsers hit-test those afresh, so moving the
   // rows any earlier would break the very press this hold protects.

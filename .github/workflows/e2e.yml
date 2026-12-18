@@ -57,6 +57,12 @@ jobs:
       - name: Lint e2e code
         run: npm run lint:e2e
 
+      # Type-check + ESLint (eslint-config-expo, incl. the React Compiler rules)
+      # over the app.
+      - name: Lint the app
+        working-directory: ./mobile
+        run: npm run lint
+
       - name: Cache MongoDB binary
         uses: actions/cache@v4
         with:

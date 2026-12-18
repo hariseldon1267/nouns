@@ -1,4 +1,5 @@
-import { createContext, ReactNode, useContext, useEffect, useState } from "react"
+import { createContext, ReactNode, useContext } from "react"
+import { useHydrated } from "@/hooks/use-hydrated"
 import { useWindowDimensions } from "react-native"
 
 // Window width at or above which screens switch to their multi-column "wide"
@@ -23,8 +24,7 @@ export const COMPACT_MAX_WIDTH = 460
 const HydratedContext = createContext(false)
 
 export function LayoutHydrationProvider({ children }: { children: ReactNode }) {
-  const [hydrated, setHydrated] = useState(false)
-  useEffect(() => setHydrated(true), [])
+  const hydrated = useHydrated()
   return <HydratedContext.Provider value={hydrated}>{children}</HydratedContext.Provider>
 }
 

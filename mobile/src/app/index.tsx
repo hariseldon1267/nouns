@@ -88,7 +88,7 @@ export default function LobbyScreen() {
   const guestBanner = isGuest ? (
     <Pressable testID="guest-banner" style={styles.guestBanner} onPress={() => router.push("/register")}>
       <Text style={styles.guestBannerText}>
-        You're playing as a guest. <Text style={styles.guestBannerLink}>Sign up to save your progress →</Text>
+        You&apos;re playing as a guest. <Text style={styles.guestBannerLink}>Sign up to save your progress →</Text>
       </Text>
     </Pressable>
   ) : null

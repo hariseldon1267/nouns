@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
+import { useLatest } from "@/hooks/use-latest"
 import {
   KeyboardAvoidingView,
   Modal,
@@ -91,10 +92,8 @@ export default function GameScreen() {
   // Ignored while typing in the chat box. Listens in the capture phase and stops
   // the event: otherwise a just-clicked (focused) cell Pressable would treat Enter
   // as a press and toggle itself out of the word before it's submitted.
-  const submitRef = useRef(submit)
-  submitRef.current = submit
-  const resetRef = useRef(resetSelection)
-  resetRef.current = resetSelection
+  const submitRef = useLatest(submit)
+  const resetRef = useLatest(resetSelection)
   useEffect(() => {
     if (Platform.OS !== "web" || phase !== "inGame" || result || !isMyTurn) return
     const onKey = (e: KeyboardEvent) => {
@@ -111,7 +110,7 @@ export default function GameScreen() {
     }
     window.addEventListener("keydown", onKey, true)
     return () => window.removeEventListener("keydown", onKey, true)
-  }, [phase, result, isMyTurn])
+  }, [phase, result, isMyTurn, submitRef, resetRef])
 
   // The word shown in the box: the in-progress selection, or — once cleared —
   // the last word submitted in the game (visible to both players).

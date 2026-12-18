@@ -1,4 +1,5 @@
-import { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react"
+import { createContext, ReactNode, useContext, useEffect, useState } from "react"
+import { useLatest } from "@/hooks/use-latest"
 import type { Socket } from "socket.io-client"
 
 import { useAuth } from "@/auth/auth-context"
@@ -24,13 +25,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([])
 
   // Read latest rating at connect time without making it a reconnect trigger.
-  const ratingRef = useRef(stats.rating)
-  ratingRef.current = stats.rating
+  const ratingRef = useLatest(stats.rating)
 
   useEffect(() => {
     if (!ready || !isAuthenticated || !currentUserId) return
 
     const s = createSocket(isGuest)
+    // The socket is an external connection owned by this effect (it is closed
+    // in the cleanup), so it can only be created here, not during render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(s)
 
     const onConnect = () => {
@@ -56,7 +59,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setConnected(false)
       setOnlineUsers([])
     }
-  }, [ready, isAuthenticated, isGuest, currentUserId])
+  }, [ready, isAuthenticated, isGuest, currentUserId, ratingRef])
 
   return <SocketContext.Provider value={{ socket, connected, onlineUsers }}>{children}</SocketContext.Provider>
 }

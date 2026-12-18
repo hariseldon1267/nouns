@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { useLatest } from "@/hooks/use-latest"
 
 import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
@@ -125,7 +126,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const [selectedCells, setSelectedCells] = useState<Cell[]>([])
   const [newLetterCell, setNewLetterCell] = useState<Cell | null>(null)
-  const [word, setWord] = useState("")
   // Last word submitted in the game (server state). Shown in the word box for both
   // players once a turn's selection is cleared — mirrors the web ButtonContainer.
   const [lastSubmittedWord, setLastSubmittedWord] = useState("")
@@ -138,10 +138,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Listeners read these via refs so the socket effect doesn't re-subscribe on
   // every phase/chat-open change.
-  const phaseRef = useRef(phase)
-  phaseRef.current = phase
-  const chatOpenRef = useRef(chatOpen)
-  chatOpenRef.current = chatOpen
+  const phaseRef = useLatest(phase)
+  const chatOpenRef = useLatest(chatOpen)
 
   // ---- Timer (replaces the Web-Worker countdown) ----
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -172,7 +170,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const resetTurnInput = useCallback(() => {
     setSelectedCells([])
     setNewLetterCell(null)
-    setWord("")
   }, [])
 
   // ---- Socket listeners ----
@@ -297,7 +294,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       socket.off("game-ended", onGameEnded)
       socket.off("receive-chat-message", onReceiveChatMessage)
     }
-  }, [socket, isGuest, startTimer, stopTimer, resetTurnInput])
+  }, [socket, isGuest, startTimer, stopTimer, resetTurnInput, chatOpenRef])
 
   // Clean up timers on unmount.
   useEffect(() => {
@@ -368,15 +365,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelled = true
       socket.off("connect", restore)
     }
-  }, [socket, currentUserId, resetTurnInput])
+  }, [socket, currentUserId, resetTurnInput, phaseRef])
 
   // ---- Selection / letter placement (ported from index.tsx) ----
-  // `word` is fully derived from the selected path; keep it in sync here so the
-  // tap and drag handlers only need to mutate selectedCells (a drag fires many
-  // updates between renders, which would otherwise risk a stale `word`).
-  useEffect(() => {
-    setWord(selectedCells.map((c) => grid[c.row][c.column]).join(""))
-  }, [selectedCells, grid])
+  // `word` is derived from the selected path, so the tap and drag handlers only
+  // mutate selectedCells (a drag fires many updates between renders, which
+  // would otherwise risk a stale `word`).
+  const word = selectedCells.map((c) => grid[c.row][c.column]).join("")
 
   const canSelectCell = useCallback(
     (row: number, column: number): boolean => {
