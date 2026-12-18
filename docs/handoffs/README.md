@@ -37,12 +37,9 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 ## Remaining work
 
-| # | File | What | Size |
-|---|------|------|------|
-| 2 | [02-phone-visual-a11y.md](02-phone-visual-a11y.md) | Phone-viewport project, visual snapshots, axe accessibility checks | M |
-
-Handoff 1 (coverage gaps: failure paths, auth UI, reconnect, draw, cancels,
-chat, keyboard, admin) is done and was removed; 5–8 are the app bugs it found.
+None: every handoff is done. Handoff 1 (coverage gaps: failure paths, auth UI,
+reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
+the app bugs it found.
 Done and removed: handoff 6 (other players' emails sent to clients; see
 `backend/src/publicPayloads.ts`, `e2e/specs/privacy.spec.ts`) and handoff 5
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
@@ -56,7 +53,9 @@ user data, lockfiles (one package manager per package; the deploy `build`
 installs from them with `npm ci` / `yarn --frozen-lockfile`), the e2e stack on
 the compiled backend, ESLint for the e2e suite and the app (`npm run lint` in
 `mobile/`), and the legacy Next.js `frontend/` deleted.
-Only handoff 2 is left.
+Handoff 2 (phone viewport, visual snapshots, accessibility) is done and was
+removed: phone projects, `specs/phone.spec.ts`, `specs/visual.spec.ts` with
+Docker-rendered baselines, `specs/a11y.spec.ts`; see `e2e/README.md`.
 
 ## Ground rules for every session
 
