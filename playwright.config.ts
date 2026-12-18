@@ -9,9 +9,9 @@ export default defineConfig({
   testDir: "./e2e",
   // Every test creates its own unique users (support/test.ts), so tests run in
   // parallel. The one global resource is the Find Match queue — see projects.
-  // Two workers is stable (verified with --repeat-each). Higher counts surface
-  // app-side timing issues under load that are tracked in
-  // docs/handoffs/03-parallel-stress-flakes.md — don't raise it until fixed.
+  // Two workers is stable (verified with --repeat-each). At 4, rare WebKit
+  // flakes remain (a press in the lobby list that does nothing, ~1 in 360 runs)
+  // and the load makes a dev machine unusable, so it stays at 2.
   fullyParallel: true,
   workers: 2,
   forbidOnly: CI,

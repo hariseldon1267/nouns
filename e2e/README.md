@@ -101,8 +101,11 @@ npx playwright show-report
   `E2E_API_URL`).
 - **Parallel**: `fullyParallel: true`, `workers: 2`. Safe because every test creates
   its own unique users. Two workers is verified stable with `--repeat-each`;
-  higher counts expose app-side timing issues under load — see
-  [`docs/handoffs/03-parallel-stress-flakes.md`](../docs/handoffs/03-parallel-stress-flakes.md).
+  4 workers still shows rare WebKit flakes (a lobby press that does nothing,
+  ~1 in 360 runs) and is too heavy for a dev machine, so don't raise it. The
+  investigation notes and debugging recipe (pointer-event logging, reading
+  traces without the UI) are in git history:
+  `git show cb15edc:docs/handoffs/03-parallel-stress-flakes.md`.
 - **Find Match** uses one server-wide queue, so `specs/matchmaking.spec.ts` runs in
   serial mode and on **Chromium only** (it's server logic; the other browsers cover
   the same UI elsewhere). Put any new Find Match test in that file.

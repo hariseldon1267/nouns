@@ -40,7 +40,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 | # | File | What | Size |
 |---|------|------|------|
 | 2 | [02-phone-visual-a11y.md](02-phone-visual-a11y.md) | Phone-viewport project, visual snapshots, axe accessibility checks | M |
-| 3 | [03-parallel-stress-flakes.md](03-parallel-stress-flakes.md) | Flakes under parallel load (a click that does nothing) — investigate app-side causes | M, investigative |
 | 4 | [04-housekeeping.md](04-housekeeping.md) | Smaller cleanups: mostly done; deploy lockfiles + legacy frontend left (owner calls) | S |
 
 Handoff 1 (coverage gaps: failure paths, auth UI, reconnect, draw, cancels,
@@ -50,7 +49,10 @@ Done and removed: handoff 6 (other players' emails sent to clients; see
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
 see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
 "Guest-…" lingering after sign-up; see `dropConvertedGuest`).
-Suggested order: 2, 3, 4. They are independent.
+Handoff 3 (flakes at 4 workers) was closed by the owner: two causes fixed
+(`addce8a`, `c4577b8`), a rare WebKit one left open, `workers` stays at 2. Notes
+in git history (`git show cb15edc:docs/handoffs/03-parallel-stress-flakes.md`).
+Suggested order: 2, 4. They are independent.
 
 ## Ground rules for every session
 
