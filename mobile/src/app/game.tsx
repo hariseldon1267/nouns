@@ -168,10 +168,16 @@ export default function GameScreen() {
       {result || isWide ? (
         <View style={{ width: 90 }} />
       ) : (
-        <Pressable style={[styles.btn, styles.btnPrimary, styles.chatBtn]} onPress={openChat}>
+        <Pressable
+          testID="open-chat"
+          accessibilityRole="button"
+          accessibilityLabel={unreadCount > 0 ? `Chat, ${unreadCount} unread` : "Chat"}
+          style={[styles.btn, styles.btnPrimary, styles.chatBtn]}
+          onPress={openChat}
+        >
           <Text style={styles.btnText}>Chat</Text>
           {unreadCount > 0 ? (
-            <View style={styles.unreadBadge}>
+            <View testID="chat-unread" style={styles.unreadBadge}>
               <Text style={styles.unreadText}>{unreadCount}</Text>
             </View>
           ) : null}
@@ -367,7 +373,7 @@ const styles = StyleSheet.create({
   btn: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8, alignItems: "center" },
   btnText: { color: "#fff", fontWeight: "700" },
   btnDanger: { backgroundColor: "#dc2626" },
-  btnSuccess: { backgroundColor: "#16a34a" },
+  btnSuccess: { backgroundColor: "#15803d" },
   btnPrimary: { backgroundColor: "#2563eb" },
   errorToast: {
     position: "absolute",

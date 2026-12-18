@@ -116,23 +116,25 @@ export default function LobbyScreen() {
       <Text testID="online-users-heading" style={[styles.sectionTitle, isWide && styles.sectionTitleWide]}>
         Online Users
       </Text>
-      {others.length === 0 ? (
-        <Text style={styles.empty}>No other players online right now.</Text>
-      ) : (
-        others.map((user) => (
-          <OnlineUserRow
-            key={user._id}
-            user={user}
-            waiting={!!waitingForResponse[user._id]}
-            received={!!receivedInvites[user._id]}
-            onInvite={() => invite(user._id)}
-            onAccept={() => acceptInvite(user._id)}
-            onCancel={() => cancelInvite(user._id)}
-            onPressIn={holdList}
-            onPressOut={releaseList}
-          />
-        ))
-      )}
+      <View testID="online-users-list" style={[styles.userList, isWide && styles.userListWide]}>
+        {others.length === 0 ? (
+          <Text style={styles.empty}>No other players online right now.</Text>
+        ) : (
+          others.map((user) => (
+            <OnlineUserRow
+              key={user._id}
+              user={user}
+              waiting={!!waitingForResponse[user._id]}
+              received={!!receivedInvites[user._id]}
+              onInvite={() => invite(user._id)}
+              onAccept={() => acceptInvite(user._id)}
+              onCancel={() => cancelInvite(user._id)}
+              onPressIn={holdList}
+              onPressOut={releaseList}
+            />
+          ))
+        )}
+      </View>
     </>
   )
 
@@ -259,6 +261,8 @@ const styles = StyleSheet.create({
   searchingText: { color: "#d4a017", fontSize: 18 },
   sectionTitle: { color: "#fff", fontSize: 20, fontWeight: "700", marginTop: 8 },
   empty: { color: "#9ca3af", textAlign: "center" },
+  userList: { gap: 16 },
+  userListWide: { gap: 12 },
   userRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -290,7 +294,7 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#374151" },
   btnText: { color: "#fff", fontWeight: "600" },
   btnPrimary: { backgroundColor: "#2563eb" },
-  btnSuccess: { backgroundColor: "#16a34a" },
+  btnSuccess: { backgroundColor: "#15803d" },
   btnDanger: { backgroundColor: "#dc2626" },
   btnNeutral: { backgroundColor: "#4b5563" }
 })

@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 16
   },
-  addBtn: { backgroundColor: "#16a34a", borderRadius: 10, paddingHorizontal: 16, justifyContent: "center" },
+  addBtn: { backgroundColor: "#15803d", borderRadius: 10, paddingHorizontal: 16, justifyContent: "center" },
   addBtnText: { color: "#fff", fontWeight: "700" },
   loading: { marginTop: 24 },
   error: { color: "#f87171", textAlign: "center" },

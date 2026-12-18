@@ -28,7 +28,7 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
       <View style={styles.header}>
         <Text style={styles.title}>Chat</Text>
         {onClose ? (
-          <Pressable onPress={onClose}>
+          <Pressable testID="close-chat" accessibilityRole="button" accessibilityLabel="Close chat" onPress={onClose}>
             <Text style={styles.close}>✕</Text>
           </Pressable>
         ) : null}

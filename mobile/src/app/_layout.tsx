@@ -1,4 +1,5 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from "expo-router"
+import Head from "expo-router/head"
 import { ReactNode, useEffect } from "react"
 import { ActivityIndicator, Platform, StyleSheet, useColorScheme, View } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
@@ -87,6 +88,10 @@ export default function RootLayout() {
   const colorScheme = useColorScheme()
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* The browser tab's title (web only; also read by screen readers). */}
+      <Head>
+        <title>Wordy</title>
+      </Head>
       <LayoutHydrationProvider>
         <SafeAreaProvider>
           <AuthProvider>

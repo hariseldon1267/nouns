@@ -83,10 +83,10 @@ function PlayerCard({
     <View style={styles.playerCard}>
       <Text style={styles.playerLabel}>{label}</Text>
       {country ? <Text style={styles.flag}>{countryCodeToFlag(country)}</Text> : null}
-      <Text style={styles.playerName} numberOfLines={1}>
+      <Text testID="pregame-player-name" style={styles.playerName} numberOfLines={1}>
         {name}
       </Text>
-      <Text style={styles.playerRating}>Rating: {rating}</Text>
+      <Text testID="pregame-player-rating" style={styles.playerRating}>Rating: {rating}</Text>
     </View>
   )
 }

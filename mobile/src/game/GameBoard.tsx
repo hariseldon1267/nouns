@@ -83,6 +83,7 @@ export default function GameBoard({
                   <TextInput
                     key={c}
                     testID={`cell-${r}-${c}`}
+                    accessibilityLabel={`Empty cell, row ${r + 1}, column ${c + 1}`}
                     style={[styles.cell, cellDims, styles.inputCell, { fontSize }]}
                     maxLength={1}
                     autoCapitalize="characters"

@@ -91,7 +91,7 @@ function PlayerColumn({
   return (
     <View style={styles.column} testID={testID}>
       <View style={[styles.header, active && styles.headerActive]}>
-        <Text style={[styles.headerName, active && styles.headerNameActive]} numberOfLines={1}>
+        <Text testID="column-player-name" style={[styles.headerName, active && styles.headerNameActive]} numberOfLines={1}>
           {flag}
           {player.name}
         </Text>
