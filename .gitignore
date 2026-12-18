@@ -1,9 +1,6 @@
 node_modules/
 backend/node_modules/
-frontend/node_modules/
 backend/dist/
-frontend/out/
-frontend/.next/
 .env
 backend/.env
 .DS_Store

@@ -22,8 +22,8 @@ npm install
 # IMPORTANT: Rebuild bcrypt for your platform
 npm rebuild bcrypt
 
-# Install frontend dependencies
-cd ../frontend
+# Install app dependencies (Expo; npm)
+cd ../mobile
 npm install
 ```
 
@@ -75,7 +75,7 @@ Create `backend/.env` with the following content:
 ```env
 MONGODB_URI=mongodb://localhost:27017/mygame
 SESSION_SECRET=local-dev-secret-change-this
-FRONTEND_URL=http://localhost:3000
+FRONTEND_URL=http://localhost:8081
 NODE_ENV=development
 PORT=4000
 ```
@@ -109,14 +109,14 @@ cd nouns
 npm run dev:backend
 ```
 
-**Terminal 2 - Frontend:**
+**Terminal 2 - App (web):**
 ```bash
 cd nouns
-npm run dev:frontend
+npm run dev:mobile-web
 ```
 
 The application will be available at:
-- Frontend: http://localhost:3000
+- App (web): http://localhost:8081
 - Backend: http://localhost:4000
 
 ## Common Issues & Troubleshooting
@@ -168,7 +168,7 @@ docker logs mongodb-wordy
 **Check:**
 1. Backend is running on port 4000: `curl http://localhost:4000/api/isAuthenticated`
 2. CORS is configured correctly (check `FRONTEND_URL` in `.env`)
-3. Frontend is making requests to correct URL (check `baseUrl` in frontend code)
+3. The app is making requests to the correct URL (check `mobile/src/config.ts`)
 
 ## Database Access
 
@@ -202,10 +202,8 @@ nouns/
 │   ├── dbscript.ts             # Database seeding
 │   ├── createUsers.ts          # User creation script
 │   └── .env                    # Environment variables
-├── frontend/
-│   └── pages/
-│       ├── index.tsx           # Main game page
-│       └── login.tsx           # Login page
+├── mobile/                     # Expo app (iOS, Android, web)
+│   └── src/app/                # Screens (Expo Router)
 └── package.json                # Root scripts
 ```
 
@@ -213,8 +211,8 @@ nouns/
 
 1. Make code changes
 2. Backend auto-reloads (ts-node)
-3. Frontend auto-reloads (Next.js)
-4. Test in browser at http://localhost:3000
+3. App auto-reloads (Expo)
+4. Test in browser at http://localhost:8081
 
 ## Production vs Development
 
@@ -239,7 +237,7 @@ The `.env` `NODE_ENV=development` setting controls this behavior.
 ```bash
 # Start everything (from root)
 npm run dev:backend    # Terminal 1
-npm run dev:frontend   # Terminal 2
+npm run dev:mobile-web # Terminal 2
 
 # Database operations
 npx ts-node dbscript.ts      # Seed words
@@ -257,7 +255,7 @@ docker restart mongodb-wordy # Restart database
 
 ## Testing Login
 
-1. Navigate to http://localhost:3000/login
+1. Navigate to http://localhost:8081/login
 2. Use credentials: `alice@test.com` / `password123`
 3. Should redirect to game lobby on success
 

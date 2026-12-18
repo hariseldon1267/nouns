@@ -38,7 +38,6 @@ backend/    Express + Socket.io server; also serves the exported web build
   src/WebSocketManager.ts   game events and turn logic
   src/MatchmakingManager.ts, InviteManager.ts, TimerManager.ts, GuestManager.ts
   src/auth/                 token issuing, refresh rotation, revocation
-frontend/   original Next.js client (legacy, kept for reference)
 e2e/        Playwright tests covering full two-player game flows
 ```
 

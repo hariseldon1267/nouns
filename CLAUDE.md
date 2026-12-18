@@ -3,11 +3,11 @@
 > **Note**: Ask Claude to update this file when making significant changes to architecture, features, or deployment setup.
 
 ## Project Overview
-Wordy is a multiplayer word game built with Express.js/TypeScript backend and Next.js frontend. Players take turns creating words on a 5x5 grid, starting with a random 5-letter word in the middle row.
+Wordy is a multiplayer word game built with an Express.js/TypeScript backend and an Expo (React Native) app for iOS, Android and web. Players take turns creating words on a 5x5 grid, starting with a random 5-letter word in the middle row.
 
 ## Architecture
 - **Backend**: Express.js with TypeScript, Socket.io for real-time communication
-- **Frontend**: Next.js with React
+- **Frontend**: Expo (React Native + React Native Web) in `mobile/`; the backend serves its web export
 - **Database**: MongoDB Atlas with Mongoose
 - **Authentication**: Passport.js with express-session
 - **Deployment**: Render (backend) with Cloudflare proxy
@@ -26,9 +26,11 @@ backend/
 │   └── Game.js - Game state schema
 └── dbscript.ts - Database seeding script (41,492 words)
 
-frontend/
-└── pages/
-    └── index.tsx - Main game component with all game logic
+mobile/
+└── src/
+    ├── app/ - Expo Router screens (lobby `index.tsx`, `game.tsx`, auth, admin)
+    ├── game/game-context.tsx - game state and socket handling
+    └── auth/auth-context.tsx - session bootstrap, login, guests
 ```
 
 ## Current Status
@@ -115,7 +117,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - **Refresh token**: long-lived (default 30d), opaque, stored **hashed** in the `RefreshToken` collection (revocable). Rotated on every refresh with **reuse detection** (replaying a rotated token revokes the whole token family). Delivered as an httpOnly cookie for web and in the JSON body for native clients.
 - **Guests**: get a signed guest token (`POST /auth/guest-token`) so the socket layer can verify them too.
 - **Sockets**: authenticated via a Socket.io handshake middleware (`socket.handshake.auth.token`); the verified id is authoritative (prevents impersonation). Client passes the token via `io(url, { auth: { token } })`.
-- Backend token logic lives in `backend/src/auth/` (`tokens.ts`, `refreshTokenService.ts`); the guard is `requireAuth` in `middleware/auth.ts`. Frontend uses `frontend/utils/apiClient.ts` (`apiFetch` attaches the Bearer header and silently refreshes on 401).
+- Backend token logic lives in `backend/src/auth/` (`tokens.ts`, `refreshTokenService.ts`); the guard is `requireAuth` in `middleware/auth.ts`. The app uses `mobile/src/api/client.ts` (`apiFetch` attaches the Bearer header and silently refreshes on 401).
 - **ts-node gotcha**: `req.user` is cast `(req.user as any)._id` because ts-node ignores `declare global` augmentation of `Express.User` (tsc honors it). Don't reintroduce a global augmentation for it.
 
 ## Production Environment Variables
@@ -147,7 +149,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 
 ## Development Commands
 - Backend: `npm run dev` (ts-node src/server.ts)
-- Frontend: `npm run dev` (Next.js dev server)
+- App (web): `npm run dev:mobile-web` from the root (Expo dev server)
 - Seed words database: `npx ts-node dbscript.ts`
 - Seed test users: `npx ts-node seedUsers.ts`
 - Test accounts: john@test.com, jane@test.com, test@test.com (all use password123)
