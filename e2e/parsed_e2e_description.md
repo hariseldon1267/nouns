@@ -1,3 +1,19 @@
+Spec: e2e/specs/a11y.spec.ts:
+
+  Describe: Accessibility
+
+    Test: The login screen has no serious accessibility violations
+      1. A visitor opens the login screen
+      2. Axe finds no serious or critical violations
+
+    Test: The lobby has no serious accessibility violations
+      1. Alice opens the lobby with Bob online
+      2. Axe finds no serious or critical violations
+
+    Test: The game screen has no serious accessibility violations
+      1. Alice and Bob start a game on the scripted board
+      2. Axe finds no serious or critical violations
+
 Spec: e2e/specs/admin.spec.ts:
 
   Describe: Admin access
@@ -87,9 +103,10 @@ Spec: e2e/specs/chat.spec.ts:
 
     Test: Messages reach the opponent, in order, under the sender's name
       1. Alice and Bob start a game
-      2. Alice says good luck and Bob sees it
-      3. Bob replies and both see the conversation in order
-      4. Sending clears the message box
+      2. Both open the chat
+      3. Alice says good luck and Bob sees it
+      4. Bob replies and both see the conversation in order
+      5. Sending clears the message box
 
 Spec: e2e/specs/country.spec.ts:
 
@@ -216,6 +233,27 @@ Spec: e2e/specs/matchmaking.spec.ts:
       7. The matched players ready up and play the scripted game to the end
       8. Back in the lobby, both players' stats reflect the result
 
+Spec: e2e/specs/phone.spec.ts:
+
+  Describe: Phone layout
+
+    Test: The Chat button counts unread messages until the chat is opened
+      1. Alice and Bob start a game
+      2. Bob's Chat button has no badge before any message
+      3. Alice sends two messages; Bob's badge shows 2
+      4. Bob opens the chat: both messages are there and the badge is gone
+      5. Alice's own messages never count as unread for her
+
+    Test: A word built by tapping cells
+      1. Alice and Bob start a game on the scripted board
+      2. Alice places C and taps C-A-T
+      3. Alice submits CAT and Bob sees it
+
+    Test: A word built by dragging across the board
+      1. Alice and Bob start a game on the scripted board
+      2. Alice places C and drags from C through A to T in one stroke
+      3. Alice submits CAT and Bob sees it
+
 Spec: e2e/specs/privacy.spec.ts:
 
   Describe: Privacy
@@ -262,6 +300,30 @@ Spec: e2e/specs/reconnect.spec.ts:
       3. The guest reloads the page
       4. The guest is back on the board with CAT and the scores
       5. Bob plays DOG and the guest sees the game end
+
+Spec: e2e/specs/visual.spec.ts:
+
+  Describe: Visual regression
+
+    Test: Login screen
+      1. A visitor opens the login screen
+      2. It matches the baseline
+
+    Test: Lobby
+      1. Alice opens the lobby
+      2. It matches the baseline
+
+    Test: Pre-game screen
+      1. Alice invites Bob and Bob accepts
+      2. It matches the baseline
+
+    Test: Game screen
+      1. Alice and Bob start a game on the scripted board
+      2. It matches the baseline
+
+    Test: Game-end banner
+      1. Alice and Bob play the scripted game; Alice wins
+      2. It matches the baseline
 
 Spec: e2e/specs/word-validation.spec.ts:
 

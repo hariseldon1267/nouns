@@ -74,17 +74,19 @@ share accounts and can run in parallel.
 All scripts live in the **root** `package.json`:
 
 ```bash
-npm run test:e2e          # headless, all 3 browsers (chromium, firefox, webkit)
+npm run test:e2e          # headless, every project (3 desktop browsers + 2 phones)
 npm run test:e2e:headed   # run in a visible browser
 npm run test:e2e:ui       # Playwright interactive UI mode
 npm run test:e2e:debug    # step-through debugger
 npm run test:e2e:smoke    # only @smoke-tagged tests
+npm run test:e2e:visual   # screenshot comparisons, in Docker (see Visual regression)
+npm run test:e2e:visual:update  # re-render the screenshot baselines, in Docker
 ```
 
 Pass-through flags (everything after `--` goes to `playwright test`):
 
 ```bash
-npm run test:e2e -- --project=chromium             # one browser instead of all 3
+npm run test:e2e -- --project=chromium             # one project instead of all of them
 npm run test:e2e -- -g "Quit"                      # tests whose title matches
 npm run test:e2e -- --headed --project=chromium -g "Invite, accept, play"
 ```
@@ -114,16 +116,21 @@ npx playwright show-report
 - Reporters: `list` + `html` locally; CI adds `github` annotations and JUnit
   (`test-results/junit.xml`).
 - On failure: trace, screenshot and video are kept (`test-results/`).
-- Projects: chromium, firefox, webkit. Locally all three run; CI runs Chromium
-  only (`--project=chromium` in the workflow) to save CI minutes.
+- Projects: `chromium`, `firefox`, `webkit` (desktop, **wide layout**) and
+  `mobile-chrome` (Pixel 7), `mobile-safari` (iPhone 14) for the **phone layout**
+  — see [Phone layout](#phone-layout). Locally all five run; CI runs `chromium`
+  and `mobile-chrome` only, to save CI minutes.
+- `expect.toHaveScreenshot`: `stylePath` hides dynamic content while a screenshot
+  is taken (see [Visual regression](#visual-regression)).
 
 ## CI
 
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the suite on
-**Chromium only** on every PR and push to `main` (to save CI minutes), inside
-Microsoft's Playwright Docker image — same self-booting stack, no external
-services. Firefox and WebKit run locally: `npm run test:e2e` runs all three, so
-run it before pushing. It
+**desktop and phone Chromium** (`chromium`, `mobile-chrome`) on every PR and push
+to `main` (to save CI minutes), inside Microsoft's Playwright Docker image — same
+self-booting stack, no external services. It sets `E2E_VISUAL=1`, so the
+screenshot comparisons run there too. Firefox and WebKit run locally:
+`npm run test:e2e` runs every project, so run it before pushing. It
 also fails if `parsed_e2e_description.md` is stale. The HTML report is uploaded on
 every run; traces/screenshots/videos on failure.
 
@@ -140,10 +147,14 @@ e2e/
 │   ├── reconnect.spec.ts      # reloading mid-game / in pre-game / with a sent invite
 │   ├── country.spec.ts        # country detection, flags, passports
 │   ├── lobby.spec.ts          # presence / logout, cancelling invites and pre-game
-│   ├── chat.spec.ts           # in-game chat (wide layout)
+│   ├── chat.spec.ts           # in-game chat (both layouts)
 │   ├── privacy.spec.ts        # no other player's email in any socket frame / API response
 │   ├── keyboard.spec.ts       # Enter submits, Escape clears
-│   └── admin.spec.ts          # admin access control
+│   ├── admin.spec.ts          # admin access control
+│   ├── phone.spec.ts          # phone layout only: chat badge, tapping, drag-select
+│   ├── a11y.spec.ts           # axe-core: no serious/critical violations (both layouts)
+│   ├── visual.spec.ts         # screenshot comparisons (@visual, Docker/CI only)
+│   └── visual.spec.ts-snapshots/  # their baselines, one per screen per project
 ├── support/
 │   ├── test.ts                # `test` with the `api` + `players` fixtures — import from here
 │   ├── player.ts              # Player: user + browser context + all page objects
@@ -152,6 +163,10 @@ e2e/
 │   ├── flows.ts               # shared journeys (startGameByInvite, playScriptedGame, …)
 │   ├── board.ts               # the scripted board + the CAT/DOG words played on it
 │   ├── traffic.ts             # records what a page receives (Socket.io frames + XHR bodies)
+│   ├── layout.ts              # wide/phone breakpoint (mirrors the app's useLayout)
+│   ├── a11y.ts                # axe run + rules switched off (with reasons)
+│   ├── visual.ts              # toHaveScreenshot() masks
+│   ├── screenshot.css         # hides names/clock/online list while screenshotting
 │   └── elo.ts                 # expected rating changes: wins, draws, pre-game preview (independent copy of backend/src/elo.ts)
 ├── pages/                     # page objects: locators + actions + assertions
 │   ├── LobbyPage.ts  PreGamePage.ts  GamePage.ts  GameEndPage.ts  ProfilePage.ts
@@ -159,6 +174,7 @@ e2e/
 │   ├── AdminPage.ts                  # admin dashboard
 ├── env.ts                     # base/API URLs, shared by config + support
 ├── stack/start-stack.mts      # boots the isolated test stack (see above)
+├── visual-docker.sh           # runs the visual specs in the Playwright Docker image
 ├── data/dictionary.json.gz    # word dictionary seeded into the test DB
 ├── e2e_description_generator.js   # generates parsed_e2e_description.md
 ├── parsed_e2e_description.md      # GENERATED — do not edit by hand
@@ -227,6 +243,72 @@ all of that.
 load game history: words each player already played (`words: { player2: ["CAT"] }`)
 and the starting word (`startingWord`). `board.ts` also defines moves the
 server rejects (`NOT_A_WORD`, `RADON` as a starting word). The player who invites (or queues first) is player 1 and moves first.
+
+## Phone layout
+
+The app has two layouts (`useLayout()` in `mobile/src/hooks/use-layout.tsx`,
+breakpoint 900px; `support/layout.ts` mirrors it). The desktop projects test the
+wide one; `mobile-chrome` and `mobile-safari` test the phone one, where chat is a
+modal behind a "Chat" button with an unread badge, the lobby is one scrolling
+column with logout pinned at the bottom, and the board is played by touch.
+
+The phone projects don't rerun the whole suite. They run tests tagged `@smoke`,
+`@phone` or `@visual` (`grep` on the project) and skip the Find Match spec:
+
+- `@smoke` journeys, `@phone`-tagged tests elsewhere (chat, logout, a11y);
+- `specs/phone.spec.ts`: phone-only tests (unread badge, building a word with
+  `tap()` and with one drag across the board — the `GameBoard` pan gesture). The
+  desktop projects ignore this file.
+
+Page objects hide the difference: `game.openChat()` opens the modal on a phone and
+does nothing on a wide screen (chat is always shown there); `game.sendChat()`
+opens it first. `game.tapPath()` / `game.dragPath()` are the touch alternatives to
+`selectPath()`.
+
+## Visual regression
+
+`specs/visual.spec.ts` (`@visual`) compares screenshots of the login screen,
+lobby, pre-game, game and game-end banner, on `chromium` (wide) and
+`mobile-chrome` (phone): ten baselines in `specs/visual.spec.ts-snapshots/`.
+
+- **Dynamic content is hidden**, not just masked: `support/screenshot.css`
+  (the config's `stylePath`) gives generated names and the turn clock a fixed
+  width and transparent text, and removes the online-users list (other tests'
+  players come and go). A mask alone is sized to the element, so a name's
+  varying width would still move pixels. `support/visual.ts` masks the same
+  elements so the baseline shows what was left out. The game screens load the
+  scripted board, so the random starting word never shows.
+- **Baselines are rendered in the Playwright Docker image**
+  (`mcr.microsoft.com/playwright:v<version>-noble`, the one CI uses), because
+  fonts and anti-aliasing differ between machines. So the visual spec only runs
+  with `E2E_VISUAL=1`, which CI and the scripts below set; a plain
+  `npm run test:e2e` skips it on any OS.
+
+```bash
+npm run test:e2e:visual                  # compare against the baselines (Docker)
+npm run test:e2e:visual:update           # re-render them after a deliberate UI change
+npm run test:e2e:visual -- -g "Lobby"    # extra args go to playwright test
+```
+
+Both need Docker. `e2e/visual-docker.sh` mounts the repo, uses its installed
+`node_modules`, runs as your user and shares the host network, so a stack started
+with `npm run e2e:stack` is reused (otherwise it boots one inside the container).
+After `:update`, look at the changed PNGs (`git diff --stat`, open them) before
+committing: they are the new expected UI. If CI fails on a screenshot, its HTML
+report shows expected / actual / diff.
+
+## Accessibility
+
+`specs/a11y.spec.ts` runs [axe-core](https://github.com/dequelabs/axe-core)
+(`@axe-core/playwright`) on the login screen, lobby and game screen, in every
+project (both layouts), and fails on any **serious** or **critical** violation;
+the assertion lists each rule, its help text and the offending elements.
+
+A finding is fixed in the app (`accessibilityLabel`, `accessibilityRole`,
+colours), not hidden. If one has to wait, add its rule id to `KNOWN_ISSUES` in
+`support/a11y.ts` with a comment saying why — never switch a rule off silently.
+The first run found a missing page `<title>`, unlabelled empty board cells and
+low-contrast blue/green buttons; all were fixed, so the list is empty.
 
 ## Test-only backend endpoints (`/api/test/*`)
 

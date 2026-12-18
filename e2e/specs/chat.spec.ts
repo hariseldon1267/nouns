@@ -1,15 +1,21 @@
 import { openLobbies, startGameByInvite } from "../support/flows"
 import { expect, test } from "../support/test"
 
-// In-game chat on the wide (desktop) layout, where it sits beside the board.
+// In-game chat. On wide screens it sits beside the board; on phones it's a modal
+// opened from the "Chat" button (the unread badge is covered in phone.spec.ts).
 test.describe("In-game chat", () => {
-  test("Messages reach the opponent, in order, under the sender's name", async ({ players }) => {
+  test("Messages reach the opponent, in order, under the sender's name", { tag: "@phone" }, async ({ players }) => {
     const alice = await players.create("alice")
     const bob = await players.create("bob")
 
     await test.step("Alice and Bob start a game", async () => {
       await openLobbies(alice, bob)
       await startGameByInvite(alice, bob)
+    })
+
+    await test.step("Both open the chat", async () => {
+      await alice.game.openChat()
+      await bob.game.openChat()
     })
 
     await test.step("Alice says good luck and Bob sees it", async () => {

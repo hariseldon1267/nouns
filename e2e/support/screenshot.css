@@ -1,0 +1,22 @@
+/*
+ * Applied by toHaveScreenshot() only while a screenshot is taken (stylePath in
+ * playwright.config.ts). Freezes what changes between runs; support/visual.ts
+ * masks the same text elements.
+ *
+ * A mask alone isn't enough: it is sized to the element, and a generated
+ * name's width (alice_k3x9q), and everything laid out around it, changes with
+ * its letters. So dynamic text gets a fixed width and is made transparent.
+ */
+[data-testid="player-name"],
+[data-testid="pregame-player-name"],
+[data-testid="column-player-name"],
+[data-testid="turn-timer"] {
+  width: 8em !important;
+  flex: none !important;
+  color: transparent !important;
+}
+
+/* Who else is online depends on the other tests running at the same time. */
+[data-testid="online-users-list"] {
+  display: none !important;
+}

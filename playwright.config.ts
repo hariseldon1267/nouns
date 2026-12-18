@@ -4,6 +4,17 @@ import { BASE_URL, E2E_PORT, EXTERNAL_STACK } from "./e2e/env"
 
 const CI = !!process.env.CI
 const MATCHMAKING_SPEC = /matchmaking\.spec\.ts/
+// Tests only meaningful on a phone (chat modal, touch gestures).
+const PHONE_SPEC = /phone\.spec\.ts/
+// Screenshot comparisons. Baselines are rendered in the Playwright Docker image
+// (same as CI), so they only run where that image runs: CI and
+// `npm run test:e2e:visual`, both of which set E2E_VISUAL=1. Elsewhere fonts
+// differ and every screenshot would mismatch.
+const VISUAL_SPEC = /visual\.spec\.ts/
+const VISUAL = !!process.env.E2E_VISUAL
+// On phones: the @smoke journeys, @phone tests (chat, gestures, lobby) and the
+// screenshots, not the whole suite again.
+const PHONE_TESTS = /@smoke|@phone|@visual/
 
 export default defineConfig({
   testDir: "./e2e",
@@ -21,6 +32,14 @@ export default defineConfig({
     ? [["github"], ["list"], ["html", { open: "never" }], ["junit", { outputFile: "test-results/junit.xml" }]]
     : [["list"], ["html", { open: "never" }]],
   timeout: 60_000,
+  expect: {
+    toHaveScreenshot: {
+      // Hides names, the clock and the online list while the screenshot is taken.
+      stylePath: "./e2e/support/screenshot.css",
+      // Absorbs anti-aliasing noise only; the dynamic content is hidden above.
+      maxDiffPixelRatio: 0.002
+    }
+  },
   use: {
     baseURL: BASE_URL,
     trace: "retain-on-failure",
@@ -49,9 +68,37 @@ export default defineConfig({
   // tests would match each other's players. Its spec runs serially and only on
   // Chromium: matchmaking is server logic, and the other browsers already cover
   // the same UI through the remaining specs.
+  //
+  // Desktop projects test the wide layout (>= 900px); the phone projects test the
+  // phone layout (chat in a modal, one scrolling lobby column, touch input).
+  // Screenshots are taken on Chromium only, one baseline set per layout.
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testIgnore: MATCHMAKING_SPEC },
-    { name: "webkit", use: { ...devices["Desktop Safari"] }, testIgnore: MATCHMAKING_SPEC }
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: [PHONE_SPEC, ...(VISUAL ? [] : [VISUAL_SPEC])]
+    },
+    {
+      name: "firefox",
+      use: { ...devices["Desktop Firefox"] },
+      testIgnore: [MATCHMAKING_SPEC, PHONE_SPEC, VISUAL_SPEC]
+    },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+      testIgnore: [MATCHMAKING_SPEC, PHONE_SPEC, VISUAL_SPEC]
+    },
+    {
+      name: "mobile-chrome",
+      use: { ...devices["Pixel 7"] },
+      grep: PHONE_TESTS,
+      testIgnore: [MATCHMAKING_SPEC, ...(VISUAL ? [] : [VISUAL_SPEC])]
+    },
+    {
+      name: "mobile-safari",
+      use: { ...devices["iPhone 14"] },
+      grep: PHONE_TESTS,
+      testIgnore: [MATCHMAKING_SPEC, VISUAL_SPEC]
+    }
   ]
 })

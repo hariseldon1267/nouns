@@ -71,10 +71,13 @@ jobs:
 
       # Playwright's webServer boots the isolated stack itself: web build,
       # in-memory MongoDB seeded from e2e/data, backend on :4100.
-      # Chromium only, to save CI minutes; run all three browsers locally
-      # (`npm run test:e2e`) before pushing.
-      - name: Run e2e tests (Chromium)
-        run: npx playwright test --project=chromium
+      # Desktop and phone Chromium only, to save CI minutes; run every project
+      # locally (`npm run test:e2e`) before pushing. E2E_VISUAL=1 adds the
+      # screenshot comparisons: this image is the one their baselines come from.
+      - name: Run e2e tests (Chromium, desktop + phone)
+        env:
+          E2E_VISUAL: "1"
+        run: npx playwright test --project=chromium --project=mobile-chrome
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
