@@ -109,6 +109,8 @@ export default function GameBoard({
                     highlight && styles.highlightCell,
                     selected && styles.selectedCell
                   ]}
+                  role="button"
+                  aria-pressed={selected}
                   onPress={() => (empty ? undefined : onSelectCell(r, c))}
                   disabled={empty}
                 >

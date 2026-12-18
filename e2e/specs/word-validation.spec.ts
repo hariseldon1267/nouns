@@ -8,10 +8,11 @@ import { expect, test, type Players } from "../support/test"
 // scripted board) and checks the move had no effect: she sees why, keeps her
 // turn, and both scores stay as loaded.
 //
-// Two client-side checks have no test here because the UI cannot produce them:
-// "Cannot use the same letter twice" and "Letters must be connected". Tile
-// selection only accepts an unselected, adjacent tile, so no click sequence
-// reaches them.
+// Three client-side checks have no test here because the UI cannot produce them:
+// "Cannot use the same letter twice", "Letters must be connected" and "You must
+// place a new letter". Tile selection only accepts an unselected, adjacent tile,
+// and only once this turn's letter is placed, so no click sequence reaches them.
+// (The server's copies are covered by backend/src/__tests__/moveValidation.test.ts.)
 
 async function startScriptedGame(players: Players, api: TestApi, history?: GameHistory) {
   const alice = await players.create("alice")
@@ -46,19 +47,22 @@ test.describe("Rejected moves", () => {
     })
   })
 
-  test("A word without a new letter is rejected", async ({ players, api }) => {
-    const { alice, bob } = await test.step("Alice and Bob start a game on the scripted board", () =>
+  test("Board letters cannot be traced before the new letter is placed", async ({ players, api }) => {
+    const { alice } = await test.step("Alice and Bob start a game on the scripted board", () =>
       startScriptedGame(players, api)
     )
 
-    await test.step("Alice traces AT from letters already on the board and submits", async () => {
+    await test.step("Alice taps AT on the board but nothing is selected", async () => {
       await alice.game.selectPath(AT_PATH)
-      await expect(alice.game.currentWordButton).toHaveText("AT")
-      await alice.game.submitButton.click()
+      await alice.game.expectSelected(AT_PATH, false)
+      await expect(alice.game.currentWordButton).not.toHaveText("AT")
     })
 
-    await test.step("Alice is told to place a new letter and keeps her turn", async () => {
-      await expectMoveRejected(alice, bob, "You must place a new letter")
+    await test.step("Once Alice places C, the same taps select AT", async () => {
+      await alice.game.placeLetter(CAT.place.cell, CAT.place.letter)
+      await alice.game.selectPath(AT_PATH)
+      await alice.game.expectSelected(AT_PATH, true)
+      await expect(alice.game.currentWordButton).toHaveText("AT")
     })
   })
 

@@ -375,7 +375,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const canSelectCell = useCallback(
     (row: number, column: number): boolean => {
-      if (!isMyTurn) return false
+      // A word must include this turn's new letter, so tracing waits until it's placed.
+      if (!isMyTurn || !newLetterCell) return false
       if (grid[row][column] === "") return false
       if (selectedCells.length === 0) return true
       const last = selectedCells[selectedCells.length - 1]
@@ -385,7 +386,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         (Math.abs(last.column - column) <= 1 && last.row === row)
       )
     },
-    [isMyTurn, grid, selectedCells]
+    [isMyTurn, newLetterCell, grid, selectedCells]
   )
 
   const selectCell = useCallback(
@@ -411,7 +412,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // one, and ignores everything else. Mirrors the touch-drag path of the web grid.
   const dragSelectCell = useCallback(
     (row: number, column: number) => {
-      if (!isMyTurn || grid[row][column] === "") return
+      if (!isMyTurn || !newLetterCell || grid[row][column] === "") return
       setSelectedCells((prev) => {
         if (prev.length === 0) return [{ row, column }]
         const last = prev[prev.length - 1]
@@ -427,7 +428,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         return adjacent ? [...prev, { row, column }] : prev
       })
     },
-    [isMyTurn, grid]
+    [isMyTurn, newLetterCell, grid]
   )
 
   const placeLetter = useCallback(

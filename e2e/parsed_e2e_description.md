@@ -334,10 +334,10 @@ Spec: e2e/specs/word-validation.spec.ts:
       2. Alice places C and submits it on its own
       3. Alice is told the word is too short and keeps her turn
 
-    Test: A word without a new letter is rejected
+    Test: Board letters cannot be traced before the new letter is placed
       1. Alice and Bob start a game on the scripted board
-      2. Alice traces AT from letters already on the board and submits
-      3. Alice is told to place a new letter and keeps her turn
+      2. Alice taps AT on the board but nothing is selected
+      3. Once Alice places C, the same taps select AT
 
     Test: A word that leaves out the new letter is rejected
       1. Alice and Bob start a game on the scripted board

@@ -190,6 +190,10 @@ export class GamePage {
   }
 
   // An empty cell is a text input waiting for a letter.
+  async expectSelected(path: CellRef[], selected: boolean) {
+    for (const [row, col] of path) await expect(this.cell(row, col)).toHaveAttribute("aria-pressed", String(selected))
+  }
+
   async expectEmptyCell([row, col]: CellRef) {
     await expect(this.cell(row, col)).toHaveValue("")
   }
