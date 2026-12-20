@@ -52,8 +52,7 @@ Reviewed 2026-12-21. Order: **12 → 13 → 14 → 15**, with **16** in parallel
 whenever convenient (it touches only `mobile/`).
 
 1. **12** is done (see below).
-2. **13 (Mongoose)** is done (see below), apart from the owner's Atlas
-   version check before pushing.
+2. **13 (Mongoose)** is done (see below).
 3. **14 (Express 5)**: well covered by contract and e2e tests; one big backend
    change at a time, so after 13.
 4. **15 (TS 6)** last on the backend: no security value, only consistency and
@@ -117,8 +116,8 @@ removed, the User `pre("save")` hook no longer takes `next` (9 doesn't pass
 it), `makeAdmin` uses `returnDocument: "after"`. `seedUsers.ts` had been
 broken since `userName` became required; fixed (`49fdb7c`). Mongoose 9 needs
 MongoDB server 6.0+ and Node 20.19+; the local mongod (7.0) and
-`mongodb-memory-server` (8.3) are fine. **Not pushed until the owner confirms
-the Atlas cluster runs MongoDB 6.0 or newer.** After `yarn add` in
+`mongodb-memory-server` (8.3) are fine. The owner confirmed Atlas (Cluster0,
+free tier) runs MongoDB 8.0.40 (2026-12-21). After `yarn add` in
 `backend/`, run `npx yarn@1.22.22 install --force --frozen-lockfile`:
 otherwise yarn can replace `wordnet-db` without re-running `wordpos`'s
 postinstall, and the backend crashes at start-up on a missing
