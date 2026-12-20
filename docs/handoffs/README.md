@@ -2,7 +2,7 @@
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
 suite found (5–8), backend coverage in CI (10), app unit tests (11) and the
-stack update (12–16).
+stack update (13–16).
 
 ## Background: the e2e rework
 
@@ -42,8 +42,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 |---|---|---|
 | 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
-| 12 | `12-dependency-patch-pass.md` | Stack update, step 1: patch/minor bumps in all three packages (clears most audit findings), Playwright 1.66 + new baselines, pin Node 24 for Render |
-| 13 | `13-mongoose-8-and-9.md` | Mongoose 7 (legacy) → 8 → 9; removes the `ip` advisory; Atlas version check by the owner |
+| 13 | `13-mongoose-8-and-9.md` | Mongoose 7 (legacy) → 8 → 9.11.5+; removes the critical `mongodb` driver advisory; Atlas version check by the owner |
 | 14 | `14-express-5.md` | Express 4 → 5 (+ `@types/express` 5, passport 0.7): SPA catch-all, `req.body` undefined, error handler |
 | 15 | `15-backend-typescript-6.md` | Backend TS 5 → 6 (old handoff 9 Part B), ts-node replaced by tsx |
 | 16 | `16-expo-sdk-58.md` | Expo SDK 56 → 57 → 58 (RN 0.89, gesture-handler 3, RNW 0.22); native check by the owner |
@@ -53,17 +52,35 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 Reviewed 2026-12-21. Order: **12 → 13 → 14 → 15**, with **16** in parallel
 whenever convenient (it touches only `mobile/`).
 
-1. **12 first**: cheap and safe, fixes the high audit findings in Express's
-   dependencies, and pins Node so the later steps don't hit a surprise Render
-   runtime.
+1. **12** is done (see below).
 2. **13 (Mongoose)** next: 7.x is legacy, it's the data layer, and its driver
-   carries the remaining high advisory.
+   carries the remaining critical advisory.
 3. **14 (Express 5)**: well covered by contract and e2e tests; one big backend
    change at a time, so after 13.
 4. **15 (TS 6)** last on the backend: no security value, only consistency and
    tooling. Easier once the dependency type changes from 13/14 have landed.
 5. **16 (Expo)**: the riskiest for the app (no native tests), independent of
    the backend.
+
+### Facts every step can rely on (checked in handoff 12, 2026-12-21)
+
+- **The deploy build without devDependencies works.** `NODE_ENV=production
+  npm run build` on a clean worktree passed. Yarn and npm really do skip
+  devDependencies there (no jest, ts-jest, `@types/*` or eslint were
+  installed), so `typescript` and `ts-node` must stay in the backend's
+  `dependencies` until 15 changes how the backend is built. The production
+  `tsc` runs without `@types/express` and still passes, only because
+  `strict: false` allows implicit `any`. Don't count on it to catch type
+  errors, and run this check again after moving any package between
+  `dependencies` and `devDependencies`.
+- **Node is pinned to 24** (`engines` `>=24 <25` in the root and backend,
+  `.nvmrc`). Yarn 1 enforces `engines`, and the Playwright image ships
+  **Node 26** since 1.66, so the e2e job runs `actions/setup-node` with 24
+  (like `test.yml`). Keep that step when you bump Playwright.
+- **`npm audit` in `backend/`**: the backend uses yarn, and npm audits a
+  stale, gitignored `backend/package-lock.json` if one is lying around (one
+  showed 24 findings that were already fixed). Delete it, or run `npm audit
+  --omit=dev --package-lock=false` to audit the installed tree.
 
 ### Watch list (blocked, not handoffs yet)
 
@@ -76,7 +93,8 @@ Recheck the peer ranges every few months (`npm view <pkg> peerDependencies`):
 - **ESLint 10**: wait for `eslint-config-expo` to support it; the root and
   `mobile/` should move together.
 - **`geoip-country`** depends on `ip-address ^6.4.0` (high advisory) even in
-  its newest release. Low real risk (it parses IPs from our own request
+  its newest release, and it's the only backend finding left besides the
+  `mongodb` one (handoff 13) after 12. Low real risk (it parses IPs from our own request
   handling); replace the library if it ever matters.
 - **Node 26** is LTS since Oct 2026; Node 24 is supported until Apr 2028. No
   hurry.
@@ -89,6 +107,11 @@ Done and removed: handoff 6 (other players' emails sent to clients; see
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
 see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
 "Guest-…" lingering after sign-up; see `dropConvertedGuest`).
+Handoff 12 (dependency patch pass) is done and was removed: patch/minor bumps
+in all three packages (express 4.22, socket.io 4.8.4, TS 5.9 in the backend;
+Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Still
+open from it: the owner to confirm which Node version Render uses and whether
+a `NODE_VERSION` env var overrides `engines` there.
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B, moving the backend from
 TS 5.2 to TS 6, is now handoff 15.

@@ -7,8 +7,12 @@ pin, the `NODE_ENV=production` build check).
 
 The backend is on `mongoose@7` (7.6 before 12, 7.8.x after). 7.x is legacy
 support on [mongoosejs.com/docs/version-support](https://mongoosejs.com/docs/version-support.html).
-9 is current (released 2025-11-21). Its MongoDB driver 5.9 also brings in the
-`ip` package (high, SSRF) that `npm audit` reports. Mongoose says to upgrade
+9 is current (released 2025-11-21). Its MongoDB driver 5.9 has a **critical**
+advisory (GHSA-qmhq-mh7j-xr7c, SRV validation can redirect database traffic;
+Atlas `mongodb+srv://` URIs are exactly that case), fixed only in driver
+>= 7.8, i.e. **mongoose >= 9.11.5** (9.13.x ships driver ~7.9). Mongoose 8
+doesn't fix it, so don't stop there. (The `ip` advisory this handoff used to
+mention went away in 12's patch pass.) Mongoose says to upgrade
 **through 8**: [7 → 8 guide](https://mongoosejs.com/docs/migrating_to_8.html),
 then [8 → 9 guide](https://mongoosejs.com/docs/migrating_to_9.html). Two
 commits, each green on its own.
@@ -69,7 +73,8 @@ commits, each green on its own.
    Commit.
 2. `npx yarn@1.22.22 add mongoose@^9`. Same again with the 8 → 9 guide. The
    `pre("save")` hook is the likely change. Commit.
-3. `npm audit --omit=dev`: `ip` should be gone.
+3. `npm audit --omit=dev`: the `mongodb` advisory should be gone, leaving only
+   `ip-address` (geoip-country, see the README's watch list).
 
 ## Docs to update
 
@@ -79,7 +84,7 @@ commits, each green on its own.
 
 ## Done when
 
-- `mongoose@9` in `backend/package.json` and `yarn.lock`. No
+- `mongoose@^9.11.5` or newer in `backend/package.json` and `yarn.lock`. No
   `useNewUrlParser`/`useUnifiedTopology` anywhere.
 - Backend `npm test`, `npm run build`, Chromium e2e green after **each** of
   the two commits. Seeding scripts checked against a scratch DB.

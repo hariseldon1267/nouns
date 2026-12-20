@@ -41,8 +41,13 @@ versioned docs, as `mobile/AGENTS.md` says.
   disable rules.
 - **`@types/react` 19.3**, TypeScript stays on `~6.0.3` (see the README's
   watch list about TS 7).
-- `@xmldom/xmldom` audit findings (build-time, via `@expo/config-plugins`)
-  should go away with the newer config plugins. Check `npm audit --omit=dev`.
+- `npm audit --omit=dev` after 12 (2026-12-21): 10 findings left, all in
+  Expo's build tooling (`@expo/cli` pins zod 3.x; `decode-uri-component`,
+  `image-size`, `glob`, `minimatch`), each fixable only by an SDK major. 12
+  already fixed `@xmldom/xmldom`. Check what SDK 58 leaves.
+- `expo-doctor` on 56.0.24 reports one known issue: Hermes V1 memory
+  regression, fixed in SDK 57 (`expo@57.0.9`+, RN 0.86.2+). It should go away
+  in step 1.
 
 If handoff 11 (app unit tests, jest-expo) is done by then, `jest-expo` is
 tied to the SDK version: bump it with `npx expo install`.
