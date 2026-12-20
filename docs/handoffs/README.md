@@ -1,7 +1,7 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), and backend build config (9).
+suite found (5–8), backend build config (9), backend coverage in CI (10) and app unit tests (11).
 
 ## Background: the e2e rework
 
@@ -39,7 +39,9 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
-| 9 | `09-backend-module-resolution.md` | Backend `moduleResolution: node` is deprecated in TS 6 (the editor's version); switch to `node16`, then decide on moving the backend off TS 5.2 |
+| 9 | `09-backend-module-resolution.md` | Backend `moduleResolution: node` is deprecated in TS 6 (the editor's version); `node16` done; decide on moving the backend off TS 5.2 |
+| 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
+| 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 Everything else is done. Handoff 1 (coverage gaps: failure paths, auth UI,
 reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
