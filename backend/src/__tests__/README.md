@@ -14,6 +14,8 @@ All scripts live in `backend/package.json`. Run from the `backend/` directory:
 ```bash
 cd backend
 npm test                # run the whole suite once
+npm run test:contracts  # only the contract tests (contracts/); a CI step of its own
+npm run test:unit       # everything else; the other CI step
 npm run test:watch      # jest --watch (re-run on change)
 npm run test:coverage   # jest --coverage
 ```

@@ -5,6 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "jest",
+    "test:unit": "jest --testPathIgnorePatterns /node_modules/ /dist/ /src/__tests__/contracts/",
+    "test:contracts": "jest src/__tests__/contracts",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "build": "tsc",

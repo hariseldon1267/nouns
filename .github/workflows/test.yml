@@ -27,8 +27,13 @@ jobs:
         run: yarn install --frozen-lockfile --network-timeout 100000 --ignore-optional
         continue-on-error: false
 
-      - name: Run tests
-        run: yarn test
+      # Every server → client payload checked against backend/src/contracts/
+      # (the app's side of the contract is type-checked in e2e.yml's app lint).
+      - name: Contract tests
+        run: yarn test:contracts
+
+      - name: Unit tests
+        run: yarn test:unit
 
       - name: Run tests with coverage
         run: yarn test:coverage
