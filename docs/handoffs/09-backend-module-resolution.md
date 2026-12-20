@@ -26,7 +26,10 @@ worked around by `backend/src/__tests__/tsconfig.json` (explicit `types`, and
 `node16` resolution for the same reason as above). The backend's source files
 type-check under TS 6 today because they import what they need.
 
-## Part A: switch the backend to `node16` (small, do this)
+## Part A: switch the backend to `node16` — DONE (2026-12-21)
+
+Done as described below; all five checks green (tsc 0 errors on TS 5.2 and 6.0.3
+for both projects, 183 unit tests, `npm run dev` boots, 148 e2e tests).
 
 Set in `backend/tsconfig.json`:
 
@@ -71,12 +74,15 @@ Verify:
 Moving the backend to TS 6 would end the "passes in CI, red in the editor"
 split for good, but it's blocked by tooling:
 
-- **ts-jest 29.4** declares `typescript: ">=4.3 <6"`. Check
-  `npm view ts-jest peerDependencies` for a release that supports TS 6 before
-  anything else; without one, the unit tests can't move.
+- **ts-jest**: no longer a blocker. The installed 29.4.6 declares
+  `typescript: ">=4.3 <6"`, but 29.4.15 (checked 2026-12-21) declares
+  `">=4.3 <7"` and supports jest 30 (what the backend has). Upgrade ts-jest
+  first, in the same change.
 - **ts-node 10.9** (`npm run dev`) is unmaintained and untested on TS 6.
-  Alternatives: `tsx`, or Node 24's built-in type stripping (no enums,
-  namespaces or parameter properties; check the code first). Mind the existing
+  Alternatives: `tsx` (4.23 today), or Node 24's built-in type stripping. The
+  source has no enums, namespaces or parameter properties (checked
+  2026-12-21), but type stripping doesn't rewrite extensionless relative
+  imports, so `tsx` is the smaller step. This is the one real open question. Mind the existing
   gotcha: ts-node ignores `declare global` augmentation, hence the
   `(req.user as any)` casts (CLAUDE.md); whatever replaces it must not need
   those casts to change.
