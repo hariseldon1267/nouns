@@ -27,7 +27,7 @@
     "express": "^4.18.2",
     "geoip-country": "^5.0.202602132348",
     "jsonwebtoken": "^9.0.1",
-    "mongoose": "^7.3.2",
+    "mongoose": "^8",
     "passport": "^0.6.0",
     "passport-local": "^1.0.0",
     "socket.io": "^4.7.2",

@@ -9,10 +9,7 @@ async function migrateRatings() {
   try {
     // Connect to MongoDB
     const mongoUri = process.env.MONGODB_URI || "mongodb://localhost:27017/mygame"
-    await mongoose.connect(mongoUri, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true
-    } as mongoose.ConnectOptions)
+    await mongoose.connect(mongoUri)
 
     console.log("Connected to MongoDB")
 

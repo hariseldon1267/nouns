@@ -1,4 +1,4 @@
-import mongoose, { ConnectOptions } from "mongoose"
+import mongoose from "mongoose"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
@@ -55,10 +55,7 @@ require("./passportConfig")
 
 // ============ DB CONNECTION ============ //
 mongoose
-  .connect(process.env.MONGODB_URI || "mongodb://localhost:27017/mygame", {
-    useNewUrlParser: true,
-    useUnifiedTopology: true
-  } as ConnectOptions)
+  .connect(process.env.MONGODB_URI || "mongodb://localhost:27017/mygame")
   .then(() => {
     console.log("Connected to the MongoDB database")
   })
