@@ -1,7 +1,7 @@
 # Handoffs
 
-Work handed to follow-up sessions: e2e improvements (2–4) and app bugs the e2e
-suite found (5–8).
+Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
+suite found (5–8), and backend build config (9).
 
 ## Background: the e2e rework
 
@@ -37,7 +37,11 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 ## Remaining work
 
-None: every handoff is done. Handoff 1 (coverage gaps: failure paths, auth UI,
+| # | File | What |
+|---|---|---|
+| 9 | `09-backend-module-resolution.md` | Backend `moduleResolution: node` is deprecated in TS 6 (the editor's version); switch to `node16`, then decide on moving the backend off TS 5.2 |
+
+Everything else is done. Handoff 1 (coverage gaps: failure paths, auth UI,
 reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
 the app bugs it found.
 Done and removed: handoff 6 (other players' emails sent to clients; see
