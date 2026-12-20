@@ -1,7 +1,7 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), backend build config (9), backend coverage in CI (10) and app unit tests (11).
+suite found (5–8), backend coverage in CI (10) and app unit tests (11).
 
 ## Background: the e2e rework
 
@@ -39,7 +39,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
-| 9 | `09-backend-module-resolution.md` | Backend `moduleResolution: node` is deprecated in TS 6 (the editor's version); `node16` done; decide on moving the backend off TS 5.2 |
 | 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
@@ -51,6 +50,11 @@ Done and removed: handoff 6 (other players' emails sent to clients; see
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
 see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
 "Guest-…" lingering after sign-up; see `dropConvertedGuest`).
+Handoff 9 (backend build config) is done and was removed: the backend uses
+`node16` module resolution (`32c404d`). Its Part B, moving the backend from
+TS 5.2 to TS 6, is the owner's call and not started; what blocks it (ts-node
+replacement; ts-jest needs ≥ 29.4.15) is in git history
+(`git show 32c404d:docs/handoffs/09-backend-module-resolution.md`).
 Handoff 3 (flakes at 4 workers) was closed by the owner: two causes fixed
 (`addce8a`, `c4577b8`), a rare WebKit one left open, `workers` stays at 2. Notes
 in git history (`git show cb15edc:docs/handoffs/03-parallel-stress-flakes.md`).
