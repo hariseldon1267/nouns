@@ -26,7 +26,7 @@ router.get("/users", isAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/users/:userId", isAdmin, async (req: Request, res: Response) => {
+router.get("/users/:userId", isAdmin, async (req: Request<{ userId: string }>, res: Response) => {
   const { userId } = req.params
 
   if (!mongoose.Types.ObjectId.isValid(userId)) {
@@ -75,7 +75,7 @@ router.get("/words", isAdmin, async (req: Request, res: Response) => {
 
 router.post("/words", isAdmin, async (req: Request, res: Response) => {
   try {
-    const { word, description } = req.body
+    const { word, description } = req.body ?? {}
 
     if (!word || !description) {
       return res.status(400).send({ error: "Word and description are required" })
@@ -99,7 +99,7 @@ router.post("/words", isAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.delete("/words/:wordId", isAdmin, async (req: Request, res: Response) => {
+router.delete("/words/:wordId", isAdmin, async (req: Request<{ wordId: string }>, res: Response) => {
   const { wordId } = req.params
 
   if (!mongoose.Types.ObjectId.isValid(wordId)) {

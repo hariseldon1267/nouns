@@ -71,7 +71,7 @@ export function createAuthRouter(
 
   router.post("/register", async (req, res) => {
     try {
-      const { email, password, userName } = req.body
+      const { email, password, userName } = req.body ?? {}
 
       if (!userName || typeof userName !== "string") {
         return res.status(400).send({ error: "Username is required" })
@@ -110,7 +110,7 @@ export function createAuthRouter(
 
   router.post("/register-guest", async (req, res) => {
     try {
-      const { email, password, userName, guestStats } = req.body
+      const { email, password, userName, guestStats } = req.body ?? {}
 
       if (!userName || typeof userName !== "string") {
         return res.status(400).send({ error: "Username is required" })
@@ -238,7 +238,7 @@ export function createAuthRouter(
   // client. Guests are anonymous/ephemeral, so this only requires a guest id
   // (the security goal is preventing impersonation of registered users).
   router.post("/auth/guest-token", (req, res) => {
-    const { guestId } = req.body || {}
+    const { guestId } = req.body ?? {}
     if (!guestId || typeof guestId !== "string" || !guestId.startsWith("guest-")) {
       return res.status(400).send({ error: "Valid guestId required" })
     }

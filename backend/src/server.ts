@@ -12,6 +12,7 @@ import { createAuthRouter } from "./routes/auth"
 import adminRouter from "./routes/admin"
 import { serveWebEnabled, testRoutesEnabled } from "./runtimeFlags"
 import { logger } from "./logger"
+import { errorHandler } from "./errorHandler"
 import { guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
 import type { CurrentGameStateResponse } from "./contracts/payloads"
 
@@ -378,7 +379,7 @@ const ISO_COUNTRY_CODES = new Set([
 
 app.put("/api/settings/country", isAuthenticated, async (req: Request, res: Response) => {
   try {
-    const { country } = req.body
+    const { country } = req.body ?? {}
     if (!country || !ISO_COUNTRY_CODES.has(country)) {
       return res.status(400).send({ error: "Invalid country code" })
     }
@@ -434,7 +435,7 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 // Public: the dictionary is reference data, and guests (who hold no access token
 // for REST calls) must be able to look words up too. A guard here would protect
 // nothing anyway, since anyone can mint a guest token via /auth/guest-token.
-app.get("/api/word/:word", async (req: Request, res: Response) => {
+app.get("/api/word/:word", async (req: Request<{ word: string }>, res: Response) => {
   try {
     const word = req.params.word.toLowerCase()
     const found = await Word.findOne({ word })
@@ -472,7 +473,7 @@ testRouter.get("/matchmaking", (_req: Request, res: Response) => {
 
 // Creates or updates a user and cleans up any active game state
 testRouter.post("/seedUser", async (req: Request, res: Response) => {
-  const { email, userName, password, rating, wins, losses, draws, role } = req.body
+  const { email, userName, password, rating, wins, losses, draws, role } = req.body ?? {}
 
   if (!email || !password || !userName) {
     return res.status(400).send({ error: "email, userName, and password are required" })
@@ -526,7 +527,7 @@ testRouter.post("/seedUser", async (req: Request, res: Response) => {
 })
 
 testRouter.post("/updateGameState", async (req: Request, res: Response) => {
-  const { gameId, gameState } = req.body
+  const { gameId, gameState } = req.body ?? {}
 
   if (!gameId || !gameState) {
     return res.status(400).send({ error: "Game ID and game state are required" })
@@ -554,7 +555,7 @@ testRouter.post("/updateGameState", async (req: Request, res: Response) => {
 
 // Force the current turn to expire (simulates a missed turn without the 90s wait)
 testRouter.post("/expireTurn", async (req: Request, res: Response) => {
-  const { gameId } = req.body
+  const { gameId } = req.body ?? {}
   if (!gameId) return res.status(400).send({ error: "gameId is required" })
 
   const game = games[gameId]
@@ -577,10 +578,14 @@ if (serveWebEnabled()) {
   const webRoot = process.env.WEB_ROOT || path.join(__dirname, "../../../mobile/dist")
   app.use(express.static(webRoot, { extensions: ["html"] }))
 
-  app.get("*", (req, res) => {
+  // "/{*splat}" (Express 5 syntax) also matches "/" itself; "/*splat" would not.
+  app.get("/{*splat}", (req, res) => {
     res.sendFile(path.join(webRoot, "index.html"))
   })
 }
+
+// After every route: JSON for any error, never Express's HTML error page.
+app.use(errorHandler)
 
 httpServer.listen(port, () => {
   console.log(`Server is running on port ${port}`)
