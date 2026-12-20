@@ -16,6 +16,7 @@ mongoose
 const testUsers = [
   {
     email: "john@test.com",
+    userName: "john",
     password: "password123",
     wins: 5,
     draws: 2,
@@ -24,6 +25,7 @@ const testUsers = [
   },
   {
     email: "jane@test.com",
+    userName: "jane",
     password: "password123",
     wins: 8,
     draws: 1,
@@ -32,6 +34,7 @@ const testUsers = [
   },
   {
     email: "test@test.com",
+    userName: "test",
     password: "test123",
     wins: 0,
     draws: 0,
