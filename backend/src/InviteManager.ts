@@ -1,5 +1,6 @@
 import { Server as SocketIOServer, Socket } from "socket.io"
 import { onlineUsers } from "./state"
+import type { PlayerEnteredGamePayload } from "./contracts/payloads"
 
 type GetUserDetailsFn = (userId: string) => Promise<{
   id: string
@@ -34,7 +35,7 @@ export default class InviteManager {
 
   broadcastInviteCleanup(playerId: string): void {
     onlineUsers.forEach((socketId) => {
-      this.io.to(socketId).emit("player-entered-game", { playerId })
+      this.io.to(socketId).emit("player-entered-game", { playerId } satisfies PlayerEnteredGamePayload)
     })
   }
 

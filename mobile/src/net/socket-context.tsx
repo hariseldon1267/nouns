@@ -4,7 +4,8 @@ import type { Socket } from "socket.io-client"
 
 import { useAuth } from "@/auth/auth-context"
 import { createSocket } from "@/net/socket"
-import { OnlineUser } from "@/types"
+import type { OnlineUser } from "@/types"
+import type { OnlineUsersUpdatePayload } from "@contracts/payloads"
 
 interface SocketContextValue {
   socket: Socket | null
@@ -46,7 +47,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       }
     }
     const onDisconnect = () => setConnected(false)
-    const onOnlineUsers = (data: { onlineUsers?: OnlineUser[] }) => setOnlineUsers(data.onlineUsers ?? [])
+    const onOnlineUsers = (data: OnlineUsersUpdatePayload) => setOnlineUsers(data.onlineUsers)
 
     s.on("connect", onConnect)
     s.on("disconnect", onDisconnect)

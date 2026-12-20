@@ -8,6 +8,12 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "@contracts/*": [
+        "../backend/src/contracts/*"
+      ],
+      "zod": [
+        "./node_modules/zod"
       ]
     }
   },

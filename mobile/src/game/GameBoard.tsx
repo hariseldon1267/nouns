@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import { scheduleOnRN } from "react-native-worklets"
 
-import { Cell } from "@/game/game-context"
+import type { Cell } from "@/game/game-context"
 
 interface GameBoardProps {
   grid: string[][]

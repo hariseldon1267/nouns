@@ -10,7 +10,7 @@ import { countryCodeToFlag } from "@/lib/country"
 import { useHeldWhilePressed } from "@/lobby/use-held-while-pressed"
 import { useLobby } from "@/lobby/use-lobby"
 import { useSocket } from "@/net/socket-context"
-import { OnlineUser } from "@/types"
+import type { OnlineUser } from "@/types"
 
 // Lobby — the authed home screen. Ported from the lobby portion of
 // frontend/components/Lobby.tsx + the socket handlers in frontend/pages/index.tsx.

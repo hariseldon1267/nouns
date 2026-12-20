@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import type { Socket } from "socket.io-client"
+import type { PlayerEnteredGamePayload } from "@contracts/payloads"
 
 // Lobby invite + matchmaking logic, ported from the handlers in
 // frontend/pages/index.tsx. Owns the per-user invite state and the matchmaking
@@ -32,7 +33,7 @@ export function useLobby(socket: Socket | null, currentUserId: string | null) {
     }
 
     // Once a player enters a game, drop any pending invite state for them.
-    const onPlayerEnteredGame = (data: { playerId: string }) => {
+    const onPlayerEnteredGame = (data: PlayerEnteredGamePayload) => {
       setWaitingForResponse((p) => {
         const n = { ...p }
         delete n[data.playerId]

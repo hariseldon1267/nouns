@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated"
 
-import { GamePlayer } from "@/game/game-context"
+import type { GamePlayer } from "@/game/game-context"
 import { countryCodeToFlag } from "@/lib/country"
 
 // Newest word drops in at the top; the rows below slide down to make room.

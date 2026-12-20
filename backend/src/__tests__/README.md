@@ -45,6 +45,8 @@ src/__tests__/
 ├── registerGuest.test.ts           # POST /register-guest: guest-token check, stats carry-over, old guest dropped
 ├── elo.test.ts                     # Elo maths (src/elo.ts): draws, rounding, preview equals result
 ├── utils.test.ts                   # legacy Elo wrappers (calculateEloExpectedScore, calculateNewEloRatings)
+├── contracts/
+│   └── serverPayloads.test.ts      # every server → client payload matches src/contracts/payloads.ts
 └── WebSocketManager/
     ├── connection.test.ts          # connect/reconnect/disconnect/logout, online-users list
     ├── inviteFlow.test.ts          # send/accept invite, create game, cancel pre-game
@@ -54,7 +56,7 @@ src/__tests__/
     └── privacy.test.ts             # no other player's email in any payload
 ```
 
-~90 tests total. Each `WebSocketManager/*` file opens with a doc-comment
+~180 tests total. Each `WebSocketManager/*` file opens with a doc-comment
 explaining its purpose and which methods it covers — read that header first.
 
 ## How the WebSocketManager tests are written
@@ -98,3 +100,6 @@ Key points when adding/editing tests:
   (e.g. tests for `src/Foo.ts` → `src/__tests__/Foo.test.ts`).
 - Don't add tests under `dist/` — those are build output and Jest ignores them.
 - Keep tests DB-free: mock the model, don't connect to MongoDB.
+- A new or changed server → client payload: update its schema in
+  `src/contracts/payloads.ts`. The contract suite fails on any emitted event it
+  has no schema for, so a new event has to be added to its `SCHEMAS` map.

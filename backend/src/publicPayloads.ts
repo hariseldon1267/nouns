@@ -3,7 +3,11 @@
 // Everything a client receives about someone else goes through these
 // allow-lists, so private fields (email above all) can't leak by accident when
 // a new field is added to a user or a game. Add a field here only if every
-// opponent and every online player is allowed to see it.
+// opponent and every online player is allowed to see it. The return types come
+// from the client contract (contracts/payloads.ts), so a field the app relies on
+// can't be dropped here without failing tsc.
+
+import type { PublicGame, PublicOnlineUser, PublicPlayer } from "./contracts/payloads"
 
 // Shown when an account has no userName. The schema requires one and the
 // migrateUserNames migration backfilled old accounts, so this is a safety net,
@@ -19,13 +23,6 @@ export function guestDisplayName(guestId: string): string {
   return `Guest-${guestId.slice(-6)}`
 }
 
-export interface PublicOnlineUser {
-  _id: string
-  userName: string
-  rating: number
-  country: string | null
-}
-
 export function toPublicOnlineUser(user: any): PublicOnlineUser {
   return {
     _id: String(user._id),
@@ -35,11 +32,12 @@ export function toPublicOnlineUser(user: any): PublicOnlineUser {
   }
 }
 
-function toPublicPlayer(player: any) {
+function toPublicPlayer(player: any): PublicPlayer {
   if (!player) return player
   return {
     id: player.id,
     userName: displayName(player),
+    rating: player.rating ?? 1000,
     score: player.score,
     selectedCells: player.selectedCells,
     words: player.words,
@@ -50,7 +48,7 @@ function toPublicPlayer(player: any) {
 
 // The game as both players may see it. Server-only state (timers, anything new
 // that isn't listed here) stays on the server.
-export function toPublicGame(game: any) {
+export function toPublicGame(game: any): PublicGame {
   return {
     player1: toPublicPlayer(game.player1),
     player2: toPublicPlayer(game.player2),

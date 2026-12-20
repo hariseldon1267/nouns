@@ -13,6 +13,7 @@ import adminRouter from "./routes/admin"
 import { serveWebEnabled, testRoutesEnabled } from "./runtimeFlags"
 import { logger } from "./logger"
 import { guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
+import type { CurrentGameStateResponse } from "./contracts/payloads"
 
 const passport = require("passport")
 const cookieParser = require("cookie-parser")
@@ -425,7 +426,8 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 
   if (gameEntry) {
     const [gameId, game] = gameEntry
-    res.json({ game: { ...toPublicGame(game), gameId } })
+    const body: CurrentGameStateResponse = { game: { ...toPublicGame(game), gameId } }
+    res.json(body)
   } else {
     res.status(404).send({ error: "No active game found for this user." })
   }

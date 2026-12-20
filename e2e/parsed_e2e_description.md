@@ -285,7 +285,7 @@ Spec: e2e/specs/reconnect.spec.ts:
     Test: In the pre-game lobby, the player is back there and can still start
       1. Alice invites Bob and Bob accepts
       2. Bob gets ready, then Alice reloads the page
-      3. Alice is back in the pre-game lobby and sees Bob is ready
+      3. Alice is back in the pre-game lobby, with both ratings, and sees Bob is ready
       4. Alice gets ready and the game starts for both
 
     Test: In the lobby, a sent invite is still pending and can be accepted

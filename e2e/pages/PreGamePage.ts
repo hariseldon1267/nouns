@@ -31,6 +31,15 @@ export class PreGamePage {
     await expect(this.readyButton).toBeVisible()
   }
 
+  // "Rating: 1150" under each player card: yours first, then the opponent's.
+  get playerRatings() {
+    return this.page.getByTestId("pregame-player-rating")
+  }
+
+  async expectPlayerRatings(ratings: { you: number; opponent: number }) {
+    await expect(this.playerRatings).toHaveText([`Rating: ${ratings.you}`, `Rating: ${ratings.opponent}`])
+  }
+
   async expectRatingChanges(changes: { win: number; draw: number; lose: number }) {
     await expect(this.ratingChange("win")).toHaveText(signed(changes.win))
     await expect(this.ratingChange("draw")).toHaveText(signed(changes.draw))

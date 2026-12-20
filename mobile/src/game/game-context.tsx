@@ -5,6 +5,20 @@ import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
 import { useSocket } from "@/net/socket-context"
 import { getGuestData, updateGuestStats } from "@/lib/guestStorage"
+import type {
+  Cell,
+  ChatMessage,
+  CurrentGameStateResponse,
+  GameEndedPayload,
+  GameStartPayload,
+  PreGamePlayer,
+  PreGamePayload,
+  PublicGame,
+  PublicPlayer,
+  RatingChanges,
+  TimerStartPayload,
+  TurnExpiredPayload
+} from "@contracts/payloads"
 
 // Gameplay state + socket logic, hoisted into a provider so the `pre-game` event
 // (which arrives while the user is still on the lobby) is never missed. Mirrors
@@ -12,12 +26,12 @@ import { getGuestData, updateGuestStats } from "@/lib/guestStorage"
 // same client-side word validation — but the Web-Worker timer is replaced with a
 // plain setInterval (RN has no Web Workers).
 
-export type GamePhase = "idle" | "preGame" | "inGame"
+// Payload shapes come from the backend's contract (backend/src/contracts/), so a
+// field the server stops sending fails lint here instead of reading undefined.
+export type { Cell, ChatMessage }
 
-export interface Cell {
-  row: number
-  column: number
-}
+export type GamePhase = "idle" | "preGame" | "inGame"
+export type GameResult = GameEndedPayload["result"]
 
 export interface GamePlayer {
   id: string | null
@@ -28,35 +42,18 @@ export interface GamePlayer {
   words: string[]
 }
 
-interface RatingChange {
-  win: number
-  draw: number
-  loss: number
-}
-
-interface RatingChanges {
-  player1: RatingChange
-  player2: RatingChange
-}
-
-export interface ChatMessage {
-  senderId: string
-  senderName: string
-  message: string
-  timestamp: number
-}
-
 const emptyGrid = (): string[][] => Array.from({ length: 5 }, () => Array(5).fill(""))
 
 const emptyPlayer = (): GamePlayer => ({ id: null, name: "", rating: 1000, country: null, score: 0, words: [] })
 
-const playerFrom = (p: any): GamePlayer => ({
-  id: p?.id ?? null,
-  name: p?.userName || "",
-  rating: p?.rating ?? 1000,
-  country: p?.country ?? null,
-  score: p?.score ?? 0,
-  words: p?.words ?? []
+// Pre-game players have no score or words yet.
+const playerFrom = (p: PreGamePlayer | PublicPlayer): GamePlayer => ({
+  id: p.id,
+  name: p.userName,
+  rating: p.rating,
+  country: p.country,
+  score: "score" in p ? p.score : 0,
+  words: "words" in p ? p.words : []
 })
 
 interface GameContextValue {
@@ -73,7 +70,7 @@ interface GameContextValue {
   highlightCells: Cell[]
   wordDefinitions: Record<string, string>
   remainingTime: number
-  result: string | null
+  result: GameResult | null
   endReason: string | null
   ratingChange: number
   wordError: string | null
@@ -119,7 +116,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [highlightCells, setHighlightCells] = useState<Cell[]>([])
   const [wordDefinitions, setWordDefinitions] = useState<Record<string, string>>({})
   const [remainingTime, setRemainingTime] = useState(0)
-  const [result, setResult] = useState<string | null>(null)
+  const [result, setResult] = useState<GameResult | null>(null)
   const [endReason, setEndReason] = useState<string | null>(null)
   const [ratingChange, setRatingChange] = useState(0)
   const [wordError, setWordError] = useState<string | null>(null)
@@ -176,11 +173,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!socket) return
 
-    const onPreGame = (data: any) => {
+    const onPreGame = (data: PreGamePayload) => {
       setGameId(data.gameId)
       setPlayer1(playerFrom(data.player1))
       setPlayer2(playerFrom(data.player2))
-      setRatingChanges(data.ratingChanges ?? null)
+      setRatingChanges(data.ratingChanges)
       setOpponentReady(false)
       setResult(null)
       setEndReason(null)
@@ -199,7 +196,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setOpponentReady(false)
     }
 
-    const onGameStart = (data: any) => {
+    const onGameStart = (data: GameStartPayload) => {
       const g = data.gameData
       setGameId(data.gameId)
       setGrid(g.gameGrid)
@@ -217,19 +214,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setPhase("inGame")
     }
 
-    const onGameStateUpdate = (game: any) => {
+    const onGameStateUpdate = (game: PublicGame) => {
       setGrid(game.gameGrid)
       setTurnPlayerId(game.turn)
       setPlayer1(playerFrom(game.player1))
       setPlayer2(playerFrom(game.player2))
-      setLastNewLetterCell(game.lastNewLetterCell ?? null)
-      setLastSubmittedWord(game.lastSubmittedWord ?? "")
-      setWordDefinitions(game.wordDefinitions ?? {})
+      setLastNewLetterCell(game.lastNewLetterCell)
+      setLastSubmittedWord(game.lastSubmittedWord)
+      setWordDefinitions(game.wordDefinitions)
       // Restore chat history on reconnect (the server includes it).
-      if (game.messages) setMessages(game.messages)
+      setMessages(game.messages)
       resetTurnInput()
 
-      const cells: Cell[] = game.lastSubmittedCells ?? []
+      const cells = game.lastSubmittedCells
       if (cells.length > 0) {
         setHighlightCells(cells)
         if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
@@ -239,9 +236,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const onTimerStart = (data: { duration: number }) => startTimer(data.duration)
+    const onTimerStart = (data: TimerStartPayload) => startTimer(data.duration)
 
-    const onTurnExpired = (data: { turn: string }) => {
+    const onTurnExpired = (data: TurnExpiredPayload) => {
       setTurnPlayerId(data.turn)
       resetTurnInput()
     }
@@ -252,17 +249,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
       errorTimeoutRef.current = setTimeout(() => setWordError(null), 3000)
     }
 
-    const onGameEnded = (data: { result: string; reason?: string; ratingChange?: number }) => {
+    const onGameEnded = (data: GameEndedPayload) => {
       stopTimer()
       setResult(data.result)
       setEndReason(data.reason ?? null)
-      setRatingChange(data.ratingChange ?? 0)
+      setRatingChange(data.ratingChange)
       setMessages([])
       setUnreadCount(0)
       setChatOpen(false)
 
       if (isGuest) {
-        applyGuestDelta(data.ratingChange ?? 0, data.result)
+        applyGuestDelta(data.ratingChange, data.result)
       }
     }
 
@@ -320,8 +317,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       try {
         const res = await apiFetch("/api/getCurrentGameState", { method: "GET" })
         if (!res.ok) return
-        const data = await res.json()
-        if (cancelled || !data.game || phaseRef.current !== "idle") return
+        const data: CurrentGameStateResponse = await res.json()
+        if (cancelled || phaseRef.current !== "idle") return
         const game = data.game
         setGameId(game.gameId)
         setResult(null)
@@ -346,10 +343,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setTurnPlayerId(game.turn)
         setPlayer1(playerFrom(game.player1))
         setPlayer2(playerFrom(game.player2))
-        setLastNewLetterCell(game.lastNewLetterCell ?? null)
-        setLastSubmittedWord(game.lastSubmittedWord ?? "")
-        setWordDefinitions(game.wordDefinitions ?? {})
-        setMessages(game.messages ?? [])
+        setLastNewLetterCell(game.lastNewLetterCell)
+        setLastSubmittedWord(game.lastSubmittedWord)
+        setWordDefinitions(game.wordDefinitions)
+        setMessages(game.messages)
         setUnreadCount(0)
         setChatOpen(false)
         resetTurnInput()
@@ -612,7 +609,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
 // Guest stats are stored as absolute values; apply the game's delta on top of the
 // persisted blob (mirrors the web handler at frontend/pages/index.tsx:227).
-async function applyGuestDelta(ratingChange: number, result: string): Promise<void> {
+async function applyGuestDelta(ratingChange: number, result: GameResult): Promise<void> {
   const guest = await getGuestData()
   if (!guest) return
   const updates: Record<string, number> = { rating: guest.rating + ratingChange }

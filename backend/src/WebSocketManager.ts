@@ -16,6 +16,14 @@ import { verifyAccessToken } from "./auth/tokens"
 import { logger } from "./logger"
 import { validateMove, type Cell } from "./moveValidation"
 import { displayName, guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
+import type {
+  ChatMessage,
+  GameEndedPayload,
+  OnlineUsersUpdatePayload,
+  PreGamePayload,
+  TimerStartPayload,
+  TurnExpiredPayload
+} from "./contracts/payloads"
 
 // Placeholder pushed into a player's word list when their turn expires without a
 // submission, so the missed turn is visible instead of silently leaving a gap.
@@ -48,18 +56,14 @@ type RatingChanges = { player1: RatingOutcomes; player2: RatingOutcomes }
 interface Player {
   id: string
   userName: string
+  // Rating at the start of the game (shown to both players; the stored rating
+  // changes only once the game ends).
+  rating: number
   score: number
   selectedCells: any[]
   words: string[]
   isReady?: boolean
   country: string | null
-}
-
-interface ChatMessage {
-  senderId: string
-  senderName: string
-  message: string
-  timestamp: number
 }
 
 class WebSocketManager {
@@ -276,7 +280,8 @@ class WebSocketManager {
         `BROADCAST ONLINE USERS - ${onlineUserIds.length} online, ${allUsers.length} available (${registeredUsers.length} registered, ${guestUsers.length} guests)`
       )
       onlineUsers.forEach((socketId) => {
-        this.io.to(socketId).emit("online-users-update", { onlineUsers: allUsers })
+        const payload: OnlineUsersUpdatePayload = { onlineUsers: allUsers }
+        this.io.to(socketId).emit("online-users-update", payload)
       })
       logger.debug("BROADCAST ONLINE USERS - Sent to", onlineUsers.size, "connected sockets")
     } catch (error) {
@@ -352,7 +357,7 @@ class WebSocketManager {
 
       if (remainingTime > 0) {
         console.log(`[TIMER DEBUG] Restoring timer for user ${userId} in game ${gameId}: ${remainingTime}ms remaining`)
-        socket.emit("timer-start", { duration: remainingTime })
+        socket.emit("timer-start", { duration: remainingTime } satisfies TimerStartPayload)
       } else {
         console.log(`[TIMER DEBUG] No active timer for game ${gameId} (remaining time: ${remainingTime}ms)`)
       }
@@ -388,6 +393,7 @@ class WebSocketManager {
       player1: {
         id: player1Id,
         userName: player1Details.userName,
+        rating: player1Details.rating,
         score: 0,
         selectedCells: [],
         words: [],
@@ -396,6 +402,7 @@ class WebSocketManager {
       player2: {
         id: player2Id,
         userName: player2Details.userName,
+        rating: player2Details.rating,
         score: 0,
         selectedCells: [],
         words: [],
@@ -420,9 +427,8 @@ class WebSocketManager {
     }
     games[gameId].ratingChanges = ratingChanges
 
-    // Notify player 1
-    this.io.to(player1SocketId).emit("pre-game", {
-      gameId,
+    // Both players get the same lobby; only the opponent's name differs.
+    const players = {
       player1: {
         id: player1Id,
         userName: player1Details.userName,
@@ -434,29 +440,16 @@ class WebSocketManager {
         userName: player2Details.userName,
         rating: player2Details.rating,
         country: player2Details.country
-      },
-      opponentUserName: player2Details.userName,
-      ratingChanges
-    })
-
-    // Notify player 2
-    this.io.to(player2SocketId).emit("pre-game", {
+      }
+    }
+    const preGameFor = (opponentUserName: string): PreGamePayload => ({
       gameId,
-      player1: {
-        id: player1Id,
-        userName: player1Details.userName,
-        rating: player1Details.rating,
-        country: player1Details.country
-      },
-      player2: {
-        id: player2Id,
-        userName: player2Details.userName,
-        rating: player2Details.rating,
-        country: player2Details.country
-      },
-      opponentUserName: player1Details.userName,
+      ...players,
+      opponentUserName,
       ratingChanges
     })
+    this.io.to(player1SocketId).emit("pre-game", preGameFor(player2Details.userName))
+    this.io.to(player2SocketId).emit("pre-game", preGameFor(player1Details.userName))
 
     // Clean up all invites for both players
     this.inviteManager.cleanupInvitesForPlayer(player1Id)
@@ -531,8 +524,8 @@ class WebSocketManager {
         this.timerManager.startTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
 
         console.log(`Starting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
-        this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
-        this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
+        this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
+        this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
       } else {
         console.error("One or both players' socket IDs not found.", {
           player1Id: game.player1.id,
@@ -636,11 +629,11 @@ class WebSocketManager {
       // Broadcast updated game state to both players
       if (player1SocketId) {
         this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
-        this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
+        this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
       }
       if (player2SocketId) {
         this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
-        this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
+        this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
       }
 
       console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
@@ -851,14 +844,14 @@ class WebSocketManager {
         result: isPlayer1Loser ? "lose" : "win",
         ratingChange: ratingChanges?.player1Change || 0,
         reason: isPlayer1Loser ? loserReason : winnerReason
-      })
+      } satisfies GameEndedPayload)
     }
     if (player2SocketId) {
       this.io.to(player2SocketId).emit("game-ended", {
         result: isPlayer1Loser ? "win" : "lose",
         ratingChange: ratingChanges?.player2Change || 0,
         reason: isPlayer1Loser ? winnerReason : loserReason
-      })
+      } satisfies GameEndedPayload)
     }
 
     // Stop the timer before cleanup
@@ -903,7 +896,7 @@ class WebSocketManager {
         this.io.to(player1SocketId).emit("game-ended", {
           result: player1Result,
           ratingChange: ratingChanges?.player1Change || 0
-        })
+        } satisfies GameEndedPayload)
       }
       if (player2SocketId) {
         const player2Result = result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw"
@@ -915,7 +908,7 @@ class WebSocketManager {
         this.io.to(player2SocketId).emit("game-ended", {
           result: player2Result,
           ratingChange: ratingChanges?.player2Change || 0
-        })
+        } satisfies GameEndedPayload)
       }
 
       // Stop the timer before cleanup
@@ -1043,11 +1036,11 @@ class WebSocketManager {
 
     // Notify players of turn change and broadcast the updated word lists
     if (player1SocketId) {
-      this.io.to(player1SocketId).emit("turn-expired", { turn: game.turn })
+      this.io.to(player1SocketId).emit("turn-expired", { turn: game.turn } satisfies TurnExpiredPayload)
       this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
     }
     if (player2SocketId) {
-      this.io.to(player2SocketId).emit("turn-expired", { turn: game.turn })
+      this.io.to(player2SocketId).emit("turn-expired", { turn: game.turn } satisfies TurnExpiredPayload)
       this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
     }
 
@@ -1060,11 +1053,11 @@ class WebSocketManager {
     // Emit timer-start event to both players
     if (player1SocketId) {
       console.log(`Sending timer-start to player1: ${this.timerDuration}`)
-      this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration })
+      this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
     }
     if (player2SocketId) {
       console.log(`Sending timer-start to player2: ${this.timerDuration}`)
-      this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration })
+      this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
     }
 
     console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)

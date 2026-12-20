@@ -49,8 +49,9 @@ test.describe("Reloading the page", () => {
   })
 
   test("In the pre-game lobby, the player is back there and can still start", async ({ players }) => {
-    const alice = await players.create("alice")
-    const bob = await players.create("bob")
+    // Not the default 1000: that is also the app's fallback, which would hide a lost rating.
+    const alice = await players.create("alice", { rating: 1150 })
+    const bob = await players.create("bob", { rating: 1300 })
 
     await test.step("Alice invites Bob and Bob accepts", async () => {
       await openLobbies(alice, bob)
@@ -58,6 +59,7 @@ test.describe("Reloading the page", () => {
       await bob.lobby.accept(alice.name)
       await alice.preGame.expectVisible()
       await bob.preGame.expectVisible()
+      await alice.preGame.expectPlayerRatings({ you: 1150, opponent: 1300 })
     })
 
     await test.step("Bob gets ready, then Alice reloads the page", async () => {
@@ -66,8 +68,9 @@ test.describe("Reloading the page", () => {
       await alice.page.reload()
     })
 
-    await test.step("Alice is back in the pre-game lobby and sees Bob is ready", async () => {
+    await test.step("Alice is back in the pre-game lobby, with both ratings, and sees Bob is ready", async () => {
       await alice.preGame.expectVisible()
+      await alice.preGame.expectPlayerRatings({ you: 1150, opponent: 1300 })
       await expect(alice.preGame.opponentStatus).toHaveText("Opponent is ready!")
     })
 
