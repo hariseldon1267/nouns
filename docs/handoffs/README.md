@@ -2,7 +2,7 @@
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
 suite found (5–8), backend coverage in CI (10), app unit tests (11) and the
-stack update (13–16).
+stack update (14–16).
 
 ## Background: the e2e rework
 
@@ -42,7 +42,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 |---|---|---|
 | 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
-| 13 | `13-mongoose-8-and-9.md` | Mongoose 7 (legacy) → 8 → 9.11.5+; removes the critical `mongodb` driver advisory; Atlas version check by the owner |
 | 14 | `14-express-5.md` | Express 4 → 5 (+ `@types/express` 5, passport 0.7): SPA catch-all, `req.body` undefined, error handler |
 | 15 | `15-backend-typescript-6.md` | Backend TS 5 → 6 (old handoff 9 Part B), ts-node replaced by tsx |
 | 16 | `16-expo-sdk-58.md` | Expo SDK 56 → 57 → 58 (RN 0.89, gesture-handler 3, RNW 0.22); native check by the owner |
@@ -53,8 +52,8 @@ Reviewed 2026-12-21. Order: **12 → 13 → 14 → 15**, with **16** in parallel
 whenever convenient (it touches only `mobile/`).
 
 1. **12** is done (see below).
-2. **13 (Mongoose)** next: 7.x is legacy, it's the data layer, and its driver
-   carries the remaining critical advisory.
+2. **13 (Mongoose)** is done (see below), apart from the owner's Atlas
+   version check before pushing.
 3. **14 (Express 5)**: well covered by contract and e2e tests; one big backend
    change at a time, so after 13.
 4. **15 (TS 6)** last on the backend: no security value, only consistency and
@@ -93,8 +92,7 @@ Recheck the peer ranges every few months (`npm view <pkg> peerDependencies`):
 - **ESLint 10**: wait for `eslint-config-expo` to support it; the root and
   `mobile/` should move together.
 - **`geoip-country`** depends on `ip-address ^6.4.0` (high advisory) even in
-  its newest release, and it's the only backend finding left besides the
-  `mongodb` one (handoff 13) after 12. Low real risk (it parses IPs from our own request
+  its newest release, and it's the only backend finding left after 13. Low real risk (it parses IPs from our own request
   handling); replace the library if it ever matters.
 - **Node 26** is LTS since Oct 2026; Node 24 is supported until Apr 2028. No
   hurry.
@@ -112,6 +110,19 @@ in all three packages (express 4.22, socket.io 4.8.4, TS 5.9 in the backend;
 Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Render
 has no `NODE_VERSION` env var and its build log shows `Using Node.js version
 24.24.0 via .nvmrc` (2026-12-21).
+Handoff 13 (Mongoose 7 → 8 → 9) is done and was removed: `mongoose
+^9.13.6` (driver 7.9.1, which fixes the `mongodb` SRV advisory), two
+commits (`61278bd` for 8, `340bace` for 9). Code changes: no-op connect options
+removed, the User `pre("save")` hook no longer takes `next` (9 doesn't pass
+it), `makeAdmin` uses `returnDocument: "after"`. `seedUsers.ts` had been
+broken since `userName` became required; fixed (`49fdb7c`). Mongoose 9 needs
+MongoDB server 6.0+ and Node 20.19+; the local mongod (7.0) and
+`mongodb-memory-server` (8.3) are fine. **Not pushed until the owner confirms
+the Atlas cluster runs MongoDB 6.0 or newer.** After `yarn add` in
+`backend/`, run `npx yarn@1.22.22 install --force --frozen-lockfile`:
+otherwise yarn can replace `wordnet-db` without re-running `wordpos`'s
+postinstall, and the backend crashes at start-up on a missing
+`fast-index.noun.json` (clean installs, as on Render and CI, are fine).
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B, moving the backend from
 TS 5.2 to TS 6, is now handoff 15.

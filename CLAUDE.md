@@ -153,7 +153,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - App (web): `npm run dev:mobile-web` from the root (Expo dev server)
 - Seed words database: `npx ts-node dbscript.ts`
 - Seed test users: `npx ts-node seedUsers.ts`
-- Test accounts: john@test.com, jane@test.com, test@test.com (all use password123)
+- Test accounts (from `seedUsers.ts`): john@test.com, jane@test.com (password123), test@test.com (test123)
 - Backend unit tests: `cd backend && npm test` (also `test:unit`, `test:contracts`, `test:watch`, `test:coverage`; CI runs contracts and unit tests as separate steps). Jest + ts-jest, fully mocked — **no DB or server needed**. Tests in `backend/src/__tests__/` (including the contract tests in `contracts/`); full details in [`backend/src/__tests__/README.md`](backend/src/__tests__/README.md).
 - App lint: `cd mobile && npm run lint` (tsc + eslint-config-expo with the React Compiler rules, zero warnings; runs in CI).
 - E2E lint: `npm run lint:e2e` (tsc + ESLint with eslint-plugin-playwright; runs in CI).
