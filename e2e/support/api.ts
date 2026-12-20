@@ -44,7 +44,7 @@ function wordsOf(words: string[] | undefined) {
 
 async function ok<T = unknown>(res: Awaited<ReturnType<APIRequestContext["get"]>>, what: string): Promise<T> {
   if (!res.ok()) throw new Error(`${what} failed: ${res.status()} ${await res.text()}`)
-  return res.json()
+  return (await res.json()) as T
 }
 
 // Client for the backend's public API and its test-only /api/test/* routes

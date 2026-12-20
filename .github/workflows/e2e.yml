@@ -20,7 +20,7 @@ jobs:
     # once stalled `playwright install-deps` past the job timeout). It also has
     # Node 24 and yarn. Keep the tag equal to @playwright/test in package.json.
     container:
-      image: mcr.microsoft.com/playwright:v1.58.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
     env:
       # Firefox refuses to start when $HOME belongs to another user, which is
       # the case for the runner's default HOME inside the container.
