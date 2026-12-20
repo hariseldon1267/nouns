@@ -29,19 +29,18 @@ jobs:
 
       # Every server → client payload checked against backend/src/contracts/
       # (the app's side of the contract is type-checked in e2e.yml's app lint).
+      # Each test runs once: both steps write their own coverage report and
+      # Codecov merges the two.
       - name: Contract tests
-        run: yarn test:contracts
+        run: yarn test:contracts --coverage --coverageDirectory coverage/contracts
 
       - name: Unit tests
-        run: yarn test:unit
-
-      - name: Run tests with coverage
-        run: yarn test:coverage
+        run: yarn test:unit --coverage --coverageDirectory coverage/unit
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4
         if: success()
         with:
-          files: ./backend/coverage/lcov.info
+          files: ./backend/coverage/contracts/lcov.info,./backend/coverage/unit/lcov.info
           flags: backend
           fail_ci_if_error: false
