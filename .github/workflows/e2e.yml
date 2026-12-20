@@ -18,7 +18,7 @@ jobs:
     # Microsoft's Playwright image ships the browsers and every system package
     # they need, so nothing is downloaded from Ubuntu's mirrors (a slow mirror
     # once stalled `playwright install-deps` past the job timeout). It also has
-    # Node 24 and yarn. Keep the tag equal to @playwright/test in package.json.
+    # yarn. Keep the tag equal to @playwright/test in package.json.
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
     env:
@@ -29,6 +29,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      # The image ships Node 26 (since 1.66), but `engines` pins Node 24, the
+      # version we deploy, and yarn refuses to install on any other.
+      # The image's yarn starts through `env node`, so it runs on this Node too.
+      - name: Use Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
       # The checkout is owned by the runner's user, not the container's root,
       # so git refuses it ("Not a git repository") unless it is marked safe.

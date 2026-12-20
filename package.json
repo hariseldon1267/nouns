@@ -1,6 +1,9 @@
 {
   "name": "wordy-game",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "build": "cd mobile && npm ci && npx expo export -p web && cd ../backend && npx yarn@1.22.22 install --frozen-lockfile && npm run build",
     "start": "cd backend && npm start",
