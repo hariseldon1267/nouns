@@ -1,7 +1,8 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), backend coverage in CI (10) and app unit tests (11).
+suite found (5–8), backend coverage in CI (10), app unit tests (11) and the
+stack update (12–16).
 
 ## Background: the e2e rework
 
@@ -41,6 +42,44 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 |---|---|---|
 | 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
+| 12 | `12-dependency-patch-pass.md` | Stack update, step 1: patch/minor bumps in all three packages (clears most audit findings), Playwright 1.66 + new baselines, pin Node 24 for Render |
+| 13 | `13-mongoose-8-and-9.md` | Mongoose 7 (legacy) → 8 → 9; removes the `ip` advisory; Atlas version check by the owner |
+| 14 | `14-express-5.md` | Express 4 → 5 (+ `@types/express` 5, passport 0.7): SPA catch-all, `req.body` undefined, error handler |
+| 15 | `15-backend-typescript-6.md` | Backend TS 5 → 6 (old handoff 9 Part B), ts-node replaced by tsx |
+| 16 | `16-expo-sdk-58.md` | Expo SDK 56 → 57 → 58 (RN 0.89, gesture-handler 3, RNW 0.22); native check by the owner |
+
+## Stack update (12–16): order and why
+
+Reviewed 2026-12-21. Order: **12 → 13 → 14 → 15**, with **16** in parallel
+whenever convenient (it touches only `mobile/`).
+
+1. **12 first**: cheap and safe, fixes the high audit findings in Express's
+   dependencies, and pins Node so the later steps don't hit a surprise Render
+   runtime.
+2. **13 (Mongoose)** next: 7.x is legacy, it's the data layer, and its driver
+   carries the remaining high advisory.
+3. **14 (Express 5)**: well covered by contract and e2e tests; one big backend
+   change at a time, so after 13.
+4. **15 (TS 6)** last on the backend: no security value, only consistency and
+   tooling. Easier once the dependency type changes from 13/14 have landed.
+5. **16 (Expo)**: the riskiest for the app (no native tests), independent of
+   the backend.
+
+### Watch list (blocked, not handoffs yet)
+
+Recheck the peer ranges every few months (`npm view <pkg> peerDependencies`):
+
+- **TypeScript 7** (native compiler): no stable compiler API yet;
+  typescript-eslint wants `typescript <6.1.0`, ts-jest `<7` (2026-12-21).
+  Move when both accept 7. The common workaround (alias `typescript` to the
+  6.x package for the tools, native `tsc` for builds) isn't worth it here.
+- **ESLint 10**: wait for `eslint-config-expo` to support it; the root and
+  `mobile/` should move together.
+- **`geoip-country`** depends on `ip-address ^6.4.0` (high advisory) even in
+  its newest release. Low real risk (it parses IPs from our own request
+  handling); replace the library if it ever matters.
+- **Node 26** is LTS since Oct 2026; Node 24 is supported until Apr 2028. No
+  hurry.
 
 Everything else is done. Handoff 1 (coverage gaps: failure paths, auth UI,
 reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
@@ -52,9 +91,7 @@ see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
 "Guest-…" lingering after sign-up; see `dropConvertedGuest`).
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B, moving the backend from
-TS 5.2 to TS 6, is the owner's call and not started; what blocks it (ts-node
-replacement; ts-jest needs ≥ 29.4.15) is in git history
-(`git show 32c404d:docs/handoffs/09-backend-module-resolution.md`).
+TS 5.2 to TS 6, is now handoff 15.
 Handoff 3 (flakes at 4 workers) was closed by the owner: two causes fixed
 (`addce8a`, `c4577b8`), a rare WebKit one left open, `workers` stays at 2. Notes
 in git history (`git show cb15edc:docs/handoffs/03-parallel-stress-flakes.md`).
