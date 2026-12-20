@@ -6,7 +6,7 @@
 Wordy is a multiplayer word game built with an Express.js/TypeScript backend and an Expo (React Native) app for iOS, Android and web. Players take turns creating words on a 5x5 grid, starting with a random 5-letter word in the middle row.
 
 ## Architecture
-- **Backend**: Express.js with TypeScript, Socket.io for real-time communication
+- **Backend**: Express 5 with TypeScript, Socket.io for real-time communication
 - **Frontend**: Expo (React Native + React Native Web) in `mobile/`; the backend serves its web export
 - **Database**: MongoDB Atlas with Mongoose
 - **Authentication**: Passport.js with express-session
@@ -77,6 +77,7 @@ mobile/
 - Players select adjacent cells to form words (minimum 2 letters)
 - Words must be in dictionary and not previously used
 - The server validates every move against its own grid (`backend/src/moveValidation.ts`): one new letter in an empty cell, an orthogonal chain of cells through it, word letters matching the board. The client's `gameGrid` is ignored.
+- Errors: `backend/src/errorHandler.ts` is the last middleware and turns every error (malformed JSON, a throwing async handler) into a JSON reply; route handlers guard `req.body ?? {}` (Express 5 leaves it undefined without a JSON body).
 - Privacy: anything sent about *another* player goes through the allow-lists in `backend/src/publicPayloads.ts` (`toPublicGame`, `toPublicOnlineUser`): names, never emails. Only a player's own email reaches their client (`/api/currentUserData`) and the admin page.
 - Contract: the shape of every server → client payload (socket events and `GET /api/getCurrentGameState`) is a zod schema in `backend/src/contracts/payloads.ts`. Backend builders are typed with the inferred types; the app imports them with `import type ... from "@contracts/payloads"` (tsconfig path; its `zod` resolves to the app's own copy), so a dropped or renamed field fails `tsc` on both sides. Runtime imports of `@contracts` from the app are a lint error (the schemas are backend code). `backend/src/__tests__/contracts/` drives a whole game and checks every emit against its schema; schemas for objects about other players are strict, so an extra field (an email) fails too. Change a payload → change its schema first.
 - Score = word length

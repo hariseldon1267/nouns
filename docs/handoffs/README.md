@@ -2,7 +2,7 @@
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
 suite found (5–8), backend coverage in CI (10), app unit tests (11) and the
-stack update (14–16).
+stack update (15–16).
 
 ## Background: the e2e rework
 
@@ -42,7 +42,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 |---|---|---|
 | 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
-| 14 | `14-express-5.md` | Express 4 → 5 (+ `@types/express` 5, passport 0.7): SPA catch-all, `req.body` undefined, error handler |
 | 15 | `15-backend-typescript-6.md` | Backend TS 5 → 6 (old handoff 9 Part B), ts-node replaced by tsx |
 | 16 | `16-expo-sdk-58.md` | Expo SDK 56 → 57 → 58 (RN 0.89, gesture-handler 3, RNW 0.22); native check by the owner |
 
@@ -53,8 +52,7 @@ whenever convenient (it touches only `mobile/`).
 
 1. **12** is done (see below).
 2. **13 (Mongoose)** is done (see below).
-3. **14 (Express 5)**: well covered by contract and e2e tests; one big backend
-   change at a time, so after 13.
+3. **14 (Express 5)** is done (see below).
 4. **15 (TS 6)** last on the backend: no security value, only consistency and
    tooling. Easier once the dependency type changes from 13/14 have landed.
 5. **16 (Expo)**: the riskiest for the app (no native tests), independent of
@@ -122,6 +120,15 @@ free tier) runs MongoDB 8.0.40 (2026-12-21). After `yarn add` in
 otherwise yarn can replace `wordnet-db` without re-running `wordpos`'s
 postinstall, and the backend crashes at start-up on a missing
 `fast-index.noun.json` (clean installs, as on Render and CI, are fine).
+Handoff 14 (Express 4 → 5) is done and was removed: `express ^5.3.0`,
+`@types/express ^5.0.6`, `passport ^0.7.0` (its only change is about
+`assignProperty`, unused here). SPA catch-all is `"/{*splat}"` (also matches
+`/`). Every `req.body` destructure is guarded with `?? {}` (Express 5 leaves it
+undefined without a JSON body). New `backend/src/errorHandler.ts`, mounted
+last: JSON for every error (malformed JSON → 400, thrown/rejected → 500), logs
+without message or body. `src/__tests__/requestBodies.test.ts` runs the auth
+router on a real Express app to prove both. `@types/express` 5 types route
+params as `string | string[]`: type them with `Request<{ id: string }>`.
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B, moving the backend from
 TS 5.2 to TS 6, is now handoff 15.
