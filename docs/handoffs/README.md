@@ -109,9 +109,9 @@ see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
 "Guest-…" lingering after sign-up; see `dropConvertedGuest`).
 Handoff 12 (dependency patch pass) is done and was removed: patch/minor bumps
 in all three packages (express 4.22, socket.io 4.8.4, TS 5.9 in the backend;
-Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Still
-open from it: the owner to confirm which Node version Render uses and whether
-a `NODE_VERSION` env var overrides `engines` there.
+Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Render
+has no `NODE_VERSION` env var and its build log shows `Using Node.js version
+24.24.0 via .nvmrc` (2026-12-21).
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B, moving the backend from
 TS 5.2 to TS 6, is now handoff 15.
