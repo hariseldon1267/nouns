@@ -12,7 +12,7 @@ const makeAdmin = async (email: string) => {
     const user = await User.findOneAndUpdate(
       { email },
       { $set: { role: "admin" } },
-      { new: true }
+      { returnDocument: "after" }
     )
 
     if (user) {
