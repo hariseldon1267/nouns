@@ -210,7 +210,7 @@ nouns/
 ## Development Workflow
 
 1. Make code changes
-2. Restart the backend (`npm run dev` runs tsx, no hot reload)
+2. Backend restarts on save with `npm run dev:watch` (plain `npm run dev` doesn't)
 3. App auto-reloads (Expo)
 4. Test in browser at http://localhost:8081
 

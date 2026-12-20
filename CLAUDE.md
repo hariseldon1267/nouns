@@ -150,7 +150,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - `GET /api/getCurrentGameState` - Get user's current game state (requires auth)
 
 ## Development Commands
-- Backend: `npm run dev` (`tsx src/server.ts`; tsx strips types without checking them: `npm run build` is the type check)
+- Backend: `npm run dev` (`tsx src/server.ts`; tsx strips types without checking them: `npm run build` is the type check). `npm run dev:watch` restarts it on every file change
 - App (web): `npm run dev:mobile-web` from the root (Expo dev server)
 - Seed words database: `npx tsx dbscript.ts`
 - Seed test users: `npx tsx seedUsers.ts`
@@ -164,7 +164,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 ## Resource Rules (dev machine has 14 GB RAM; running out freezes it)
 - **E2E: Chromium only by default**, same as CI: `npx playwright test --project=chromium --project=mobile-chrome` (add a file or `--grep` to narrow further). Run the full five-project matrix (Firefox, WebKit, iPhone) only when the user asks for it, or when the change is browser-specific, and then always with `npm run test:e2e:all` (one worker: one browser at a time, projects run one after another). Never run the full matrix with the default 2 workers.
 - Don't start an e2e run if another one is already going (check `pgrep -f "playwright test"` first). Another Claude session may be running one.
-- **Clean up what you start.** When you're done with a dev server, test stack, or watcher (`next dev`, `expo start`/Metro, `tsx src/server.ts`, `npm run e2e:stack`, `jest --watch`, `tsc --watch`), stop it before ending your turn, unless the user asked you to keep it running. After an interrupted or failed e2e run, check for leftovers and kill them: `pgrep -af "playwright|ms-playwright|mongod-x64|start-stack|dist/src/server.js"`.
+- **Clean up what you start.** When you're done with a dev server, test stack, or watcher (`next dev`, `expo start`/Metro, `tsx src/server.ts` / `tsx watch src/server.ts`, `npm run e2e:stack`, `jest --watch`, `tsc --watch`), stop it before ending your turn, unless the user asked you to keep it running. After an interrupted or failed e2e run, check for leftovers and kill them: `pgrep -af "playwright|ms-playwright|mongod-x64|start-stack|dist/src/server.js"`.
 - Run long-lived servers in the background only when needed, and don't start a second copy of one that's already running.
 
 ## Recent Changes

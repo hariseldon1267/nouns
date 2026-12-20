@@ -14,7 +14,8 @@
     "test:coverage": "jest --coverage",
     "build": "tsc",
     "start": "node dist/src/server.js",
-    "dev": "tsx src/server.ts"
+    "dev": "tsx src/server.ts",
+    "dev:watch": "tsx watch src/server.ts"
   },
   "keywords": [],
   "author": "",
