@@ -159,6 +159,12 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - E2E lint: `npm run lint:e2e` (tsc + ESLint with eslint-plugin-playwright; runs in CI).
 - E2E tests: `npm run test:e2e` (also `:headed`, `:ui`, `:debug`). **Self-contained** — Playwright's `webServer` boots an isolated stack (Expo web export + in-memory MongoDB seeded from `e2e/data` + backend on :4100 with `ENABLE_TEST_ROUTES=true`); nothing to start by hand, dev DB untouched. `npm run e2e:stack` keeps one running for fast reruns. Projects: desktop Chromium/Firefox/WebKit (wide layout) + Pixel 7/iPhone 14 (phone layout, `@smoke`/`@phone`/`@visual` tests only). Screenshot baselines (`e2e/specs/visual.spec.ts`) only run in Docker/CI: `npm run test:e2e:visual` (`:update` to re-render). axe-core a11y checks in `e2e/specs/a11y.spec.ts`. Runs in CI via `.github/workflows/e2e.yml`. Full setup, structure, and helpers in [`e2e/README.md`](e2e/README.md).
 
+## Resource Rules (dev machine has 14 GB RAM; running out freezes it)
+- **E2E: Chromium only by default**, same as CI: `npx playwright test --project=chromium --project=mobile-chrome` (add a file or `--grep` to narrow further). Run the full five-project matrix (Firefox, WebKit, iPhone) only when the user asks for it, or when the change is browser-specific, and then always with `npm run test:e2e:all` (one worker: one browser at a time, projects run one after another). Never run the full matrix with the default 2 workers.
+- Don't start an e2e run if another one is already going (check `pgrep -f "playwright test"` first). Another Claude session may be running one.
+- **Clean up what you start.** When you're done with a dev server, test stack, or watcher (`next dev`, `expo start`/Metro, `ts-node src/server.ts`, `npm run e2e:stack`, `jest --watch`, `tsc --watch`), stop it before ending your turn, unless the user asked you to keep it running. After an interrupted or failed e2e run, check for leftovers and kill them: `pgrep -af "playwright|ms-playwright|mongod-x64|start-stack|dist/src/server.js"`.
+- Run long-lived servers in the background only when needed, and don't start a second copy of one that's already running.
+
 ## Recent Changes
 - Added registration system for new users and guest account conversion
 - Guest rating changes now calculated and displayed correctly
