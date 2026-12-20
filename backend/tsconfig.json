@@ -9,6 +9,7 @@
     "resolveJsonModule": true,
     "sourceMap": true,
     "strict": false,
+    "types": ["node"],
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "moduleResolution": "node16",

@@ -3,7 +3,7 @@
   // leaves tests out, so editors had no project for them. `types` is explicit
   // because TypeScript 6 (what the editor runs, from the root node_modules) no
   // longer loads every @types package by default; passport's augments req.user.
-  // ts-jest doesn't read this file.
+  // ts-jest uses this file too (jest.config.js).
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,

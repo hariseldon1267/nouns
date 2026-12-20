@@ -2,14 +2,14 @@ import mongoose from "mongoose"
 import User from "../models/User"
 
 // Run this script with production MongoDB URI
-// Usage: MONGODB_URI=your_production_uri npx ts-node migrations/migrateUserRolesProduction.ts
+// Usage: MONGODB_URI=your_production_uri npx tsx migrations/migrateUserRolesProduction.ts
 
 const migrateUserRoles = async () => {
   const mongoUri = process.env.MONGODB_URI
 
   if (!mongoUri) {
     console.error("❌ Error: MONGODB_URI environment variable is required")
-    console.log("Usage: MONGODB_URI=your_production_uri npx ts-node migrateUserRolesProduction.ts")
+    console.log("Usage: MONGODB_URI=your_production_uri npx tsx migrateUserRolesProduction.ts")
     process.exit(1)
   }
 

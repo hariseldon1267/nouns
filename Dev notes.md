@@ -34,10 +34,10 @@ https://nouns-o6rq.onrender.com/
 
 # Pull words from production to local (main use case)
 
-PRODUCTION_MONGODB_URI="mongodb+srv://..." npx ts-node scripts/word-sync/pullFromProd.ts
+PRODUCTION_MONGODB_URI="mongodb+srv://..." npx tsx scripts/word-sync/pullFromProd.ts
 
 npx playwright test e2e/basic.spec.ts --ui
-MONGODB_URI="<your-production-mongodb-uri>" npx ts-node migrateUserNames.ts
+MONGODB_URI="<your-production-mongodb-uri>" npx tsx migrateUserNames.ts
 
 ====
 DONE

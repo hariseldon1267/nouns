@@ -5,7 +5,7 @@ import dotenv from "dotenv"
 dotenv.config()
 
 // Pull words FROM production TO local
-// Usage: PRODUCTION_MONGODB_URI=your_production_uri npx ts-node scripts/word-sync/pullFromProd.ts
+// Usage: PRODUCTION_MONGODB_URI=your_production_uri npx tsx scripts/word-sync/pullFromProd.ts
 
 const pullFromProd = async () => {
   const localUri = process.env.MONGODB_URI || "mongodb://localhost:27017/mygame"
@@ -13,7 +13,7 @@ const pullFromProd = async () => {
 
   if (!productionUri) {
     console.error("❌ Error: PRODUCTION_MONGODB_URI environment variable is required")
-    console.log("Usage: PRODUCTION_MONGODB_URI=your_production_uri npx ts-node scripts/word-sync/pullFromProd.ts")
+    console.log("Usage: PRODUCTION_MONGODB_URI=your_production_uri npx tsx scripts/word-sync/pullFromProd.ts")
     process.exit(1)
   }
 

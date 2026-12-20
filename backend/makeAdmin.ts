@@ -32,8 +32,8 @@ const makeAdmin = async (email: string) => {
 // Get email from command line argument
 const email = process.argv[2]
 if (!email) {
-  console.log("Usage: npx ts-node makeAdmin.ts <email>")
-  console.log("Example: npx ts-node makeAdmin.ts john@test.com")
+  console.log("Usage: npx tsx makeAdmin.ts <email>")
+  console.log("Example: npx tsx makeAdmin.ts john@test.com")
   process.exit(1)
 }
 

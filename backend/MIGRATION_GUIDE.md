@@ -29,7 +29,7 @@ This adds the `role` field to all existing users.
 cd backend
 
 # Set your production MongoDB URI and run migration
-MONGODB_URI="your_production_mongodb_uri" npx ts-node migrateUserRolesProduction.ts
+MONGODB_URI="your_production_mongodb_uri" npx tsx migrateUserRolesProduction.ts
 ```
 
 **What it does:**
@@ -41,7 +41,7 @@ MONGODB_URI="your_production_mongodb_uri" npx ts-node migrateUserRolesProduction
 
 1. Add the migration script to your production deployment
 2. SSH into your Render instance
-3. Run: `npx ts-node migrateUserRolesProduction.ts`
+3. Run: `npx tsx migrateUserRolesProduction.ts`
 
 ---
 
@@ -72,7 +72,7 @@ db.users.findOne({ email: "your@email.com" })  # Verify
 
 ### Using the makeAdmin Script:
 ```bash
-MONGODB_URI="your_production_mongodb_uri" npx ts-node makeAdmin.ts your@email.com
+MONGODB_URI="your_production_mongodb_uri" npx tsx makeAdmin.ts your@email.com
 ```
 
 ---
@@ -88,7 +88,7 @@ Syncs local words directly to production:
 ```bash
 cd backend
 
-PRODUCTION_MONGODB_URI="your_production_mongodb_uri" npx ts-node syncWords.ts
+PRODUCTION_MONGODB_URI="your_production_mongodb_uri" npx tsx syncWords.ts
 ```
 
 **What it does:**
@@ -103,14 +103,14 @@ PRODUCTION_MONGODB_URI="your_production_mongodb_uri" npx ts-node syncWords.ts
 Step 1 - Export from local:
 ```bash
 cd backend
-npx ts-node exportWords.ts
+npx tsx exportWords.ts
 ```
 
 This creates: `backend/exports/words-export-YYYY-MM-DDTHH-MM-SS.json`
 
 Step 2 - Import to production:
 ```bash
-MONGODB_URI="your_production_mongodb_uri" npx ts-node importWords.ts exports/words-export-YYYY-MM-DDTHH-MM-SS.json
+MONGODB_URI="your_production_mongodb_uri" npx tsx importWords.ts exports/words-export-YYYY-MM-DDTHH-MM-SS.json
 ```
 
 **Benefits:**
@@ -188,7 +188,7 @@ Follow your hosting provider's deployment process.
 - Check username/password are URL-encoded
 
 ### "No words imported"
-- Verify local database has words: `npx ts-node exportWords.ts`
+- Verify local database has words: `npx tsx exportWords.ts`
 - Check export file size (should be ~5-10 MB)
 
 ### "Cannot find module"
@@ -238,15 +238,15 @@ mongorestore --uri="your_production_mongodb_uri" --drop ./backup/mygame/words.bs
 
 ```bash
 # Migrate users
-MONGODB_URI="prod_uri" npx ts-node migrateUserRolesProduction.ts
+MONGODB_URI="prod_uri" npx tsx migrateUserRolesProduction.ts
 
 # Make admin
-MONGODB_URI="prod_uri" npx ts-node makeAdmin.ts your@email.com
+MONGODB_URI="prod_uri" npx tsx makeAdmin.ts your@email.com
 
 # Sync words (recommended)
-PRODUCTION_MONGODB_URI="prod_uri" npx ts-node syncWords.ts
+PRODUCTION_MONGODB_URI="prod_uri" npx tsx syncWords.ts
 
 # Or export/import
-npx ts-node exportWords.ts
-MONGODB_URI="prod_uri" npx ts-node importWords.ts exports/words-export-XXX.json
+npx tsx exportWords.ts
+MONGODB_URI="prod_uri" npx tsx importWords.ts exports/words-export-XXX.json
 ```

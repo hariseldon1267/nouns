@@ -73,8 +73,8 @@ FRONTEND_URL=http://localhost:8081
 NODE_ENV=development
 PORT=4000
 EOF
-npx ts-node dbscript.ts        # seed the dictionary
-npx ts-node seedUsers.ts       # optional: test accounts
+npx tsx dbscript.ts        # seed the dictionary
+npx tsx seedUsers.ts       # optional: test accounts
 npm run dev
 
 # Client (in another terminal)

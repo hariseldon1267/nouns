@@ -88,10 +88,10 @@ PORT=4000
 cd backend
 
 # Seed the word dictionary (41,492 words)
-npx ts-node dbscript.ts
+npx tsx dbscript.ts
 
 # Create test users
-npx ts-node createUsers.ts
+npx tsx createUsers.ts
 ```
 
 This will create three test users:
@@ -144,7 +144,7 @@ Then restart the backend server.
 2. **Users created before bcrypt was fixed** - Recreate users after fixing bcrypt:
    ```bash
    cd backend
-   npx ts-node createUsers.ts
+   npx tsx createUsers.ts
    ```
 
 3. **Backend not restarted after .env changes** - Always restart the backend after modifying `.env`
@@ -210,7 +210,7 @@ nouns/
 ## Development Workflow
 
 1. Make code changes
-2. Backend auto-reloads (ts-node)
+2. Restart the backend (`npm run dev` runs tsx, no hot reload)
 3. App auto-reloads (Expo)
 4. Test in browser at http://localhost:8081
 
@@ -240,8 +240,8 @@ npm run dev:backend    # Terminal 1
 npm run dev:mobile-web # Terminal 2
 
 # Database operations
-npx ts-node dbscript.ts      # Seed words
-npx ts-node createUsers.ts   # Create test users
+npx tsx dbscript.ts      # Seed words
+npx tsx createUsers.ts   # Create test users
 
 # Docker MongoDB
 docker start mongodb-wordy   # Start

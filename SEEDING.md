@@ -2,8 +2,8 @@ Quick commands for future:
 
 # Reseed words only
 
-npx ts-node dbscript.ts
+npx tsx dbscript.ts
 
 # Reseed users only
 
-npx ts-node seedUsers.ts
+npx tsx seedUsers.ts
