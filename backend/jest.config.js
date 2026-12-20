@@ -1,6 +1,12 @@
 const { createDefaultPreset } = require("ts-jest");
 
-const tsJestTransformCfg = createDefaultPreset().transform;
+// TS151002: ts-jest 29.4.15 warns that `module: node16` is only fully
+// supported with isolatedModules. Turning that on would make ts-jest
+// transpile-only and stop type-checking the tests (tsconfig excludes them, so
+// ts-jest is their only type check). Tests compile to CommonJS either way.
+const tsJestTransformCfg = createDefaultPreset({
+  diagnostics: { ignoreCodes: [151002] },
+}).transform;
 
 /** @type {import("jest").Config} **/
 module.exports = {
