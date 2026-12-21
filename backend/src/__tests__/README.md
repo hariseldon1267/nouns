@@ -17,7 +17,7 @@ npm test                # run the whole suite once
 npm run test:contracts  # only the contract tests (contracts/); a CI step of its own
 npm run test:unit       # everything else; the other CI step
 npm run test:watch      # jest --watch (re-run on change)
-npm run test:coverage   # jest --coverage
+npm run test:coverage   # jest --coverage, with the coverage gate (below)
 ```
 
 No servers, no DB seeding, no env vars needed — everything external is mocked.
@@ -39,6 +39,30 @@ npm test -- --watch -t "guest"                # watch a subset
   (the compiled copies under `dist/` are ignored, so a stale `dist/` won't cause
   duplicate runs).
 - No `setupFiles` / `globalSetup` — each test file is self-contained.
+- `collectCoverageFrom`: every file under `src/` and `models/` (minus the tests
+  and `.d.ts`), so a file no test imports counts as 0% instead of being left
+  out. One-off scripts (`dbscript.ts`, `seedUsers.ts`, `migrations/`,
+  `scripts/`) aren't counted.
+- `coverageThreshold.global`: the coverage gate (see below).
+
+## Coverage gate
+
+`coverageThreshold` in `jest.config.js` makes every `--coverage` run fail if
+statements / branches / functions / lines drop below it. The numbers sit 1–2
+points under the unit run's coverage when the gate was added (2026-12-22:
+56.5 / 53.1 / 55.5 / 57.1), so normal refactors don't trip it.
+
+- **Locally**: `npm run test:coverage` runs the whole suite against the gate.
+  The HTML report is at `coverage/lcov-report/index.html`.
+- **CI** (`.github/workflows/test.yml`): the contract tests run without
+  coverage (on their own they cover ~30%, far below the gate); the unit step
+  runs with coverage and is the gate. Every test still runs once. A table of
+  the totals goes on the run's summary page (`scripts/coverage-summary.js`),
+  and the HTML report is uploaded as the `backend-coverage` artifact (kept 14
+  days).
+- **When the gate fails**: add tests for the code you changed. Don't lower the
+  numbers, unless tested code was deleted. When coverage has clearly gone up,
+  raise them.
 
 ## Structure
 

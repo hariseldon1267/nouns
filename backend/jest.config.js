@@ -18,4 +18,19 @@ module.exports = {
     ...tsJestTransformCfg,
   },
   testPathIgnorePatterns: ["/node_modules/", "/dist/"],
+  // Count every app file, also those no test imports (they count as 0%).
+  // One-off scripts (dbscript.ts, seedUsers.ts, migrations/, scripts/) aren't
+  // app code and stay out.
+  collectCoverageFrom: [
+    "src/**/*.{ts,js}",
+    "models/**/*.{ts,js}",
+    "!src/__tests__/**",
+    "!**/*.d.ts",
+  ],
+  // The CI gate, set a little below the unit run's numbers (2026-12-22:
+  // 56.5 / 53.1 / 55.5 / 57.1). If it fails, add tests; lower it only when
+  // tested code was deleted. The contract-only CI step turns it off.
+  coverageThreshold: {
+    global: { statements: 55, branches: 52, functions: 54, lines: 56 },
+  },
 };

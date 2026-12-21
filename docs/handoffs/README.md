@@ -1,7 +1,7 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), backend coverage in CI (10), and app unit tests (11).
+suite found (5–8), and app unit tests (11).
 
 ## Background: the e2e rework
 
@@ -39,7 +39,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
-| 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 ## Stack update (12–16): order and why
@@ -150,6 +149,13 @@ output to `server`; `app.json` already sets `"static"`, keep it. The
 a device yet** (no native tests): before a store build, try a game in Expo Go
 (SDK 58 only): board drag, the submitted-words animation, login with
 secure-store.
+Handoff 10 (coverage without Codecov) is done and was removed: the Codecov
+upload (it never worked, no token) is gone. `backend/jest.config.js` counts
+every file in `src/` and `models/` (`collectCoverageFrom`) and has a
+`coverageThreshold` gate (55 / 52 / 54 / 56), enforced on CI's unit step; the
+contract step runs without coverage. CI writes a coverage table to the run's
+summary page and uploads the HTML report (`backend-coverage`, 14 days). See
+`backend/src/__tests__/README.md`.
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B (TS 6) became handoff 15.
 Handoff 3 (flakes at 4 workers) was closed by the owner: two causes fixed
