@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native"
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from "react-native"
 
 import { useAuth } from "@/auth/auth-context"
 import { useGame } from "@/game/game-context"
@@ -11,7 +11,7 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
   const { currentUserId } = useAuth()
   const { messages, sendChat } = useGame()
   const [input, setInput] = useState("")
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
 
   // Keep the newest message in view.
   useEffect(() => {

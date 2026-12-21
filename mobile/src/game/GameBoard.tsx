@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from "react"
+import { useCallback } from "react"
 import { useLatest } from "@/hooks/use-latest"
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
-import { Gesture, GestureDetector } from "react-native-gesture-handler"
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler"
 import { scheduleOnRN } from "react-native-worklets"
 
 import type { Cell } from "@/game/game-context"
@@ -52,20 +52,15 @@ export default function GameBoard({
   const onDragCellRef = useLatest(onDragCell)
   const dispatchDrag = useCallback((r: number, c: number) => onDragCellRef.current(r, c), [onDragCellRef])
 
-  const pan = useMemo(
-    () =>
-      // onUpdate runs on the UI thread during a drag, never during render; the
-      // rule can't see that and assumes the callback may read the ref now.
-      // eslint-disable-next-line react-hooks/refs
-      Gesture.Pan().onUpdate((e) => {
-        "worklet"
-        const column = Math.floor(e.x / cellSize)
-        const row = Math.floor(e.y / cellSize)
-        if (row < 0 || row > 4 || column < 0 || column > 4) return
-        scheduleOnRN(dispatchDrag, row, column)
-      }),
-    [dispatchDrag, cellSize]
-  )
+  const pan = usePanGesture({
+    onUpdate: (e) => {
+      "worklet"
+      const column = Math.floor(e.x / cellSize)
+      const row = Math.floor(e.y / cellSize)
+      if (row < 0 || row > 4 || column < 0 || column > 4) return
+      scheduleOnRN(dispatchDrag, row, column)
+    }
+  })
 
   return (
     <GestureDetector gesture={pan}>

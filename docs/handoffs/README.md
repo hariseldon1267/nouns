@@ -1,8 +1,7 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), backend coverage in CI (10), app unit tests (11) and the
-stack update (16).
+suite found (5–8), backend coverage in CI (10), and app unit tests (11).
 
 ## Background: the e2e rework
 
@@ -42,19 +41,18 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 |---|---|---|
 | 10 | `10-coverage-without-codecov.md` | Codecov upload never worked (no token): remove it, add a Jest coverage threshold as the CI gate, show coverage on the run page |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
-| 16 | `16-expo-sdk-58.md` | Expo SDK 56 → 57 → 58 (RN 0.89, gesture-handler 3, RNW 0.22); native check by the owner |
 
 ## Stack update (12–16): order and why
 
 Reviewed 2026-12-21. Order: **12 → 13 → 14 → 15**, with **16** in parallel
-whenever convenient (it touches only `mobile/`).
+(it touches only `mobile/`). All five are done.
 
 1. **12** is done (see below).
 2. **13 (Mongoose)** is done (see below).
 3. **14 (Express 5)** is done (see below).
 4. **15 (TS 6)** is done (see below).
-5. **16 (Expo)**: the riskiest for the app (no native tests), independent of
-   the backend.
+5. **16 (Expo SDK 58)** is done (see below), except the owner's check on a
+   device.
 
 ### Facts every step can rely on (checked in handoff 12, 2026-12-21)
 
@@ -137,6 +135,21 @@ were already explicit); emitted JS is byte-identical to the TS 5.9 build.
 devDependencies, and it was only there nested under engine.io). ts-jest now
 uses `src/__tests__/tsconfig.json` for the jest globals. The `(req.user as
 any)` casts stay (separate cleanup).
+Handoff 16 (Expo SDK 56 → 57 → 58) is done and was removed: one commit per
+SDK. SDK 58 is expo 58.1, React 19.3, RN 0.88.2 (not 0.89 as planned),
+gesture-handler 3.3, reanimated 4.7, worklets 0.13; react-native-web stays
+0.21 (Expo pins `^0.21.4`), and visual baselines didn't change on either
+step. Code changes: the board's drag uses `usePanGesture` (`Gesture.Pan()` is
+deprecated in gesture-handler 3), ScrollView refs are typed
+`ScrollViewInstance` and `useColorScheme` returns `"light" | "dark" | null`
+(RN 0.88's strict TypeScript API). SDK 58 changes expo-router's default web
+output to `server`; `app.json` already sets `"static"`, keep it. The
+`mobile/package-lock.json` was regenerated: npm could not move `expo-router`
+57 → 58 in place (a peer conflict on `expo-symbols`). `npm audit --omit=dev`:
+3 moderate (`minimatch` under `@expo/fingerprint`), was 10. **Not checked on
+a device yet** (no native tests): before a store build, try a game in Expo Go
+(SDK 58 only): board drag, the submitted-words animation, login with
+secure-store.
 Handoff 9 (backend build config) is done and was removed: the backend uses
 `node16` module resolution (`32c404d`). Its Part B (TS 6) became handoff 15.
 Handoff 3 (flakes at 4 workers) was closed by the owner: two causes fixed
