@@ -39,6 +39,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
+| 17 | `17-socket-client-supplied-ids.md` | **Security**: socket handlers trust ids from the payload (a player can make their opponent forfeit), the handshake accepts no-token connections, and `debug-fill-grid` is reachable in production. Found by the load tests (`load/`) |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 ## Stack update (12–16): order and why
