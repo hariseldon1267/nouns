@@ -17,6 +17,7 @@ import { logger } from "./logger"
 import { errorHandler } from "./errorHandler"
 import { guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
 import type { CurrentGameStateResponse } from "./contracts/payloads"
+import { installShutdown } from "./shutdown"
 
 const passport = require("passport")
 const cookieParser = require("cookie-parser")
@@ -419,9 +420,9 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 
   const userId = (req.user as any)._id.toString()
 
-  const gameEntry = Object.entries(games).find(
-    ([, game]) => game.player1.id.toString() === userId || game.player2.id.toString() === userId
-  )
+  // Loads the game from the database if this instance doesn't hold it yet
+  // (the first request after a deploy).
+  const gameEntry = await wsManager.loadGameForPlayer(userId)
   logger.debug(`[GAME STATE] user ${userId}: ${gameEntry ? gameEntry[0] : "no active game"}`)
 
   if (gameEntry) {
@@ -514,10 +515,7 @@ testRouter.post("/seedUser", async (req: Request, res: Response) => {
     for (const gameId of Object.keys(games)) {
       const game = games[gameId]
       if (game.player1.id === userId || game.player2.id === userId) {
-        if (game.turnTimer) {
-          clearTimeout(game.turnTimer)
-        }
-        delete games[gameId]
+        await wsManager.discardGame(gameId)
       }
     }
 
@@ -541,6 +539,7 @@ testRouter.post("/updateGameState", async (req: Request, res: Response) => {
   }
 
   Object.assign(game, gameState)
+  await wsManager.saveGame(gameId)
 
   const player1SocketId = onlineUsers.get(game.player1.id)
   const player2SocketId = onlineUsers.get(game.player2.id)
@@ -567,6 +566,18 @@ testRouter.post("/expireTurn", async (req: Request, res: Response) => {
   res.send({ message: "Turn expired", gameId })
 })
 
+// Lets go of one game the way a shutdown does (timer stopped, saved, dropped
+// from memory), so the e2e "survives a deploy" spec can move its players to a
+// fresh backend while this one keeps serving the other tests.
+testRouter.post("/releaseGame", async (req: Request, res: Response) => {
+  const { gameId } = req.body ?? {}
+  if (!gameId) return res.status(400).send({ error: "gameId is required" })
+  if (!games[gameId]) return res.status(404).send({ error: "Game not found" })
+
+  await wsManager.releaseGame(gameId)
+  res.send({ message: "Game released", gameId })
+})
+
 app.use("/api/test", testRouter)
 
 // Serve the Expo web (React Native Web) static export. `expo export -p web`
@@ -590,4 +601,15 @@ app.use(errorHandler)
 
 httpServer.listen(port, () => {
   console.log(`Server is running on port ${port}`)
+})
+
+// ============ SHUTDOWN ============ //
+// Render sends SIGTERM to the old instance on a deploy (about a minute after
+// the new one takes the traffic) and SIGKILL 30 s later; Ctrl-C and tsx watch
+// send SIGINT/SIGTERM locally. Running games are saved for the next instance
+// (wsManager.shutdown), then MongoDB is closed. A hard limit well inside
+// Render's 30 s makes sure the process exits even if something hangs.
+installShutdown(async () => {
+  await wsManager.shutdown()
+  await mongoose.connection.close()
 })

@@ -29,10 +29,10 @@ module.exports = {
     "!**/*.d.ts",
   ],
   // The CI gate, set a little below the unit run's numbers (`test:unit
-  // --coverage`, 2026-12-25: 68.6 / 62.3 / 72.8 / 68.8). If it fails, add
+  // --coverage`, 2026-12-26: 71.0 / 65.9 / 75.8 / 71.3). If it fails, add
   // tests; lower it only when tested code was deleted. The contract-only CI
   // step turns it off.
   coverageThreshold: {
-    global: { statements: 67, branches: 60, functions: 71, lines: 67 },
+    global: { statements: 70, branches: 64, functions: 74, lines: 70 },
   },
 };

@@ -10,6 +10,7 @@ import { getRandomWord } from "./utils"
 import { ratingChangesForResult, ratingOutcomes, type GameResult, type RatingOutcomes } from "./elo"
 import TimerManager from "./TimerManager"
 import GuestManager from "./GuestManager"
+import GameStore from "./GameStore"
 import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
@@ -51,6 +52,9 @@ interface Game {
   // Rating each player stands to gain or lose, shown in the pre-game lobby.
   // Kept on the game so a player who reloads during pre-game sees it again.
   ratingChanges?: RatingChanges
+  // When the current turn runs out (ms since epoch); null before the game
+  // starts. Saved with the game, so a restart can rebuild the turn timer.
+  turnEndsAt?: number | null
 }
 
 type RatingChanges = { player1: RatingOutcomes; player2: RatingOutcomes }
@@ -75,10 +79,12 @@ class WebSocketManager {
   private timerManager: TimerManager
   private timerDuration: number = 90000 // 90 seconds in milliseconds
   private guestManager: GuestManager
+  private gameStore: GameStore
+  private shuttingDown = false
   private inviteManager: InviteManager
   private matchmakingManager: MatchmakingManager
 
-  constructor(httpServer: HTTPServer) {
+  constructor(private httpServer: HTTPServer) {
     // Cross-origin browsers allowed in (see origins.ts). Native apps send no
     // Origin, so they connect regardless of this list.
     this.io = new SocketIOServer(httpServer, {
@@ -91,6 +97,7 @@ class WebSocketManager {
     this.disconnectTimeouts = new Map()
     this.timerManager = new TimerManager()
     this.guestManager = new GuestManager(() => Array.from(onlineUsers.keys()).filter((id) => id.startsWith("guest-")))
+    this.gameStore = new GameStore(games, (gameId) => this.resumeGame(gameId))
     this.inviteManager = new InviteManager(this.io, this.getUserDetails.bind(this), this.createPreGame.bind(this))
     this.matchmakingManager = new MatchmakingManager(this.createPreGame.bind(this))
     this.setupAuthMiddleware()
@@ -112,15 +119,20 @@ class WebSocketManager {
       const userId = String(payload.sub)
       socket.data.userId = userId
       socket.data.guest = !!payload.guest
+      // The player's game is loaded before the connection is accepted (after a
+      // deploy it is only in the database), so `user-connected` and every event
+      // sent right behind it find it in memory. A failed load doesn't refuse
+      // the connection (loadForPlayer never rejects).
+      const game = this.gameStore.loadForPlayer(userId)
       if (!userId.startsWith("guest-")) {
-        next()
+        game.then(() => next())
         return
       }
       // A guest's record is loaded before the connection is accepted, so every
       // handler can read it synchronously; a guest whose record is gone (ended,
       // expired) is refused, and the app starts a new guest.
-      this.guestManager.load(userId).then(
-        (exists) => next(exists ? undefined : new Error("unauthorized")),
+      Promise.all([this.guestManager.load(userId), game]).then(
+        ([exists]) => next(exists ? undefined : new Error("unauthorized")),
         (error) => next(error instanceof Error ? error : new Error("unauthorized"))
       )
     })
@@ -146,6 +158,73 @@ class WebSocketManager {
     await this.handleTurnExpiry(gameId)
   }
   // FOR TESTS //
+
+  // The game `playerId` plays, loading it from the database if this instance
+  // doesn't hold it yet (GET /api/getCurrentGameState after a deploy).
+  loadGameForPlayer(playerId: string): Promise<[string, Game] | null> {
+    return this.gameStore.loadForPlayer(playerId)
+  }
+
+  // Saves a game changed from outside the handlers (test routes).
+  saveGame(gameId: string): Promise<void> {
+    return this.gameStore.save(gameId)
+  }
+
+  // Ends a game without a result (test-only seedUser): out of memory and the
+  // database, timer stopped.
+  async discardGame(gameId: string): Promise<void> {
+    this.timerManager.clearTimer(gameId)
+    await this.gameStore.remove(gameId)
+  }
+
+  // Lets go of one game the way shutdown does: timer stopped, saved, dropped
+  // from memory; the next instance picks it up from the database. Shutdown
+  // does this for every game; the e2e "survives a deploy" spec calls it for
+  // one game through a test-only route, since the stack's backend keeps
+  // serving other tests.
+  async releaseGame(gameId: string): Promise<void> {
+    this.timerManager.clearTimer(gameId)
+    await this.gameStore.release(gameId)
+  }
+
+  // Clean shutdown (SIGTERM on a deploy; see server.ts). Running games are not
+  // ended: each one is saved and released, so the new instance loads it when
+  // its players reconnect. Then every socket is closed without a disconnect
+  // packet, which makes Socket.io clients reconnect on their own (to the new
+  // instance). Events that arrive meanwhile are dropped.
+  async shutdown(): Promise<void> {
+    if (this.shuttingDown) return
+    this.shuttingDown = true
+    this.gameStore.close()
+    // Stop accepting new connections; open sockets stay until io.close below.
+    this.httpServer.close?.(() => {})
+    for (const timeout of this.disconnectTimeouts.values()) clearTimeout(timeout)
+    this.disconnectTimeouts.clear()
+    this.guestManager.stopCleanup()
+
+    const gameIds = Object.keys(this.games)
+    gameIds.forEach((gameId) => this.timerManager.clearTimer(gameId))
+    await this.gameStore.flush()
+    await Promise.all(gameIds.map((gameId) => this.gameStore.release(gameId)))
+    logger.info(`Shutdown: saved ${gameIds.length} running game(s)`)
+
+    await new Promise<void>((resolve) => this.io.close(() => resolve()))
+  }
+
+  // A game just taken from the database into memory (GameStore.onLoaded):
+  // restart its turn timer for the time left. Turns that ran out while no
+  // instance held the game are applied the normal way (handleTurnExpiry), each
+  // one starting when the one before ran out, so a deploy can neither freeze a
+  // game nor skip a forfeit.
+  private async resumeGame(gameId: string): Promise<void> {
+    const game = this.games[gameId]
+    if (!game?.player1.isReady || !game.player2.isReady || !game.turnEndsAt) return
+    while (this.games[gameId] && game.turnEndsAt <= Date.now()) {
+      await this.handleTurnExpiry(gameId, game.turnEndsAt)
+    }
+    if (!this.games[gameId]) return
+    this.timerManager.startTimer(gameId, game.turnEndsAt - Date.now(), () => this.handleTurnExpiry(gameId))
+  }
 
   // Re-broadcast the online-users list (e.g. after a profile change like country)
   // so other players see the update without needing to reconnect.
@@ -206,18 +285,29 @@ class WebSocketManager {
     })
   }
 
-  // The game `gameId` names, if the actor is one of its two players.
-  private gameOfPlayer(gameId: unknown, actor: string, event: string): Game | null {
-    const game = typeof gameId === "string" ? this.games[gameId] : undefined
-    if (!game) {
-      logger.debug(`${event}: game not found`)
-      return null
+  // The game `gameId` names, if the actor is one of its two players. A game
+  // held in memory comes back synchronously (not a promise), so the handler
+  // acts on it before any later event: `await` would yield even for a plain
+  // value, and an event sent right behind this one could overtake it. Only a
+  // game this instance doesn't hold (after a deploy) is loaded from the
+  // database first. Callers await only a promise:
+  //   const found = this.gameOfPlayer(...)
+  //   const game = found instanceof Promise ? await found : found
+  private gameOfPlayer(gameId: unknown, actor: string, event: string): Game | null | Promise<Game | null> {
+    if (this.shuttingDown) return null
+    const check = (game: Game | null): Game | null => {
+      if (!game) {
+        logger.debug(`${event}: game not found`)
+        return null
+      }
+      if (game.player1?.id !== actor && game.player2?.id !== actor) {
+        logger.warn(`${event}: rejected, sender is not a player of the game`)
+        return null
+      }
+      return game
     }
-    if (game.player1?.id !== actor && game.player2?.id !== actor) {
-      logger.warn(`${event}: rejected, sender is not a player of the game`)
-      return null
-    }
-    return game
+    const held = typeof gameId === "string" ? this.games[gameId] : undefined
+    return held ? check(held) : this.gameStore.load(gameId).then(check)
   }
 
   private async getUserDetails(userId: string) {
@@ -339,24 +429,20 @@ class WebSocketManager {
       socket.emit("searching-for-match")
     }
 
-    // Check if user is in an active game and restore timer state
-    const gameEntry = Object.entries(games).find(
-      ([, game]) => game.player1.id.toString() === userId || game.player2.id.toString() === userId
-    )
-
+    // In a running game (loaded by the handshake if it came from the
+    // database): send the board as it is now and the time left on the turn. A
+    // socket that dropped and came back (a deploy) may have missed moves or an
+    // expired turn meanwhile, and its app is still showing the old board.
+    const gameEntry = this.gameStore.findInMemory(userId)
     if (gameEntry) {
       const [gameId, game] = gameEntry
-      const remainingTime = this.timerManager.getRemainingTime(gameId)
-      console.log(`[TIMER DEBUG] User ${userId} in game ${gameId}, remaining time: ${remainingTime}ms`)
-
+      const started = game.player1.isReady && game.player2.isReady
+      const remainingTime = game.turnEndsAt ? game.turnEndsAt - Date.now() : 0
+      logger.debug(`user-connected: ${userId} in game ${gameId}, ${remainingTime}ms left on the turn`)
+      if (started) socket.emit("game-state-update", this.sanitizeGame(game))
       if (remainingTime > 0) {
-        console.log(`[TIMER DEBUG] Restoring timer for user ${userId} in game ${gameId}: ${remainingTime}ms remaining`)
         socket.emit("timer-start", { duration: remainingTime } satisfies TimerStartPayload)
-      } else {
-        console.log(`[TIMER DEBUG] No active timer for game ${gameId} (remaining time: ${remainingTime}ms)`)
       }
-    } else {
-      console.log(`[TIMER DEBUG] User ${userId} not in any active game`)
     }
 
     // Broadcast updated online users list to all connected users
@@ -364,6 +450,7 @@ class WebSocketManager {
   }
 
   private async createPreGame(player1Id: string, player2Id: string): Promise<void> {
+    if (this.shuttingDown) return
     const player1Details = await this.getUserDetails(player1Id)
     const player2Details = await this.getUserDetails(player2Id)
 
@@ -420,6 +507,7 @@ class WebSocketManager {
       player2: ratingOutcomes(player2Details.rating, player1Details.rating)
     }
     games[gameId].ratingChanges = ratingChanges
+    void this.gameStore.save(gameId)
 
     // Both players get the same lobby; only the opponent's name differs.
     const players = {
@@ -457,11 +545,12 @@ class WebSocketManager {
     this.broadcastOnlineUsers()
   }
 
-  private handlePlayerReady(socket: Socket, data: any): void {
+  private async handlePlayerReady(socket: Socket, data: any): Promise<void> {
     const { gameId } = data ?? {}
     const playerId = actorClaiming(socket, data?.playerId, "player-ready")
     if (!playerId) return
-    const game = this.gameOfPlayer(gameId, playerId, "player-ready")
+    const found = this.gameOfPlayer(gameId, playerId, "player-ready")
+    const game = found instanceof Promise ? await found : found
     if (!game) return
 
     logger.debug(`player-ready: player ${playerId} in game ${gameId}`)
@@ -508,6 +597,7 @@ class WebSocketManager {
         // Update online users list to hide players who are now in game
         this.broadcastOnlineUsers()
 
+        game.turnEndsAt = Date.now() + this.timerDuration
         this.timerManager.startTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
 
         console.log(`Starting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
@@ -524,6 +614,7 @@ class WebSocketManager {
     } else {
       console.log(`Waiting for both players to be ready. Game ID: ${gameId}`)
     }
+    void this.gameStore.save(gameId)
   }
 
   private async handleSubmitWord(socket: Socket, data: any): Promise<void> {
@@ -538,7 +629,9 @@ class WebSocketManager {
         return
       }
 
-      const game = this.games[gameId]
+      if (this.shuttingDown) return
+      // A game this instance doesn't hold yet (after a deploy) is loaded first.
+      const game = this.games[gameId] ?? (await this.gameStore.load(gameId))
 
       if (!game) {
         console.error(`Game with ID ${gameId} not found.`)
@@ -607,7 +700,10 @@ class WebSocketManager {
       game.turn = game.turn === game.player1.id ? game.player2.id : game.player1.id
 
       // Reset the turn timer
+      game.turnEndsAt = Date.now() + this.timerDuration
       this.timerManager.resetTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
+      // Saved before the result is checked: a full board deletes it again.
+      void this.gameStore.save(gameId)
 
       // Get socket IDs for both players
       const player1SocketId = onlineUsers.get(game.player1.id)
@@ -633,13 +729,14 @@ class WebSocketManager {
     }
   }
 
-  private handleSendChatMessage(socket: Socket, data: any): void {
+  private async handleSendChatMessage(socket: Socket, data: any): Promise<void> {
     const { gameId, message } = data ?? {}
     if (!gameId || typeof message !== "string" || !message.trim()) return
 
     const senderId = actorClaiming(socket, data.senderId, "send-chat-message")
     if (!senderId) return
-    const game = this.gameOfPlayer(gameId, senderId, "send-chat-message")
+    const found = this.gameOfPlayer(gameId, senderId, "send-chat-message")
+    const game = found instanceof Promise ? await found : found
     if (!game) return
 
     const isPlayer1 = game.player1.id === senderId
@@ -657,6 +754,7 @@ class WebSocketManager {
 
     // Add to game messages
     game.messages.push(chatMessage)
+    void this.gameStore.save(gameId)
 
     // Emit to both players
     const player1SocketId = onlineUsers.get(game.player1.id)
@@ -675,11 +773,12 @@ class WebSocketManager {
     return toPublicGame(game)
   }
 
-  private handleCancelPreGame(socket: Socket, data: any): void {
+  private async handleCancelPreGame(socket: Socket, data: any): Promise<void> {
     const gameId = data?.gameId
     const actor = actorOf(socket)
     if (!actor) return
-    const game = this.gameOfPlayer(gameId, actor, "cancel-pre-game")
+    const found = this.gameOfPlayer(gameId, actor, "cancel-pre-game")
+    const game = found instanceof Promise ? await found : found
     if (!game) return
     // Once both players are ready the game has started: leaving it is a quit
     // (which costs rating), not a free cancel.
@@ -701,7 +800,7 @@ class WebSocketManager {
     }
 
     // Clean up the game
-    delete this.games[gameId]
+    void this.gameStore.remove(gameId)
     console.log(`Game ${gameId} removed due to pre-game cancellation`)
 
     // Update online users list to show players as available again
@@ -793,7 +892,8 @@ class WebSocketManager {
     const quitterId = actorClaiming(socket, data?.playerId ?? data?.userId, "quit-game")
     if (!quitterId) return
     const gameId = data?.gameId
-    if (!this.gameOfPlayer(gameId, quitterId, "quit-game")) return
+    const found = this.gameOfPlayer(gameId, quitterId, "quit-game")
+    if (!(found instanceof Promise ? await found : found)) return
     await this.endGameByForfeit(gameId, quitterId, "You quit the game", "Opponent quit the game")
   }
 
@@ -841,8 +941,8 @@ class WebSocketManager {
     // Stop the timer before cleanup
     this.timerManager.clearTimer(gameId)
 
-    // Perform cleanup
-    delete this.games[gameId]
+    // Perform cleanup: the game ends here, so does its document
+    void this.gameStore.remove(gameId)
 
     // Update online users list to show players as available again
     this.broadcastOnlineUsers()
@@ -898,8 +998,8 @@ class WebSocketManager {
       // Stop the timer before cleanup
       this.timerManager.clearTimer(gameId)
 
-      // Perform cleanup
-      delete this.games[gameId]
+      // Perform cleanup: the game ends here, so does its document
+      void this.gameStore.remove(gameId)
 
       // Update online users list to show players as available again
       this.broadcastOnlineUsers()
@@ -986,7 +1086,9 @@ class WebSocketManager {
     }
   }
 
-  private async handleTurnExpiry(gameId: string): Promise<void> {
+  // `expiredAt`: when the turn ran out, if that was a while ago (a game loaded
+  // after a deploy, see resumeGame); the next turn's clock starts from it.
+  private async handleTurnExpiry(gameId: string, expiredAt?: number): Promise<void> {
     const game = this.games[gameId]
     if (!game) return
 
@@ -1036,20 +1138,18 @@ class WebSocketManager {
     console.log(`Turn expired for game ${gameId}. New turn: ${game.turn}`)
 
     // Restart the timer for the next turn
-    console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
-    this.timerManager.resetTimer(gameId, this.timerDuration, () => this.handleTurnExpiry(gameId))
+    game.turnEndsAt = (expiredAt ?? Date.now()) + this.timerDuration
+    const duration = expiredAt === undefined ? this.timerDuration : Math.max(0, game.turnEndsAt - Date.now())
+    this.timerManager.resetTimer(gameId, duration, () => this.handleTurnExpiry(gameId))
+    void this.gameStore.save(gameId)
 
     // Emit timer-start event to both players
     if (player1SocketId) {
-      console.log(`Sending timer-start to player1: ${this.timerDuration}`)
-      this.io.to(player1SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
+      this.io.to(player1SocketId).emit("timer-start", { duration } satisfies TimerStartPayload)
     }
     if (player2SocketId) {
-      console.log(`Sending timer-start to player2: ${this.timerDuration}`)
-      this.io.to(player2SocketId).emit("timer-start", { duration: this.timerDuration } satisfies TimerStartPayload)
+      this.io.to(player2SocketId).emit("timer-start", { duration } satisfies TimerStartPayload)
     }
-
-    console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
   }
 
 }

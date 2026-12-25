@@ -30,6 +30,7 @@ jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');
 jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 
 // Mock the state module
 jest.mock('../../state', () => ({
@@ -194,16 +195,18 @@ describe('WebSocketManager - Connection', () => {
     it('should restore the turn timer for a guest reconnecting mid-game', async () => {
       const guestId = 'guest-reload';
       seedGuest(guestId);
+      jest.useFakeTimers({ now: 1_000_000 });
       games['game-1'] = {
-        player1: { id: guestId },
-        player2: { id: 'user-2' }
+        player1: { id: guestId, isReady: true },
+        player2: { id: 'user-2', isReady: true },
+        turnEndsAt: 1_000_000 + 42000
       } as any;
-      (wsManager as any).timerManager.getRemainingTime = jest.fn().mockReturnValue(42000);
       const mockSocket = createMockSocket('socket-4', guestId);
 
       await (wsManager as any).handleUserConnected(mockSocket, {});
 
       expect(mockSocket.emit).toHaveBeenCalledWith('timer-start', { duration: 42000 });
+      jest.useRealTimers();
     });
 
     /**

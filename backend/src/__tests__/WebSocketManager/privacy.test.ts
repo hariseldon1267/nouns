@@ -18,6 +18,7 @@ jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');
 jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 jest.mock('../../state', () => ({
   onlineUsers: new Map(),
   games: {}

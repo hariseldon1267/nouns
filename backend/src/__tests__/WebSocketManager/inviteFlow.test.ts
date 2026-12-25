@@ -35,6 +35,7 @@ jest.mock('../../../models/Word');
 // Mock timer (we don't want real timers in tests)
 jest.mock('../../TimerManager');
 jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 
 // Mock the global state (we control the online users and games in tests)
 jest.mock('../../state', () => ({

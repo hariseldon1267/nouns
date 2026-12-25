@@ -22,6 +22,7 @@ import { EventEmitter } from 'events';
 import { clearGuests, seedGuest, storedGuest } from '../helpers/fakeGuestModel';
 
 jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');

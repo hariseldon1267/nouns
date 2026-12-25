@@ -22,6 +22,7 @@ jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');
 jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 import { seedGuest } from '../helpers/fakeGuestModel';
 jest.mock('../../state', () => ({
   onlineUsers: new Map(),
@@ -168,9 +169,11 @@ describe('WebSocketManager - Security (actor comes from the token)', () => {
       expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: 'unauthorized' }));
     });
 
-    it('accepts a valid user token and stamps the verified id', () => {
+    it('accepts a valid user token and stamps the verified id', async () => {
       const { socket, next } = handshake(issueAccessToken({ sub: ALICE, role: 'user' }));
 
+      // After looking up the player's game (none here).
+      await new Promise((resolve) => setImmediate(resolve));
       expect(next).toHaveBeenCalledWith();
       expect(socket.data).toEqual({ userId: ALICE, guest: false });
     });

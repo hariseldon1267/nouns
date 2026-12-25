@@ -73,7 +73,9 @@ src/__tests__/
 ├── securityHeaders.test.ts         # CSP built from the export's inline-script hashes; headers on responses
 ├── refreshTokenService.test.ts     # rotation asks who the owner is; an ended guest gets every session revoked
 ├── helpers/
-│   └── fakeGuestModel.ts           # in-memory Guest model for suites that run GuestManager (not a test)
+│   ├── fakeGuestModel.ts           # in-memory Guest model for suites that run GuestManager (not a test)
+│   └── fakeGameModel.ts            # in-memory Game model for suites that run GameStore (every WebSocketManager suite)
+├── GameStore.test.ts               # game saves can't overtake each other; an ended game isn't loaded back; release; closed
 ├── elo.test.ts                     # Elo maths (src/elo.ts): draws, rounding, preview equals result
 ├── utils.test.ts                   # legacy Elo wrappers (calculateEloExpectedScore, calculateNewEloRatings)
 ├── contracts/
@@ -85,10 +87,11 @@ src/__tests__/
     ├── gameEnd.test.ts             # board-full + quit, winner detection, Elo + stats updates
     ├── guestStats.test.ts          # GuestManager (create/load/save/remove, TTL expiry, sweep) + client rating ignored
     ├── privacy.test.ts             # no other player's email in any payload
+    ├── survivesDeploy.test.ts      # games saved on every change, loaded after a deploy (handshake/REST/handler), missed turns applied, deleted on end, shutdown saves; signal wiring
     └── security.test.ts            # handshake refuses bad tokens; spoofed payload ids change nothing; events sent back to back see each other
 ```
 
-~220 tests total. Each `WebSocketManager/*` file opens with a doc-comment
+~290 tests total. Each `WebSocketManager/*` file opens with a doc-comment
 explaining its purpose and which methods it covers — read that header first.
 
 ## How the WebSocketManager tests are written
@@ -102,6 +105,10 @@ import User from '../../../models/User';
 jest.mock('../../../models/User');     // Mongoose models → mocked
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');       // timers → mocked (no real 90s waits)
+// Guest and Game: in-memory fakes, so GuestManager and GameStore run for real.
+// Every suite that builds a WebSocketManager needs the Game one (it saves games).
+jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 jest.mock('../../state', () => ({ onlineUsers: new Map(), games: {} }));
 
 const mockUser = User as jest.Mocked<typeof User>;

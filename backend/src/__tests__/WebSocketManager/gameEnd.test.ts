@@ -34,6 +34,7 @@ jest.mock('../../../models/User');      // Don't hit MongoDB
 jest.mock('../../../models/Word');      // Don't hit MongoDB
 jest.mock('../../TimerManager');        // Don't use real timers
 jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+jest.mock('../../../models/Game', () => require('../helpers/fakeGameModel').fakeGameModule);
 
 // Mock global state (we control users and games in tests)
 jest.mock('../../state', () => ({
