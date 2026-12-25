@@ -15,7 +15,8 @@ frontend is deleted); its plan is in `../docs/react-native-migration-handoff*.md
 - `src/auth/auth-context.tsx`: session start-up, login, register, guests (one-time, owned by
   the server).
 - `src/net/`: the shared Socket.io connection (`SocketProvider`) and the online-users list.
-- `src/lobby/`: invites and Find Match. `src/game/`: game state and socket handling
+- `src/lobby/`: invites and Find Match. `src/game/`: the game's state rules as a pure reducer
+  (`game-state.ts`), the provider that feeds it socket events and keeps the side effects
   (`game-context.tsx`), board rules (`selection.ts`), board, pre-game, chat.
 - Server payload types come from `@contracts/payloads` (type imports only; see CLAUDE.md,
   "Contract").
@@ -76,11 +77,15 @@ coverage table on the run page.
 
 **What belongs here**: tricky logic e2e can't pin down well: the auth client's single-flight
 refresh and its failure paths (`src/api/client.ts`), the board's selection and word rules
-(`src/game/selection.ts`, which `GameProvider` calls), player mapping (`src/game/players.ts`).
+(`src/game/selection.ts`), what each server event, restore and tap does to the game
+(`src/game/game-state.ts`, the reducer behind `GameProvider`: plain function calls, no
+rendering), player mapping (`src/game/players.ts`).
 **Not here**: screens and socket handlers (e2e covers them, plus visual snapshots), payload
-shapes (type-checked against `@contracts/payloads`; import contract *types* only). When logic
-worth testing is trapped in a component or hook, move it into a plain module first, as
-`selection.ts` was.
+shapes (type-checked against `@contracts/payloads`; import contract *types* only), component
+tests of providers or screens (owner's decision: they mostly test mocks). When logic worth
+testing is trapped in a component or hook, move it into a plain module first, as
+`selection.ts` and `game-state.ts` were. A reducer returns the same object when an action
+changes nothing, so tests can assert `toBe(state)`.
 
 Coverage is measured only on the files in `collectCoverageFrom`, with a `coverageThreshold`
 gate: add a file there when it gets tests, and add tests rather than lowering the gate.

@@ -1,7 +1,8 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), app unit tests (11), and game state as a reducer (20).
+suite found (5–8), app unit tests (11), game state as a reducer (20). None
+are open.
 
 ## Background: the e2e rework
 
@@ -37,9 +38,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 ## Remaining work
 
-| # | File | What |
-|---|---|---|
-| 20 | `20-game-reducer.md` | Move `GameProvider`'s state and event rules into a pure reducer (`src/game/game-state.ts`) and unit-test it; no component tests (owner, 2026-12-26). Not urgent |
+None. Notes on what's done are below.
 
 ## Stack update (12–16): order and why
 
@@ -148,6 +147,16 @@ The handoff predated 18: `startupSession`, guest storage and
 `forgetLegacyGuest` got a test. Patterns: `mobile/README.md`, "Unit tests".
 Original text: `git log -1 --format=%H -- docs/handoffs/11-app-unit-tests.md`
 gives the commit that removed it; `git show <that>~1:docs/handoffs/11-app-unit-tests.md`.
+Handoff 20 (game state as a reducer) is done and was removed (2026-12-26):
+`GameProvider`'s ~20 `useState`s and the rules in its socket handlers moved
+into a pure reducer, `mobile/src/game/game-state.ts`, tested with plain calls in
+`src/game/__tests__/game-state.test.ts` (the `game-ended` gameId check was
+checked to fail with the guard removed). The provider dispatches and keeps the
+side effects: the countdown (`remainingTime` stays a `useState`, a readout, not
+a rule), the highlight and word-error timeouts, emits, the restore fetch. The
+countdown now stops from an effect on `phase`/`result` instead of inside the
+handlers, and `restored` is ignored by the reducer once a game is on screen.
+No component tests (owner). Original text: `git show b0acb2c:docs/handoffs/20-game-reducer.md`.
 Handoff 12 (dependency patch pass) is done and was removed: patch/minor bumps
 in all three packages (express 4.22, socket.io 4.8.4, TS 5.9 in the backend;
 Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Render

@@ -1,10 +1,11 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { createContext, ReactNode, useCallback, useContext, useEffect, useReducer, useRef, useState } from "react"
 import { useLatest } from "@/hooks/use-latest"
 
 import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
-import { emptyPlayer, playerFrom, type GamePlayer } from "@/game/players"
-import { dragOverCell, tapCell, validateSelection, wordOf } from "@/game/selection"
+import { gameReducer, initialGameState, type GamePhase, type GameResult } from "@/game/game-state"
+import type { GamePlayer } from "@/game/players"
+import { validateSelection, wordOf } from "@/game/selection"
 import { useSocket } from "@/net/socket-context"
 import type {
   Cell,
@@ -20,19 +21,18 @@ import type {
 } from "@contracts/payloads"
 
 // Gameplay state + socket logic, hoisted into a provider so the `pre-game` event
-// (which arrives while the user is still on the lobby) is never missed. Mirrors
-// the gameplay portion of frontend/pages/index.tsx — same events, same payloads,
-// same client-side word validation — but the Web-Worker timer is replaced with a
-// plain setInterval (RN has no Web Workers).
+// (which arrives while the user is still on the lobby) is never missed. The
+// rules (what each event does to the game) are the pure reducer in
+// ./game-state.ts; this provider dispatches to it and keeps the side effects:
+// the turn countdown, the highlight and error timeouts, socket emits and the
+// restore fetch.
 
 // Payload shapes come from the backend's contract (backend/src/contracts/), so a
 // field the server stops sending fails lint here instead of reading undefined.
-export type { Cell, ChatMessage, GamePlayer }
+export type { Cell, ChatMessage, GamePhase, GamePlayer, GameResult }
 
-export type GamePhase = "idle" | "preGame" | "inGame"
-export type GameResult = GameEndedPayload["result"]
-
-const emptyGrid = (): string[][] => Array.from({ length: 5 }, () => Array(5).fill(""))
+const HIGHLIGHT_MS = 2000
+const WORD_ERROR_MS = 3000
 
 interface GameContextValue {
   phase: GamePhase
@@ -82,42 +82,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const { socket } = useSocket()
   const { currentUserId, refreshUserData } = useAuth()
 
-  const [phase, setPhase] = useState<GamePhase>("idle")
-  const [gameId, setGameId] = useState("")
-  const [grid, setGrid] = useState<string[][]>(emptyGrid)
-  const [player1, setPlayer1] = useState<GamePlayer>(emptyPlayer)
-  const [player2, setPlayer2] = useState<GamePlayer>(emptyPlayer)
-  const [turnPlayerId, setTurnPlayerId] = useState<string | null>(null)
-  const [opponentReady, setOpponentReady] = useState(false)
-  const [ratingChanges, setRatingChanges] = useState<RatingChanges | null>(null)
-  const [lastNewLetterCell, setLastNewLetterCell] = useState<Cell | null>(null)
-  const [highlightCells, setHighlightCells] = useState<Cell[]>([])
-  const [wordDefinitions, setWordDefinitions] = useState<Record<string, string>>({})
+  const [state, dispatch] = useReducer(gameReducer, initialGameState)
+  const { phase, gameId, grid, turnPlayerId, selectedCells, newLetterCell, result } = state
+  // The turn countdown is a readout driven by setInterval, not a game rule, so
+  // it stays out of the reducer (and out of its tests).
   const [remainingTime, setRemainingTime] = useState(0)
-  const [result, setResult] = useState<GameResult | null>(null)
-  const [endReason, setEndReason] = useState<string | null>(null)
-  const [ratingChange, setRatingChange] = useState(0)
-  const [wordError, setWordError] = useState<string | null>(null)
-
-  const [selectedCells, setSelectedCells] = useState<Cell[]>([])
-  const [newLetterCell, setNewLetterCell] = useState<Cell | null>(null)
-  // Last word submitted in the game (server state). Shown in the word box for both
-  // players once a turn's selection is cleared — mirrors the web ButtonContainer.
-  const [lastSubmittedWord, setLastSubmittedWord] = useState("")
-
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [chatOpen, setChatOpen] = useState(false)
 
   const isMyTurn = turnPlayerId != null && turnPlayerId === currentUserId
+  const word = wordOf(selectedCells, grid)
 
-  // Listeners read these via refs so the socket effect doesn't re-subscribe on
-  // every phase/chat-open change.
-  const phaseRef = useLatest(phase)
-  const chatOpenRef = useLatest(chatOpen)
-  const gameIdRef = useLatest(gameId)
+  // The restore effect is async and checks the phase before fetching.
+  const stateRef = useLatest(state)
 
-  // ---- Timer (replaces the Web-Worker countdown) ----
+  // ---- Timers ----
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -143,108 +120,41 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [stopTimer]
   )
 
-  const resetTurnInput = useCallback(() => {
-    setSelectedCells([])
-    setNewLetterCell(null)
+  // The countdown stops when the game on screen ends (a `game-ended` for
+  // another game changes nothing, so this doesn't run) and on leaving to the
+  // lobby.
+  useEffect(() => {
+    if (phase === "idle" || result !== null) stopTimer()
+  }, [phase, result, stopTimer])
+
+  const showWordError = useCallback((message: string, type: "word-error" | "submit-word-failure") => {
+    dispatch({ type, message })
+    if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current)
+    errorTimeoutRef.current = setTimeout(() => dispatch({ type: "word-error-expired" }), WORD_ERROR_MS)
   }, [])
 
   // ---- Socket listeners ----
   useEffect(() => {
     if (!socket) return
 
-    const onPreGame = (data: PreGamePayload) => {
-      setGameId(data.gameId)
-      setPlayer1(playerFrom(data.player1))
-      setPlayer2(playerFrom(data.player2))
-      setRatingChanges(data.ratingChanges)
-      setOpponentReady(false)
-      setResult(null)
-      setEndReason(null)
-      setRatingChange(0)
-      setGrid(emptyGrid())
-      resetTurnInput()
-      setPhase("preGame")
-    }
+    const onPreGame = (payload: PreGamePayload) => dispatch({ type: "pre-game", payload })
+    const onOpponentReady = () => dispatch({ type: "opponent-ready" })
+    const onPreGameCancelled = () => dispatch({ type: "pre-game-cancelled" })
+    const onGameStart = (payload: GameStartPayload) => dispatch({ type: "game-start", payload })
 
-    const onOpponentReady = () => setOpponentReady(true)
-
-    const onPreGameCancelled = () => {
-      stopTimer()
-      setPhase("idle")
-      setGameId("")
-      setOpponentReady(false)
-    }
-
-    const onGameStart = (data: GameStartPayload) => {
-      const g = data.gameData
-      setGameId(data.gameId)
-      setGrid(g.gameGrid)
-      setTurnPlayerId(g.turn)
-      setPlayer1(playerFrom(g.player1))
-      setPlayer2(playerFrom(g.player2))
-      setLastNewLetterCell(null)
-      setLastSubmittedWord("")
-      setHighlightCells([])
-      setWordDefinitions({})
-      setMessages([])
-      setUnreadCount(0)
-      setChatOpen(false)
-      resetTurnInput()
-      setPhase("inGame")
-    }
-
-    const onGameStateUpdate = (game: PublicGame) => {
-      setGrid(game.gameGrid)
-      setTurnPlayerId(game.turn)
-      setPlayer1(playerFrom(game.player1))
-      setPlayer2(playerFrom(game.player2))
-      setLastNewLetterCell(game.lastNewLetterCell)
-      setLastSubmittedWord(game.lastSubmittedWord)
-      setWordDefinitions(game.wordDefinitions)
-      // Restore chat history on reconnect (the server includes it).
-      setMessages(game.messages)
-      resetTurnInput()
-
-      const cells = game.lastSubmittedCells
-      if (cells.length > 0) {
-        setHighlightCells(cells)
+    const onGameStateUpdate = (payload: PublicGame) => {
+      dispatch({ type: "game-state-update", payload })
+      if (payload.lastSubmittedCells.length > 0) {
         if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
-        highlightTimeoutRef.current = setTimeout(() => setHighlightCells([]), 2000)
-      } else {
-        setHighlightCells([])
+        highlightTimeoutRef.current = setTimeout(() => dispatch({ type: "highlight-expired" }), HIGHLIGHT_MS)
       }
     }
 
     const onTimerStart = (data: TimerStartPayload) => startTimer(data.duration)
-
-    const onTurnExpired = (data: TurnExpiredPayload) => {
-      setTurnPlayerId(data.turn)
-      resetTurnInput()
-    }
-
-    const onSubmitWordFailure = (message: string) => {
-      setWordError(message)
-      if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current)
-      errorTimeoutRef.current = setTimeout(() => setWordError(null), 3000)
-    }
-
-    const onGameEnded = (data: GameEndedPayload) => {
-      // The server sends a result again after a reconnect, in case it was
-      // missed; only the game on screen takes it (not one already left).
-      if (data.gameId !== gameIdRef.current) return
-      stopTimer()
-      setResult(data.result)
-      setEndReason(data.reason ?? null)
-      setRatingChange(data.ratingChange)
-      setMessages([])
-      setUnreadCount(0)
-      setChatOpen(false)
-    }
-
-    const onReceiveChatMessage = (chatMessage: ChatMessage) => {
-      setMessages((prev) => [...prev, chatMessage])
-      if (!chatOpenRef.current) setUnreadCount((n) => n + 1)
-    }
+    const onTurnExpired = (payload: TurnExpiredPayload) => dispatch({ type: "turn-expired", payload })
+    const onSubmitWordFailure = (message: string) => showWordError(message, "submit-word-failure")
+    const onGameEnded = (payload: GameEndedPayload) => dispatch({ type: "game-ended", payload })
+    const onReceiveChatMessage = (message: ChatMessage) => dispatch({ type: "chat-received", message })
 
     socket.on("pre-game", onPreGame)
     socket.on("opponent-ready", onOpponentReady)
@@ -269,7 +179,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       socket.off("game-ended", onGameEnded)
       socket.off("receive-chat-message", onReceiveChatMessage)
     }
-  }, [socket, startTimer, stopTimer, resetTurnInput, chatOpenRef, gameIdRef])
+  }, [socket, startTimer, showWordError])
 
   // Clean up timers on unmount.
   useEffect(() => {
@@ -285,50 +195,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // return to it: the pre-game lobby if both players haven't readied up yet,
   // otherwise the board. Works for guests too (their guest token is the access
   // token, see auth-context). The timer resumes via the `timer-start` the server
-  // re-emits on `user-connected`.
+  // re-emits on `user-connected`. The reducer ignores the answer if a game
+  // started in the meantime.
   useEffect(() => {
     if (!socket || !currentUserId) return
 
     let cancelled = false
     const restore = async () => {
-      if (phaseRef.current !== "idle") return
+      if (stateRef.current.phase !== "idle") return
       try {
         const res = await apiFetch("/api/getCurrentGameState", { method: "GET" })
         if (!res.ok) return
         const data: CurrentGameStateResponse = await res.json()
-        if (cancelled || phaseRef.current !== "idle") return
-        const game = data.game
-        setGameId(game.gameId)
-        setResult(null)
-        setEndReason(null)
-
-        // A game exists from the moment an invite is accepted; it only starts
-        // once both players are ready.
-        if (!(game.player1.isReady && game.player2.isReady)) {
-          const opponent = game.player1.id === currentUserId ? game.player2 : game.player1
-          setPlayer1(playerFrom(game.player1))
-          setPlayer2(playerFrom(game.player2))
-          setRatingChanges(game.ratingChanges ?? null)
-          setOpponentReady(!!opponent.isReady)
-          setRatingChange(0)
-          setGrid(emptyGrid())
-          resetTurnInput()
-          setPhase("preGame")
-          return
-        }
-
-        setGrid(game.gameGrid)
-        setTurnPlayerId(game.turn)
-        setPlayer1(playerFrom(game.player1))
-        setPlayer2(playerFrom(game.player2))
-        setLastNewLetterCell(game.lastNewLetterCell)
-        setLastSubmittedWord(game.lastSubmittedWord)
-        setWordDefinitions(game.wordDefinitions)
-        setMessages(game.messages)
-        setUnreadCount(0)
-        setChatOpen(false)
-        resetTurnInput()
-        setPhase("inGame")
+        if (cancelled) return
+        dispatch({ type: "restored", game: data.game, userId: currentUserId })
       } catch {
         // no active game / network error — stay in the lobby
       }
@@ -340,62 +220,27 @@ export function GameProvider({ children }: { children: ReactNode }) {
       cancelled = true
       socket.off("connect", restore)
     }
-  }, [socket, currentUserId, resetTurnInput, phaseRef])
+  }, [socket, currentUserId, stateRef])
 
   // ---- Selection / letter placement ----
-  // The rules live in ./selection.ts. `word` is derived from the selected path,
-  // so the tap and drag handlers only change selectedCells (a drag fires many
-  // updates between renders, which would otherwise risk a stale `word`).
-  const word = wordOf(selectedCells, grid)
-
+  // The rules live in ./selection.ts, applied by the reducer to the latest
+  // state, so a fast drag (many events per render) chains correctly.
   const selectCell = useCallback(
-    (row: number, column: number) => {
-      setSelectedCells(tapCell({ grid, selectedCells, newLetterCell, isMyTurn }, { row, column }))
-    },
-    [grid, selectedCells, newLetterCell, isMyTurn]
+    (row: number, column: number) => dispatch({ type: "cell-tapped", cell: { row, column }, userId: currentUserId }),
+    [currentUserId]
   )
 
-  // Drag-to-select: called as the finger passes over each cell. A functional
-  // update, so a fast drag (many events per render) chains correctly; an
-  // unchanged selection comes back as the same array, which React skips.
   const dragSelectCell = useCallback(
-    (row: number, column: number) => {
-      setSelectedCells((prev) => dragOverCell({ grid, selectedCells: prev, newLetterCell, isMyTurn }, { row, column }))
-    },
-    [grid, newLetterCell, isMyTurn]
+    (row: number, column: number) => dispatch({ type: "cell-dragged", cell: { row, column }, userId: currentUserId }),
+    [currentUserId]
   )
 
   const placeLetter = useCallback(
-    (row: number, column: number, letter: string) => {
-      if (newLetterCell) return
-      const value = letter.toUpperCase().slice(0, 1)
-      if (!value) return
-      setGrid((prev) => {
-        const next = prev.map((r) => [...r])
-        next[row][column] = value
-        return next
-      })
-      setNewLetterCell({ row, column })
-    },
-    [newLetterCell]
+    (row: number, column: number, letter: string) => dispatch({ type: "letter-placed", cell: { row, column }, letter }),
+    []
   )
 
-  const resetSelection = useCallback(() => {
-    if (newLetterCell) {
-      setGrid((prev) => {
-        const next = prev.map((r) => [...r])
-        next[newLetterCell.row][newLetterCell.column] = ""
-        return next
-      })
-    }
-    resetTurnInput()
-  }, [newLetterCell, resetTurnInput])
-
-  const showError = useCallback((message: string) => {
-    setWordError(message)
-    if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current)
-    errorTimeoutRef.current = setTimeout(() => setWordError(null), 3000)
-  }, [])
+  const resetSelection = useCallback(() => dispatch({ type: "selection-reset" }), [])
 
   // ---- Emitters ----
   const ready = useCallback(() => {
@@ -405,17 +250,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const backToLobby = useCallback(() => {
     if (socket && gameId) socket.emit("cancel-pre-game", { gameId })
-    stopTimer()
-    setPhase("idle")
-    setGameId("")
-    setOpponentReady(false)
-  }, [socket, gameId, stopTimer])
+    dispatch({ type: "left-pre-game" })
+  }, [socket, gameId])
 
   const submit = useCallback(() => {
     if (!socket || !gameId) return
     const error = validateSelection(selectedCells, newLetterCell)
     if (error) {
-      showError(error)
+      showWordError(error, "word-error")
       return
     }
     const updatedGrid = grid.map((r) => [...r])
@@ -429,7 +271,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       gameGrid: updatedGrid,
       newLetterCell
     })
-  }, [socket, gameId, showError, grid, selectedCells, word, newLetterCell])
+  }, [socket, gameId, showWordError, grid, selectedCells, word, newLetterCell])
 
   const quit = useCallback(() => {
     if (!socket || !gameId || !currentUserId) return
@@ -445,61 +287,39 @@ export function GameProvider({ children }: { children: ReactNode }) {
     [socket, gameId, currentUserId]
   )
 
-  const openChat = useCallback(() => {
-    setChatOpen(true)
-    setUnreadCount(0)
-  }, [])
-
-  const closeChat = useCallback(() => setChatOpen(false), [])
+  const openChat = useCallback(() => dispatch({ type: "chat-opened" }), [])
+  const closeChat = useCallback(() => dispatch({ type: "chat-closed" }), [])
 
   const returnToLobby = useCallback(() => {
-    stopTimer()
-    setPhase("idle")
-    setGameId("")
-    setGrid(emptyGrid())
-    setPlayer1(emptyPlayer())
-    setPlayer2(emptyPlayer())
-    setTurnPlayerId(null)
-    setOpponentReady(false)
-    setResult(null)
-    setEndReason(null)
-    setRatingChange(0)
-    setLastNewLetterCell(null)
-    setLastSubmittedWord("")
-    setHighlightCells([])
-    setWordDefinitions({})
-    setMessages([])
-    setUnreadCount(0)
-    setChatOpen(false)
-    resetTurnInput()
+    dispatch({ type: "returned-to-lobby" })
     refreshUserData()
-  }, [stopTimer, resetTurnInput, refreshUserData])
+  }, [refreshUserData])
 
   const value: GameContextValue = {
-    phase,
-    gameId,
-    grid,
-    player1,
-    player2,
-    turnPlayerId,
+    phase: state.phase,
+    gameId: state.gameId,
+    grid: state.grid,
+    player1: state.player1,
+    player2: state.player2,
+    turnPlayerId: state.turnPlayerId,
     isMyTurn,
-    opponentReady,
-    ratingChanges,
-    lastNewLetterCell,
-    highlightCells,
-    wordDefinitions,
+    opponentReady: state.opponentReady,
+    ratingChanges: state.ratingChanges,
+    lastNewLetterCell: state.lastNewLetterCell,
+    highlightCells: state.highlightCells,
+    wordDefinitions: state.wordDefinitions,
     remainingTime,
-    result,
-    endReason,
-    ratingChange,
-    wordError,
-    selectedCells,
-    newLetterCell,
+    result: state.result,
+    endReason: state.endReason,
+    ratingChange: state.ratingChange,
+    wordError: state.wordError,
+    selectedCells: state.selectedCells,
+    newLetterCell: state.newLetterCell,
     word,
-    lastSubmittedWord,
-    messages,
-    unreadCount,
-    chatOpen,
+    lastSubmittedWord: state.lastSubmittedWord,
+    messages: state.messages,
+    unreadCount: state.unreadCount,
+    chatOpen: state.chatOpen,
     ready,
     backToLobby,
     selectCell,
