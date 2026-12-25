@@ -17,13 +17,15 @@ Wordy is a multiplayer word game built with an Express.js/TypeScript backend and
 backend/
 ├── src/
 │   ├── server.ts - Main Express server with routes and session config
+│   ├── shutdown.ts - SIGTERM/SIGINT wiring (see "Deploys and restarts")
+│   ├── GameStore.ts - running games saved to MongoDB (write-through cache)
 │   ├── WebSocketManager.ts - Socket.io event handling and game logic
 │   ├── passportConfig.js - Authentication strategy
 │   └── utils.ts - Helper functions (random word selection)
 ├── models/
 │   ├── User.js - User schema
 │   ├── Word.js - Word dictionary schema
-│   └── Game.js - Game state schema
+│   └── Game.ts - a live game (pre-game until it ends), TTL index
 └── dbscript.ts - Database seeding script (41,492 words)
 
 mobile/
@@ -83,7 +85,15 @@ mobile/
 - Score = word length
 - Ratings: Elo with K = 32 (`backend/src/elo.ts`), draws included: a draw moves the lower-rated player up and the higher-rated one down by the same amount (nothing between equal ratings). The pre-game preview and the real result use the same function, so they always agree.
 - Game ends when grid is full
-- Turn timer: 90 seconds, auto-switches on timeout
+- Turn timer: 90 seconds, auto-switches on timeout. The game stores when the turn ends (`turnEndsAt`); `TimerManager` only runs the countdown, and is rebuilt from `turnEndsAt` when a game is loaded
+
+## Deploys and restarts (handoff 19)
+- **Saved to MongoDB**: running games (`Game`, `backend/src/GameStore.ts`) and guests (`Guest`, `GuestManager`). Both are write-through caches: handlers read memory and every change is saved (game: created, ready, each move, turn expiry, chat; one write per event, queued per game so writes can't overtake each other).
+- **Loaded lazily, never at start-up**: a game missing from memory is loaded in the socket handshake (by player id, before the connection is accepted, so `user-connected` stays synchronous), in `GET /api/getCurrentGameState`, and in each game handler before "game not found". A game held in memory is used without any `await` (`gameOfPlayer` returns it synchronously), so events are handled in the order they arrive. Turns that ran out while no instance held the game are applied on load (`resumeGame`), so a deploy can't freeze a game or skip a forfeit. `user-connected` sends a player in a running game the current board and the time left.
+- **Cleanup**: a game's document is deleted the moment it ends (full board, quit, forfeit, cancelled pre-game); the TTL index on `expiresAt` (a day ahead on every save) catches the ones nobody finished. No game history is kept.
+- **In memory on purpose** (short-lived; players re-invite or re-queue after a restart): online users (rebuilt as sockets reconnect), invites, the matchmaking queue, disconnect grace timers. Don't "fix" this by saving them. The app clears its invite and search state on every (re)connect and takes back what the server re-sends.
+- **Shutdown**: on SIGTERM (Render: sent ~60 s after the new instance takes the traffic, SIGKILL 30 s later) or SIGINT, `WebSocketManager.shutdown` stops new connections, stops the timers, waits for queued writes, saves and releases every game (nothing ends), then closes the sockets without a disconnect packet, so clients reconnect by themselves (to the new instance). Then MongoDB closes; a 10 s limit (`shutdown.ts`) forces the exit.
+- **Known gap**: during Render's overlap minute a player who reloads lands on the new instance and loads the game while the opponent is still on the old one, so both instances act on it until the old one shuts down. Running several instances is not a goal; it would need the game to live in one place only (or a lock). Also: a forfeit applied while a game is loaded in a player's handshake (both turns ran out meanwhile) emits `game-ended` before that player is online, so they miss it and the app learns only from the 404 of `getCurrentGameState` on its next restore.
 
 ## Socket Events
 **Client → Server**: 

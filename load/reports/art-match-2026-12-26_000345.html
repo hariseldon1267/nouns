@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>art-match-2026-12-26_000345</title>
+<style>
+  :root { --surface: #ffffff; --page: #f6f6f6; --text: #191919; --text-2: #666666; --grid: #e6e6e6; --series: #257de0; --bad: #dc3c3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #191919; --page: #111111; --text: #efefef; --text-2: #9c9c9c; --grid: #333333; --series: #338ced; --bad: #eb6263; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--page); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .meta { color: var(--text-2); margin-bottom: 20px; }
+  .card { background: var(--surface); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 16px; }
+  .grid .card { margin: 0; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-2); font-weight: 500; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 200px; overflow: visible; }
+  .axis text { fill: var(--text-2); font-size: 11px; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
+  .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
+  .hair { stroke: var(--text-2); stroke-width: 1; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--grid);
+         border-radius: 6px; padding: 6px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
+  .tip strong { display: block; font-size: 14px; }
+  details { margin-top: 8px; color: var(--text-2); }
+  details table { color: var(--text); margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1></h1>
+<div class="meta"></div>
+<div class="card"><h2>Counters (whole run)</h2><table id="counters"><thead><tr><th>metric</th><th>total</th></tr></thead><tbody></tbody></table></div>
+<div class="card"><h2>Timings (whole run, ms)</h2><table id="summaries"><thead><tr><th>metric</th><th>count</th><th>min</th><th>median</th><th>p95</th><th>p99</th><th>max</th></tr></thead><tbody></tbody></table></div>
+<h2>Over time (10 s periods)</h2>
+<div class="grid" id="charts"></div>
+<script>
+const DATA = {"title":"art-match-2026-12-26_000345","started":1798225429243,"ended":1798225555731,"counters":{"vusers.created_by_name.play a matchmade game":880,"vusers.created":880,"socket.connected":880,"socket.messages_received":268233,"match.games_started":880,"vusers.failed":0,"vusers.completed":880},"summaries":{"socket.connect_time":{"min":1,"max":28,"count":880,"mean":2.1,"p50":2,"median":2,"p75":2,"p90":3,"p95":3,"p99":7.9,"p999":22.9},"match.wait_for_opponent":{"min":10,"max":911,"count":880,"mean":51.4,"p50":25.8,"median":25.8,"p75":58.6,"p90":66,"p95":67.4,"p99":804.5,"p999":907},"match.wait_for_game_start":{"min":0,"max":15,"count":880,"mean":3.1,"p50":3,"median":3,"p75":4,"p90":6,"p95":7.9,"p99":10.9,"p999":15},"vusers.session_length":{"min":7015.2,"max":7918.6,"count":880,"mean":7060.6,"p50":7117,"median":7117,"p75":7117,"p90":7117,"p95":7117,"p99":7865.6,"p999":7865.6}},"periods":[1798225420000,1798225430000,1798225440000,1798225450000,1798225460000,1798225470000,1798225480000,1798225490000,1798225500000,1798225510000,1798225520000,1798225530000,1798225540000,1798225550000],"series":[{"name":"vusers.created","unit":"per 10 s","values":[2,20,20,31,51,73,93,100,100,100,100,100,90,0]},{"name":"vusers.completed","unit":"per 10 s","values":[0,8,20,20,38,58,78,98,100,100,100,100,100,60]},{"name":"vusers.failed","unit":"per 10 s","values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"name":"socket.connected","unit":"per 10 s","values":[2,20,20,31,51,73,93,100,100,100,100,100,90,0]},{"name":"socket.messages_received","unit":"per 10 s","values":[11,937,1427,2588,7016,15028,26034,34110,35804,35943,35899,35947,33996,3493]},{"name":"match.games_started","unit":"per 10 s","values":[0,20,20,28,50,70,92,100,100,100,100,100,100,0]},{"name":"socket.connect_time (p95)","unit":"ms","values":[7.9,3,2,7,3,4,3,2,2,3,7,2,2,null]},{"name":"match.wait_for_opponent (p95)","unit":"ms","values":[12.1,62.2,63.4,889.1,804.5,645.6,77.5,67.4,66,66,66,66,64.7,null]},{"name":"match.wait_for_game_start (p95)","unit":"ms","values":[null,3,3,3,3,4,8.9,7,7.9,7.9,7.9,7,8.9,null]}]};
+const NS = "http://www.w3.org/2000/svg";
+const fmt = (v) => v == null ? "–" : Math.abs(v) >= 100 || Number.isInteger(v) ? Math.round(v).toLocaleString("en-US") : String(+v.toFixed(2));
+const clock = (t) => new Date(t).toTimeString().slice(0, 8);
+const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+document.querySelector("h1").textContent = DATA.title;
+document.querySelector(".meta").textContent = clock(DATA.started) + " – " + clock(DATA.ended) + " · " + new Date(DATA.started).toDateString();
+
+const ctb = document.querySelector("#counters tbody");
+for (const [k, v] of Object.entries(DATA.counters)) {
+  const tr = el("tr"); tr.append(el("td", {}, k));
+  const td = el("td", {}, fmt(v)); if ((k === "vusers.failed" || k.startsWith("errors.")) && v > 0) td.className = "bad";
+  tr.append(td); ctb.append(tr);
+}
+const stb = document.querySelector("#summaries tbody");
+for (const [k, s] of Object.entries(DATA.summaries)) {
+  const tr = el("tr"); tr.append(el("td", {}, k));
+  for (const f of ["count", "min", "median", "p95", "p99", "max"]) tr.append(el("td", {}, fmt(s[f])));
+  stb.append(tr);
+}
+
+// Round an axis max up to a "nice" number so gridlines land on readable values.
+function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p; }
+
+for (const s of DATA.series) {
+  const card = el("div", { class: "card" });
+  card.append(el("h2", {}, s.name + " · " + s.unit));
+  const wrap = el("div", { class: "chart" }); card.append(wrap);
+  const W = 600, H = 200, L = 52, R = 8, T = 8, B = 22;
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": s.name + " per period" });
+  const vals = s.values, n = vals.length;
+  const max = niceMax(Math.max(0, ...vals.filter((v) => v != null)));
+  const x = (i) => L + (n === 1 ? 0 : (i / (n - 1)) * (W - L - R));
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  const axis = svgEl("g", { class: "axis" });
+  for (let k = 0; k <= 4; k++) {
+    const v = (max / 4) * k;
+    axis.append(svgEl("line", { class: "gridline", x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+    const t = svgEl("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }); t.textContent = fmt(v); axis.append(t);
+  }
+  const step = Math.max(1, Math.ceil(n / 6));
+  for (let i = 0; i < n; i += step) {
+    const t = svgEl("text", { x: x(i), y: H - 4, "text-anchor": "middle" }); t.textContent = clock(DATA.periods[i]); axis.append(t);
+  }
+  svg.append(axis);
+  let d = "", pen = false;
+  vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i) + " " + y(v); pen = true; });
+  svg.append(svgEl("path", { class: "line", d }));
+  const hair = svgEl("line", { class: "hair", y1: T, y2: H - B, visibility: "hidden" });
+  const dot = svgEl("circle", { class: "dot", r: 5, visibility: "hidden" });
+  svg.append(hair, dot);
+  const tip = el("div", { class: "tip" }); tip.hidden = true;
+  const hit = svgEl("rect", { x: L, y: 0, width: W - L - R, height: H, fill: "transparent" });
+  svg.append(hit);
+  const move = (evt) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((evt.clientX - box.left) / box.width) * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+    hair.setAttribute("x1", x(i)); hair.setAttribute("x2", x(i)); hair.setAttribute("visibility", "visible");
+    if (vals[i] != null) { dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(vals[i])); dot.setAttribute("visibility", "visible"); } else dot.setAttribute("visibility", "hidden");
+    tip.replaceChildren(el("strong", {}, fmt(vals[i]) + (s.unit === "ms" ? " ms" : "")), document.createTextNode(clock(DATA.periods[i])));
+    tip.hidden = false;
+    const left = (x(i) / W) * box.width;
+    tip.style.left = Math.min(left + 10, box.width - tip.offsetWidth) + "px";
+    tip.style.top = "4px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; hair.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+  wrap.append(svg, tip);
+  const det = el("details"); det.append(el("summary", {}, "Data table"));
+  const tbl = el("table"); const head = el("tr"); head.append(el("th", {}, "period end"), el("th", {}, s.unit === "ms" ? "p95 (ms)" : "count"));
+  tbl.append(head);
+  vals.forEach((v, i) => { const tr = el("tr"); tr.append(el("td", {}, clock(DATA.periods[i])), el("td", {}, fmt(v))); tbl.append(tr); });
+  det.append(tbl); card.append(det);
+  document.querySelector("#charts").append(card);
+}
+</script>
+</body>
+</html>

@@ -39,7 +39,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
-| 19 | `19-survive-deploys.md` | Running games (everyone's) vanish on every deploy: no result, no message. Clean shutdown first, then games saved to MongoDB and picked up again, with cleanup (deleted on end, TTL for abandoned ones) |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 ## Stack update (12–16): order and why
@@ -100,6 +99,19 @@ change), and `debug-fill-grid` is gone. The app retries a refused handshake
 (`SocketProvider`). Tests: `WebSocketManager/security.test.ts`. The guest
 identity gap it left (any client can get a token for any guest id) was closed
 by handoff 18.
+Handoff 19 (running games survive a deploy) is done and was removed
+(2026-12-26): games are saved to MongoDB on every change (`GameStore`, a
+write-through cache like guests), loaded lazily (handshake, REST, handlers),
+turn clocks rebuilt from `turnEndsAt` with missed turns applied, deleted on end
+plus a TTL index, and SIGTERM saves and releases every game before closing the
+sockets so clients reconnect to the new instance. Part A's interim ending
+("Server restarting", no rating change) was skipped: part B landed in the same
+session, so shutdown saves from the start. Invites and the matchmaking queue
+stay in memory on purpose (CLAUDE.md, "Deploys and restarts"); the app clears
+them on reconnect. E2E: "Mid-game, a deploy leaves the game playable" (stack
+backend releases the game through `/api/test/releaseGame`). Checked with a
+real SIGTERM restart too. Migration: `backend/migrations/dropOldGameDocuments.ts`
+(run it once on Atlas; it only deletes old stub documents).
 Handoff 18 (web tokens, guest identity, CSP) is done and was removed
 (2026-12-25; owner chose cookie + CSP over DPoP): on web the refresh token is
 only an httpOnly cookie (`SameSite=Strict`, path `/auth`; native sends

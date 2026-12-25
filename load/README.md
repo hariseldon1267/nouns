@@ -82,6 +82,7 @@ From the reports in `load/reports/` (the second round; the first, unrecorded rou
 | stress-login, 80/s | `k6-stress-login-2026-12-25_035946` | 0 failures, p95 41 ms, flat. Below capacity. |
 | stress-login, 150/s | `k6-stress-login-MAXRATE150-2026-12-25_040202` | **broke** (threshold failed): throughput capped at ~100/s from 04:03:20, p95 574 ms, 1,837 dropped iterations, still 0 errors |
 | art:match, up to 10 arrivals/s | `art-match-2026-12-25_040424` | 880 players / 440 games, 0 failures; connect p95 2 ms, game-start p95 10 ms; **241k messages received** (~274 per player) |
+| art:match after handoff 19 (games saved to MongoDB), 2026-12-26 | `art-match-2026-12-26_000345` vs `art-match-2026-12-25_225553` before | 880 players / 440 games, 0 failures both; connect p95 3 ms → 3 ms, game-start p95 10.1 → 7.9 ms, wait-for-opponent p95 67.4 → 67.4 ms: the extra writes (pre-game, each ready, delete on quit) and the handshake's game lookup don't show. No games left in the database afterwards. The scenario plays no moves, so the per-move write isn't measured here |
 | art:lobby, ~150 online | `art-lobby-2026-12-25_040636` | 0 failures; new connections flat at 50 per 10 s while messages per 10 s rose 6.7k → 15k; connect p95 rose from ~2 ms to 15 ms as more players came online |
 
 ### Findings
