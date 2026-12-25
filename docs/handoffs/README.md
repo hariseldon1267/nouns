@@ -1,7 +1,7 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), and app unit tests (11). All of them are done.
+suite found (5–8), app unit tests (11), and game state as a reducer (20).
 
 ## Background: the e2e rework
 
@@ -37,7 +37,9 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 ## Remaining work
 
-None open.
+| # | File | What |
+|---|---|---|
+| 20 | `20-game-reducer.md` | Move `GameProvider`'s state and event rules into a pure reducer (`src/game/game-state.ts`) and unit-test it; no component tests (owner, 2026-12-26). Not urgent |
 
 ## Stack update (12–16): order and why
 
