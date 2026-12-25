@@ -111,12 +111,14 @@ real fix.
   while nobody held it applies the missed turn on load; ending a game deletes
   its document; the schema declares the TTL index (`Game.schema.indexes()`);
   shutdown saves (part A: ends) every running game. Contract tests stay green.
-- **E2E** (`e2e/`): a game survives a backend restart: two players mid-game,
-  restart the backend process against the same in-memory MongoDB (the stack in
-  `e2e/stack/start-stack.mts` needs a test-only way to do that; handoff 18's
-  guest-restart spec needs the same, so build it once), both players are back
+- **E2E** (`e2e/`): a game survives a deploy: two players mid-game, then
+  `deployFreshBackend()` (`e2e/support/deploy.ts`, built in handoff 18: a new
+  backend process on the stack's database, on a free port; the shared
+  backend can't be restarted mid-run) and both players open it. They are back
   in the same game with the same board, scores and turn, and can play on.
-  Chromium only.
+  Both players must move to the new backend (the old one still runs and still
+  holds the game in memory). See "A guest survives a deploy" in
+  `e2e/specs/auth.spec.ts`. Chromium only.
 - **Load:** run `art:match` before and after part B and compare the latency
   numbers in `load/reports/` (one database write per move is added).
 

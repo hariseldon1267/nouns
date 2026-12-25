@@ -167,6 +167,7 @@ e2e/
 │   ├── layout.ts              # wide/phone breakpoint (mirrors the app's useLayout)
 │   ├── a11y.ts                # axe run + rules switched off (with reasons)
 │   ├── csp.ts                 # records CSP violations per context; the players fixture fails a test that saw one
+│   ├── deploy.ts              # deployFreshBackend(): a second backend on the stack's DB, for "survives a deploy" specs
 │   ├── visual.ts              # toHaveScreenshot() masks
 │   ├── screenshot.css         # hides names/clock/online list while screenshotting
 │   └── elo.ts                 # expected rating changes: wins, draws, pre-game preview (independent copy of backend/src/elo.ts)
@@ -323,6 +324,20 @@ for violations**: `support/csp.ts` forwards the browser's
 checks it didn't run, and takes the violation it caused (`takeCspViolations`),
 so the watch is known to work. A violation is fixed by changing the app or the
 policy on purpose, never by switching the watch off.
+
+## Surviving a deploy
+
+A deploy is a new backend process with nothing in memory, on the same
+database. The stack's backend serves both workers' tests, so it can't be
+restarted mid-run; `deployFreshBackend()` (`support/deploy.ts`) starts a second
+one on the stack's database instead, on a free port from the OS (two specs
+may deploy at once), and the spec
+points a browser at it (`page.goto(`${deployed.url}/`)`). Cookies ignore the
+port, so the browser's refresh cookie works there. The stack leaves the
+backend's settings in `<tmpdir>/wordy-e2e-stack-<port>.json` (removed when it
+stops). Specs using it skip themselves against `E2E_BASE_URL` servers, and stop
+the second backend in a `finally`. Example: "A guest survives a deploy" in
+`specs/auth.spec.ts`.
 
 ## Test-only backend endpoints (`/api/test/*`)
 

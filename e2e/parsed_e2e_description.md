@@ -107,6 +107,11 @@ Spec: e2e/specs/auth.spec.ts:
       3. The guest's session is a session cookie, which the browser drops when it closes
       4. A browser without that cookie (closed and reopened) shows the login screen
 
+    Test: A guest survives a deploy, with their rating
+      1. A visitor plays as a guest and beats Bob
+      2. A new backend process starts on the same database
+      3. The guest opens it: same guest, same stats, connected
+
     Test: A guest who signs up can start fresh instead
       1. A visitor plays as a guest
       2. The guest beats Bob in a game

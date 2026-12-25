@@ -1,7 +1,8 @@
 import * as SecureStore from "expo-secure-store"
 import { Platform } from "react-native"
 
-// Cross-platform small-value storage for tokens and the guest blob.
+// Cross-platform small-value storage for tokens (guests keep nothing here: the
+// server owns them).
 //
 // Native: Keychain (iOS) / Keystore (Android) via expo-secure-store.
 // Web (the React Native Web build): localStorage, since SecureStore is not

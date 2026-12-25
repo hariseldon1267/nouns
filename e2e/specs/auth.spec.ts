@@ -1,5 +1,6 @@
 import { DEFAULT_PASSWORD, DEFAULT_RATING, type TestApi, uniqueName } from "../support/api"
 import { CAT, DOG } from "../support/board"
+import { canDeploy, deployFreshBackend } from "../support/deploy"
 import { elo } from "../support/elo"
 import { loadScriptedBoard, openLobbies, returnToLobby, startGameByInvite } from "../support/flows"
 import type { Player } from "../support/player"
@@ -348,6 +349,38 @@ test.describe("Playing as a guest", () => {
       await visitor.page.reload()
       await visitor.login.expectVisible()
     })
+  })
+
+  // A deploy starts a new backend process with nothing in memory: the guest's
+  // session and stats live in MongoDB, so they carry on (see support/deploy.ts).
+  test("A guest survives a deploy, with their rating", async ({ players, api }) => {
+    test.skip(!canDeploy, "needs the stack Playwright boots (not E2E_BASE_URL servers)")
+    const visitor = await players.visitor()
+    const rating = elo(DEFAULT_RATING, DEFAULT_RATING)
+
+    const guest = await test.step("A visitor plays as a guest and beats Bob", async () => {
+      const g = await visitor.playAsGuest()
+      const bob = await guestBeatsBob(g, players, api)
+      await g.game.playWord(CAT)
+      await bob.game.playWord(DOG)
+      await g.end.expectOutcome({ result: "win", ratingChange: rating.winner })
+      await returnToLobby(g)
+      await g.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+      return g
+    })
+
+    const deployed = await test.step("A new backend process starts on the same database", () => deployFreshBackend())
+
+    try {
+      await test.step("The guest opens it: same guest, same stats, connected", async () => {
+        await guest.page.goto(`${deployed.url}/`)
+        await expect(guest.lobby.playerName).toHaveText(guest.name)
+        await guest.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+        await expect(guest.lobby.connectionStatus).toHaveText("Connected")
+      })
+    } finally {
+      await deployed.stop()
+    }
   })
 
   test("A guest who signs up can start fresh instead", async ({ players, api }) => {

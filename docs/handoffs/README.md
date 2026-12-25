@@ -39,8 +39,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
-| 18 | `18-web-token-storage-and-guest-identity.md` | **Security**: web refresh token out of localStorage into an httpOnly cookie, server-chosen guest ids with refresh tokens (anyone can still become any guest), a CSP, guest stats owned by the server (guests set their own rating today), and one-time guests that end on logout or browser close, stored in MongoDB with TTL cleanup so deploys don't end them. Owner chose cookie + CSP over DPoP (2026-12-25) |
-| 19 | `19-survive-deploys.md` | Running games (everyone's) vanish on every deploy: no result, no message. Clean shutdown first, then games saved to MongoDB and picked up again, with cleanup (deleted on end, TTL for abandoned ones). Do after 18 |
+| 19 | `19-survive-deploys.md` | Running games (everyone's) vanish on every deploy: no result, no message. Clean shutdown first, then games saved to MongoDB and picked up again, with cleanup (deleted on end, TTL for abandoned ones) |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 ## Stack update (12–16): order and why
@@ -99,16 +98,31 @@ plays the game, invites check sender/recipient, `cancel-pre-game` is refused
 once both players are ready (it used to delete a running game with no rating
 change), and `debug-fill-grid` is gone. The app retries a refused handshake
 (`SocketProvider`). Tests: `WebSocketManager/security.test.ts`. The guest
-identity gap it left (any client can get a token for any guest id) is part B
-of handoff 18.
+identity gap it left (any client can get a token for any guest id) was closed
+by handoff 18.
+Handoff 18 (web tokens, guest identity, CSP) is done and was removed
+(2026-12-25; owner chose cookie + CSP over DPoP): on web the refresh token is
+only an httpOnly cookie (`SameSite=Strict`, path `/auth`; native sends
+`X-Client: native` and keeps it in secure-store), with an `Origin` check on
+`/auth/refresh` and `/auth/logout`. Guests are one-time players: the server
+picks the id (`POST /auth/guest`), the session is a session cookie (native:
+memory only), and the stats live in a `Guest` document in MongoDB with a TTL
+index (a day after last seen, never while connected), deleted on logout and
+sign-up; logout warns first. The socket handshake loads the guest record, so
+`user-connected` stays synchronous (Artillery caught the race; see finding 6
+in `load/README.md`). An enforcing CSP (`backend/src/securityHeaders.ts`) and
+every e2e test fails on a violation (`e2e/support/csp.ts`). E2E
+`deployFreshBackend()` (`e2e/support/deploy.ts`) starts a second backend on
+the stack's database, for "survives a deploy" specs. The full browser matrix
+was waived by the owner (Firefox/WebKit not installed locally).
 Everything else is done. Handoff 1 (coverage gaps: failure paths, auth UI,
 reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
 the app bugs it found.
 Done and removed: handoff 6 (other players' emails sent to clients; see
 `backend/src/publicPayloads.ts`, `e2e/specs/privacy.spec.ts`) and handoff 5
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
-see `startupSession` in `mobile/src/lib/guestStorage.ts`) and handoff 7 (old
-"Guest-…" lingering after sign-up; see `dropConvertedGuest`).
+replaced by one-time guests in handoff 18) and handoff 7 (old "Guest-…"
+lingering after sign-up; now `dropEndedGuest`).
 Handoff 12 (dependency patch pass) is done and was removed: patch/minor bumps
 in all three packages (express 4.22, socket.io 4.8.4, TS 5.9 in the backend;
 Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Render

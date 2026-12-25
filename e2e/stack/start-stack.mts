@@ -13,8 +13,9 @@
 // Everything is torn down on SIGINT/SIGTERM, or if the backend dies.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { gunzipSync } from "node:zlib"
@@ -29,6 +30,10 @@ const DB_NAME = "wordy-e2e"
 
 const log = (msg: string) => console.log(`[e2e-stack] ${msg}`)
 
+// What a spec needs to start another backend on this stack's database (a
+// "deploy": a fresh process, nothing in memory). Read by e2e/support/deploy.ts.
+const STACK_INFO = path.join(os.tmpdir(), `wordy-e2e-stack-${PORT}.json`)
+
 let mongo: MongoMemoryServer | undefined
 let backend: ChildProcess | undefined
 let stopping = false
@@ -38,6 +43,7 @@ async function stop(code: number) {
   stopping = true
   log("stopping…")
   backend?.kill("SIGTERM")
+  rmSync(STACK_INFO, { force: true })
   await mongo?.stop()
   process.exit(code)
 }
@@ -91,20 +97,21 @@ async function main() {
   log(`in-memory MongoDB at ${uri}`)
   await seedDictionary(uri)
 
+  const backendEnv = {
+    NODE_ENV: "test",
+    PORT,
+    MONGODB_URI: uri,
+    ENABLE_TEST_ROUTES: "true",
+    SERVE_WEB: "true",
+    WEB_ROOT: path.join(MOBILE, "dist"),
+    JWT_ACCESS_SECRET: "e2e-access-secret",
+    JWT_REFRESH_SECRET: "e2e-refresh-secret"
+  }
+  writeFileSync(STACK_INFO, JSON.stringify({ backendDir: BACKEND, env: backendEnv }))
   backend = spawn(process.execPath, ["dist/src/server.js"], {
     cwd: BACKEND,
     stdio: "inherit",
-    env: {
-      ...process.env,
-      NODE_ENV: "test",
-      PORT,
-      MONGODB_URI: uri,
-      ENABLE_TEST_ROUTES: "true",
-      SERVE_WEB: "true",
-      WEB_ROOT: path.join(MOBILE, "dist"),
-      JWT_ACCESS_SECRET: "e2e-access-secret",
-      JWT_REFRESH_SECRET: "e2e-refresh-secret"
-    }
+    env: { ...process.env, ...backendEnv }
   })
   backend.on("exit", (code) => {
     if (!stopping) {

@@ -27,7 +27,9 @@ export default tseslint.config(
       "playwright/no-wait-for-timeout": "error",
       "playwright/no-conditional-in-test": "error",
       "playwright/no-focused-test": "error",
-      "playwright/no-skipped-test": "error",
+      // A skip left in is still an error; a conditional one (a condition plus a
+      // reason, e.g. "needs the stack Playwright boots") is allowed.
+      "playwright/no-skipped-test": ["error", { allowConditional: true }],
       "playwright/missing-playwright-await": "error",
       "playwright/no-useless-await": "error",
       "playwright/prefer-web-first-assertions": "error"
