@@ -1,14 +1,14 @@
 name: E2E Tests
 
+# Called by ci.yml after both unit test jobs pass. workflow_dispatch runs it
+# on its own from the Actions tab.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  # The caller's workflow name keeps a standalone run from cancelling a CI run.
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

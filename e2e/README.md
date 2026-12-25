@@ -126,8 +126,10 @@ npx playwright show-report
 ## CI
 
 [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the suite on
-**desktop and phone Chromium** (`chromium`, `mobile-chrome`) on every PR and push
-to `main` (to save CI minutes), inside Microsoft's Playwright Docker image — same
+**desktop and phone Chromium** (`chromium`, `mobile-chrome`, to save CI minutes)
+as the last job of the `CI` pipeline ([`ci.yml`](../.github/workflows/ci.yml)),
+on every PR and push to `main`, once the backend and app unit tests have passed
+(or on its own from the Actions tab: *E2E Tests → Run workflow*), inside Microsoft's Playwright Docker image — same
 self-booting stack, no external services. It sets `E2E_VISUAL=1`, so the
 screenshot comparisons run there too. Firefox and WebKit run locally:
 `npm run test:e2e` runs every project, so run it before pushing. It

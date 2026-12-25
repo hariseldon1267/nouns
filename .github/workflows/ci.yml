@@ -1,0 +1,28 @@
+name: CI
+
+# One pipeline per push/PR: both unit test jobs in parallel, then e2e.
+# Each job lives in its own reusable workflow file.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    uses: ./.github/workflows/test.yml
+
+  app:
+    name: App
+    uses: ./.github/workflows/app-tests.yml
+
+  e2e:
+    name: E2E
+    needs: [backend, app]
+    uses: ./.github/workflows/e2e.yml
