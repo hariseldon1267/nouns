@@ -1,0 +1,1091 @@
+{
+  "aggregate": {
+    "period": 1798153740000,
+    "counters": {
+      "vusers.created_by_name.sit in lobby": 420,
+      "vusers.created": 420,
+      "socket.connected": 420,
+      "socket.messages_received": 89309,
+      "vusers.failed": 0,
+      "vusers.completed": 420
+    },
+    "rates": {},
+    "firstCounterAt": 1798153599326,
+    "firstHistogramAt": 1798153599346,
+    "lastCounterAt": 1798153748564,
+    "lastHistogramAt": 1798153748564,
+    "firstMetricAt": 1798153599326,
+    "lastMetricAt": 1798153748564,
+    "summaries": {
+      "socket.connect_time": {
+        "min": 1,
+        "max": 20,
+        "count": 420,
+        "mean": 3.4,
+        "p50": 1,
+        "median": 1,
+        "p75": 2,
+        "p90": 13.9,
+        "p95": 15,
+        "p99": 16.9,
+        "p999": 18
+      },
+      "vusers.session_length": {
+        "min": 30001.7,
+        "max": 30022.2,
+        "count": 420,
+        "mean": 30005.7,
+        "p50": 30040.3,
+        "median": 30040.3,
+        "p75": 30040.3,
+        "p90": 30040.3,
+        "p95": 30040.3,
+        "p99": 30040.3,
+        "p999": 30040.3
+      }
+    },
+    "histograms": {
+      "socket.connect_time": {
+        "min": 1,
+        "max": 20,
+        "count": 420,
+        "mean": 3.4,
+        "p50": 1,
+        "median": 1,
+        "p75": 2,
+        "p90": 13.9,
+        "p95": 15,
+        "p99": 16.9,
+        "p999": 18
+      },
+      "vusers.session_length": {
+        "min": 30001.7,
+        "max": 30022.2,
+        "count": 420,
+        "mean": 30005.7,
+        "p50": 30040.3,
+        "median": 30040.3,
+        "p75": 30040.3,
+        "p90": 30040.3,
+        "p95": 30040.3,
+        "p99": 30040.3,
+        "p999": 30040.3
+      }
+    }
+  },
+  "intermediate": [
+    {
+      "period": "1798153590000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 1,
+        "vusers.created": 1,
+        "socket.connected": 1,
+        "socket.messages_received": 9
+      },
+      "rates": {},
+      "firstCounterAt": 1798153599326,
+      "firstHistogramAt": 1798153599346,
+      "lastCounterAt": 1798153599749,
+      "lastHistogramAt": 1798153599346,
+      "firstMetricAt": 1798153599326,
+      "lastMetricAt": 1798153599749,
+      "summaries": {
+        "socket.connect_time": {
+          "min": 6,
+          "max": 6,
+          "count": 1,
+          "mean": 6,
+          "p50": 6,
+          "median": 6,
+          "p75": 6,
+          "p90": 6,
+          "p95": 6,
+          "p99": 6,
+          "p999": 6
+        }
+      },
+      "histograms": {
+        "socket.connect_time": {
+          "min": 6,
+          "max": 6,
+          "count": 1,
+          "mean": 6,
+          "p50": 6,
+          "median": 6,
+          "p75": 6,
+          "p90": 6,
+          "p95": 6,
+          "p99": 6,
+          "p999": 6
+        }
+      }
+    },
+    {
+      "period": "1798153600000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 10,
+        "vusers.created": 10,
+        "socket.connected": 10,
+        "socket.messages_received": 205
+      },
+      "rates": {},
+      "firstCounterAt": 1798153600325,
+      "firstHistogramAt": 1798153600329,
+      "lastCounterAt": 1798153609329,
+      "lastHistogramAt": 1798153609328,
+      "firstMetricAt": 1798153600325,
+      "lastMetricAt": 1798153609329,
+      "summaries": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 2,
+          "count": 10,
+          "mean": 1.5,
+          "p50": 1,
+          "median": 1,
+          "p75": 2,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      },
+      "histograms": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 2,
+          "count": 10,
+          "mean": 1.5,
+          "p50": 1,
+          "median": 1,
+          "p75": 2,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      }
+    },
+    {
+      "period": "1798153610000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 10,
+        "vusers.created": 10,
+        "socket.connected": 10,
+        "socket.messages_received": 165
+      },
+      "rates": {},
+      "firstCounterAt": 1798153610325,
+      "firstHistogramAt": 1798153610328,
+      "lastCounterAt": 1798153619329,
+      "lastHistogramAt": 1798153619328,
+      "firstMetricAt": 1798153610325,
+      "lastMetricAt": 1798153619329,
+      "summaries": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 1,
+          "count": 10,
+          "mean": 1,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 1,
+          "p95": 1,
+          "p99": 1,
+          "p999": 1
+        }
+      },
+      "histograms": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 1,
+          "count": 10,
+          "mean": 1,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 1,
+          "p95": 1,
+          "p99": 1,
+          "p999": 1
+        }
+      }
+    },
+    {
+      "period": "1798153620000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 10,
+        "vusers.created": 10,
+        "socket.connected": 10,
+        "socket.messages_received": 265,
+        "vusers.failed": 0,
+        "vusers.completed": 1
+      },
+      "rates": {},
+      "firstCounterAt": 1798153620325,
+      "firstHistogramAt": 1798153620328,
+      "lastCounterAt": 1798153629348,
+      "lastHistogramAt": 1798153629348,
+      "firstMetricAt": 1798153620325,
+      "lastMetricAt": 1798153629348,
+      "summaries": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 12,
+          "count": 10,
+          "mean": 2.2,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        },
+        "vusers.session_length": {
+          "min": 30022.2,
+          "max": 30022.2,
+          "count": 1,
+          "mean": 30022.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      },
+      "histograms": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 12,
+          "count": 10,
+          "mean": 2.2,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        },
+        "vusers.session_length": {
+          "min": 30022.2,
+          "max": 30022.2,
+          "count": 1,
+          "mean": 30022.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      }
+    },
+    {
+      "period": "1798153630000",
+      "counters": {
+        "vusers.failed": 0,
+        "vusers.completed": 10,
+        "vusers.created_by_name.sit in lobby": 17,
+        "vusers.created": 17,
+        "socket.connected": 17,
+        "socket.messages_received": 595
+      },
+      "rates": {},
+      "firstCounterAt": 1798153630330,
+      "firstHistogramAt": 1798153630330,
+      "lastCounterAt": 1798153639386,
+      "lastHistogramAt": 1798153639384,
+      "firstMetricAt": 1798153630330,
+      "lastMetricAt": 1798153639386,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30002.5,
+          "max": 30005.5,
+          "count": 10,
+          "mean": 30003.7,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 7,
+          "count": 17,
+          "mean": 1.5,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30002.5,
+          "max": 30005.5,
+          "count": 10,
+          "mean": 30003.7,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 7,
+          "count": 17,
+          "mean": 1.5,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      }
+    },
+    {
+      "period": "1798153640000",
+      "counters": {
+        "vusers.failed": 0,
+        "vusers.completed": 10,
+        "vusers.created_by_name.sit in lobby": 32,
+        "vusers.created": 32,
+        "socket.messages_received": 1979,
+        "socket.connected": 32
+      },
+      "rates": {},
+      "firstCounterAt": 1798153640328,
+      "firstHistogramAt": 1798153640328,
+      "lastCounterAt": 1798153649493,
+      "lastHistogramAt": 1798153649489,
+      "firstMetricAt": 1798153640328,
+      "lastMetricAt": 1798153649493,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30002.5,
+          "max": 30003.6,
+          "count": 10,
+          "mean": 30002.9,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 7,
+          "count": 32,
+          "mean": 1.7,
+          "p50": 1,
+          "median": 1,
+          "p75": 2,
+          "p90": 2,
+          "p95": 3,
+          "p99": 6,
+          "p999": 6
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30002.5,
+          "max": 30003.6,
+          "count": 10,
+          "mean": 30002.9,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 7,
+          "count": 32,
+          "mean": 1.7,
+          "p50": 1,
+          "median": 1,
+          "p75": 2,
+          "p90": 2,
+          "p95": 3,
+          "p99": 6,
+          "p999": 6
+        }
+      }
+    },
+    {
+      "period": "1798153650000",
+      "counters": {
+        "vusers.failed": 0,
+        "vusers.completed": 10,
+        "socket.messages_received": 4157,
+        "vusers.created_by_name.sit in lobby": 45,
+        "vusers.created": 45,
+        "socket.connected": 45
+      },
+      "rates": {},
+      "firstCounterAt": 1798153650329,
+      "firstHistogramAt": 1798153650329,
+      "lastCounterAt": 1798153659555,
+      "lastHistogramAt": 1798153659549,
+      "firstMetricAt": 1798153650329,
+      "lastMetricAt": 1798153659555,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30002.8,
+          "max": 30013.8,
+          "count": 10,
+          "mean": 30004.5,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 6,
+          "count": 45,
+          "mean": 1.3,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30002.8,
+          "max": 30013.8,
+          "count": 10,
+          "mean": 30004.5,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 6,
+          "count": 45,
+          "mean": 1.3,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      }
+    },
+    {
+      "period": "1798153660000",
+      "counters": {
+        "socket.messages_received": 6665,
+        "vusers.failed": 0,
+        "vusers.completed": 17,
+        "vusers.created_by_name.sit in lobby": 50,
+        "vusers.created": 50,
+        "socket.connected": 50
+      },
+      "rates": {},
+      "firstCounterAt": 1798153660331,
+      "firstHistogramAt": 1798153660332,
+      "lastCounterAt": 1798153669555,
+      "lastHistogramAt": 1798153669548,
+      "firstMetricAt": 1798153660331,
+      "lastMetricAt": 1798153669555,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30020.2,
+          "count": 17,
+          "mean": 30003.7,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 9,
+          "count": 50,
+          "mean": 1.4,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 6,
+          "p999": 6
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30020.2,
+          "count": 17,
+          "mean": 30003.7,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 9,
+          "count": 50,
+          "mean": 1.4,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 6,
+          "p999": 6
+        }
+      }
+    },
+    {
+      "period": "1798153670000",
+      "counters": {
+        "socket.messages_received": 9151,
+        "vusers.created_by_name.sit in lobby": 50,
+        "vusers.created": 50,
+        "vusers.failed": 0,
+        "vusers.completed": 32,
+        "socket.connected": 50
+      },
+      "rates": {},
+      "firstCounterAt": 1798153670338,
+      "firstHistogramAt": 1798153670343,
+      "lastCounterAt": 1798153679559,
+      "lastHistogramAt": 1798153679548,
+      "firstMetricAt": 1798153670338,
+      "lastMetricAt": 1798153679559,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30020.7,
+          "count": 32,
+          "mean": 30004.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 12,
+          "count": 50,
+          "mean": 1.3,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30020.7,
+          "count": 32,
+          "mean": 30004.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 12,
+          "count": 50,
+          "mean": 1.3,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2,
+          "p999": 2
+        }
+      }
+    },
+    {
+      "period": "1798153680000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 50,
+        "vusers.created": 50,
+        "vusers.failed": 0,
+        "vusers.completed": 45,
+        "socket.connected": 50,
+        "socket.messages_received": 12182
+      },
+      "rates": {},
+      "firstCounterAt": 1798153680340,
+      "firstHistogramAt": 1798153680342,
+      "lastCounterAt": 1798153689563,
+      "lastHistogramAt": 1798153689549,
+      "firstMetricAt": 1798153680340,
+      "lastMetricAt": 1798153689563,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.7,
+          "max": 30019.8,
+          "count": 45,
+          "mean": 30003.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 20,
+          "count": 50,
+          "mean": 2.2,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 12.1,
+          "p99": 15,
+          "p999": 15
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.7,
+          "max": 30019.8,
+          "count": 45,
+          "mean": 30003.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 20,
+          "count": 50,
+          "mean": 2.2,
+          "p50": 1,
+          "median": 1,
+          "p75": 1,
+          "p90": 2,
+          "p95": 12.1,
+          "p99": 15,
+          "p999": 15
+        }
+      }
+    },
+    {
+      "period": "1798153690000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 50,
+        "vusers.created": 50,
+        "vusers.failed": 0,
+        "vusers.completed": 50,
+        "socket.messages_received": 14236,
+        "socket.connected": 50
+      },
+      "rates": {},
+      "firstCounterAt": 1798153690340,
+      "firstHistogramAt": 1798153690342,
+      "lastCounterAt": 1798153699573,
+      "lastHistogramAt": 1798153699548,
+      "firstMetricAt": 1798153690340,
+      "lastMetricAt": 1798153699573,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.7,
+          "max": 30010,
+          "count": 50,
+          "mean": 30002.6,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 17,
+          "count": 50,
+          "mean": 5.6,
+          "p50": 2,
+          "median": 2,
+          "p75": 13.1,
+          "p90": 15,
+          "p95": 15,
+          "p99": 16,
+          "p999": 16
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.7,
+          "max": 30010,
+          "count": 50,
+          "mean": 30002.6,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 17,
+          "count": 50,
+          "mean": 5.6,
+          "p50": 2,
+          "median": 2,
+          "p75": 13.1,
+          "p90": 15,
+          "p95": 15,
+          "p99": 16,
+          "p999": 16
+        }
+      }
+    },
+    {
+      "period": "1798153700000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 50,
+        "vusers.created": 50,
+        "socket.connected": 50,
+        "socket.messages_received": 14990,
+        "vusers.failed": 0,
+        "vusers.completed": 50
+      },
+      "rates": {},
+      "firstCounterAt": 1798153700340,
+      "firstHistogramAt": 1798153700342,
+      "lastCounterAt": 1798153709577,
+      "lastHistogramAt": 1798153709548,
+      "firstMetricAt": 1798153700340,
+      "lastMetricAt": 1798153709577,
+      "summaries": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 18,
+          "count": 50,
+          "mean": 7.8,
+          "p50": 2,
+          "median": 2,
+          "p75": 13.9,
+          "p90": 16,
+          "p95": 16,
+          "p99": 18,
+          "p999": 18
+        },
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30013.2,
+          "count": 50,
+          "mean": 30004.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      },
+      "histograms": {
+        "socket.connect_time": {
+          "min": 1,
+          "max": 18,
+          "count": 50,
+          "mean": 7.8,
+          "p50": 2,
+          "median": 2,
+          "p75": 13.9,
+          "p90": 16,
+          "p95": 16,
+          "p99": 18,
+          "p999": 18
+        },
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30013.2,
+          "count": 50,
+          "mean": 30004.2,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      }
+    },
+    {
+      "period": "1798153710000",
+      "counters": {
+        "vusers.created_by_name.sit in lobby": 45,
+        "vusers.created": 45,
+        "vusers.failed": 0,
+        "vusers.completed": 50,
+        "socket.connected": 45,
+        "socket.messages_received": 14231
+      },
+      "rates": {},
+      "firstCounterAt": 1798153710340,
+      "firstHistogramAt": 1798153710342,
+      "lastCounterAt": 1798153719561,
+      "lastHistogramAt": 1798153719549,
+      "firstMetricAt": 1798153710340,
+      "lastMetricAt": 1798153719561,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30021.2,
+          "count": 50,
+          "mean": 30005.8,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 18,
+          "count": 45,
+          "mean": 7.3,
+          "p50": 2,
+          "median": 2,
+          "p75": 13.9,
+          "p90": 15,
+          "p95": 15,
+          "p99": 16,
+          "p999": 16
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30021.2,
+          "count": 50,
+          "mean": 30005.8,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        },
+        "socket.connect_time": {
+          "min": 1,
+          "max": 18,
+          "count": 45,
+          "mean": 7.3,
+          "p50": 2,
+          "median": 2,
+          "p75": 13.9,
+          "p90": 15,
+          "p95": 15,
+          "p99": 16,
+          "p999": 16
+        }
+      }
+    },
+    {
+      "period": "1798153720000",
+      "counters": {
+        "socket.messages_received": 5989,
+        "vusers.failed": 0,
+        "vusers.completed": 50
+      },
+      "rates": {},
+      "firstCounterAt": 1798153720345,
+      "firstHistogramAt": 1798153720357,
+      "lastCounterAt": 1798153729557,
+      "lastHistogramAt": 1798153729548,
+      "firstMetricAt": 1798153720345,
+      "lastMetricAt": 1798153729557,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30018.9,
+          "count": 50,
+          "mean": 30007.7,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.8,
+          "max": 30018.9,
+          "count": 50,
+          "mean": 30007.7,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      }
+    },
+    {
+      "period": "1798153730000",
+      "counters": {
+        "vusers.failed": 0,
+        "vusers.completed": 50,
+        "socket.messages_received": 3491
+      },
+      "rates": {},
+      "firstCounterAt": 1798153730343,
+      "firstHistogramAt": 1798153730343,
+      "lastCounterAt": 1798153739552,
+      "lastHistogramAt": 1798153739549,
+      "firstMetricAt": 1798153730343,
+      "lastMetricAt": 1798153739552,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30001.9,
+          "max": 30019.5,
+          "count": 50,
+          "mean": 30009.5,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30001.9,
+          "max": 30019.5,
+          "count": 50,
+          "mean": 30009.5,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      }
+    },
+    {
+      "period": "1798153740000",
+      "counters": {
+        "vusers.failed": 0,
+        "vusers.completed": 45,
+        "socket.messages_received": 999
+      },
+      "rates": {},
+      "firstCounterAt": 1798153740343,
+      "firstHistogramAt": 1798153740343,
+      "lastCounterAt": 1798153748564,
+      "lastHistogramAt": 1798153748564,
+      "firstMetricAt": 1798153740343,
+      "lastMetricAt": 1798153748564,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 30002.3,
+          "max": 30019.2,
+          "count": 45,
+          "mean": 30009.4,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 30002.3,
+          "max": 30019.2,
+          "count": 45,
+          "mean": 30009.4,
+          "p50": 30040.3,
+          "median": 30040.3,
+          "p75": 30040.3,
+          "p90": 30040.3,
+          "p95": 30040.3,
+          "p99": 30040.3,
+          "p999": 30040.3
+        }
+      }
+    }
+  ]
+}

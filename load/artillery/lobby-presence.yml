@@ -1,0 +1,40 @@
+# LOBBY PRESENCE: many players sitting in the lobby at once.
+#
+# Each virtual user opens an authenticated socket, announces itself with
+# `user-connected`, idles like a player scrolling the lobby, then leaves.
+# What's under test is the server's fan-out: every connect (and every
+# disconnect, after a grace timeout) broadcasts the *whole* online list to
+# *everyone* online. Work per event grows with players online, so total work
+# grows with (players online)². Watch `socket.messages_received` climb much
+# faster than `socket.connected`, and the server's CPU as concurrency rises.
+#
+#   npm run art:lobby          (from load/, with `npm run stack` running)
+#
+# Concurrency ≈ arrival rate × time each user stays (~30 s). Peak 5 arrivals/s
+# → ~150 sockets online: enough to see the curve, light for this machine.
+
+config:
+  target: "http://localhost:4200"
+  processor: "./socket-steps.cjs"
+  phases:
+    - name: warm up
+      duration: 30
+      arrivalRate: 1
+    - name: ramp
+      duration: 30
+      arrivalRate: 1
+      rampTo: 5
+    - name: peak
+      duration: 60
+      arrivalRate: 5
+  ensure:
+    conditions:
+      - expression: "vusers.failed == 0"
+      - expression: "socket.connect_time.p95 < 200"
+
+scenarios:
+  - name: sit in lobby
+    flow:
+      - function: connectAsGuest
+      - think: 30
+      - function: disconnect

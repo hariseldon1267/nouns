@@ -1,0 +1,219 @@
+{
+    "metrics": {
+        "iterations": {
+            "count": 8,
+            "rate": 0.25340927632905436
+        },
+        "group_duration": {
+            "min": 1.422026,
+            "med": 2.4072375,
+            "max": 4.990197,
+            "p(90)": 3.8439925,
+            "p(95)": 4.294704699999999,
+            "avg": 2.684736833333334
+        },
+        "http_req_connecting": {
+            "p(95)": 0,
+            "avg": 0.0049684285714285716,
+            "min": 0,
+            "med": 0,
+            "max": 0.105098,
+            "p(90)": 0
+        },
+        "vus_max": {
+            "value": 1,
+            "min": 1,
+            "max": 1
+        },
+        "checks": {
+            "passes": 42,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "data_received": {
+            "count": 19062,
+            "rate": 603.8109531730543
+        },
+        "http_reqs": {
+            "count": 42,
+            "rate": 1.3303987007275353
+        },
+        "http_req_receiving": {
+            "p(90)": 0.06400469999999998,
+            "p(95)": 0.07238724999999999,
+            "avg": 0.04046835714285712,
+            "min": 0.014127,
+            "med": 0.0417285,
+            "max": 0.096362
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 1
+        },
+        "http_req_duration": {
+            "max": 53.114614,
+            "p(90)": 3.6792675,
+            "p(95)": 4.743605949999996,
+            "avg": 3.728310619047618,
+            "min": 0.239773,
+            "med": 1.1580080000000001,
+            "thresholds": {
+                "p(95)<200": false
+            }
+        },
+        "data_sent": {
+            "count": 11559,
+            "rate": 366.1447281359424
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_sending": {
+            "max": 0.088658,
+            "p(90)": 0.04272739999999998,
+            "p(95)": 0.05647664999999998,
+            "avg": 0.017790833333333336,
+            "min": 0.004038,
+            "med": 0.009874
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(90)": 3.6792675,
+            "p(95)": 4.743605949999996,
+            "avg": 3.728310619047618,
+            "min": 0.239773,
+            "med": 1.1580080000000001,
+            "max": 53.114614
+        },
+        "http_req_blocked": {
+            "min": 0.001573,
+            "med": 0.0028,
+            "max": 0.257205,
+            "p(90)": 0.0053308999999999995,
+            "p(95)": 0.013892249999999965,
+            "avg": 0.012863809523809526
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 42,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_req_waiting": {
+            "avg": 3.67005142857143,
+            "min": 0.220647,
+            "med": 1.1110945,
+            "max": 52.961595,
+            "p(90)": 3.5830933,
+            "p(95)": 4.644519499999995
+        },
+        "iteration_duration": {
+            "p(90)": 5101.106690500001,
+            "p(95)": 5201.664037250001,
+            "avg": 3939.431765625,
+            "min": 2816.057241,
+            "med": 3855.4772985,
+            "max": 5302.221384
+        }
+    },
+    "setup_data": {
+        "users": [
+            {
+                "email": "smoke_5dqg_0@load.test",
+                "userName": "smoke_5dqg_0"
+            }
+        ]
+    },
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {
+            "lobby": {
+                "path": "::lobby",
+                "id": "0a6a6991f469234879cb23edae6e1b0d",
+                "groups": {},
+                "checks": {
+                    "currentUserData: 200": {
+                        "name": "currentUserData: 200",
+                        "path": "::lobby::currentUserData: 200",
+                        "id": "eed39d9c2ac461108cd77dbb677fba37",
+                        "passes": 8,
+                        "fails": 0
+                    },
+                    "getOnlineUsers: 200": {
+                        "name": "getOnlineUsers: 200",
+                        "path": "::lobby::getOnlineUsers: 200",
+                        "id": "ee8ab430c7d6877faea32b4869f7ec27",
+                        "passes": 8,
+                        "fails": 0
+                    },
+                    "getCurrentGameState: 404 (no game)": {
+                        "name": "getCurrentGameState: 404 (no game)",
+                        "path": "::lobby::getCurrentGameState: 404 (no game)",
+                        "id": "5bbafced383a0cc7495d12fa27057bcc",
+                        "passes": 8,
+                        "fails": 0
+                    }
+                },
+                "name": "lobby"
+            },
+            "word lookup": {
+                "id": "a24fee87dda4858cfb79e7bb9db781be",
+                "groups": {},
+                "checks": {
+                    "word lookup: 200": {
+                        "name": "word lookup: 200",
+                        "path": "::word lookup::word lookup: 200",
+                        "id": "6d1c638eaf43ee3199e7cdb504f17e54",
+                        "passes": 8,
+                        "fails": 0
+                    }
+                },
+                "name": "word lookup",
+                "path": "::word lookup"
+            },
+            "token refresh": {
+                "name": "token refresh",
+                "path": "::token refresh",
+                "id": "ab758355dabacc03d6d4a321d26955f1",
+                "groups": {},
+                "checks": {
+                    "refresh: 200": {
+                        "path": "::token refresh::refresh: 200",
+                        "id": "2a84358081eda890c8858b7e39fbd0c9",
+                        "passes": 8,
+                        "fails": 0,
+                        "name": "refresh: 200"
+                    }
+                }
+            }
+        },
+        "checks": {
+            "login: status 200": {
+                "passes": 1,
+                "fails": 0,
+                "name": "login: status 200",
+                "path": "::login: status 200",
+                "id": "4d9cb0041884c26a6b714904c7aba027"
+            },
+            "login: got access token": {
+                "name": "login: got access token",
+                "path": "::login: got access token",
+                "id": "6fd5e1f0255da498946069b4bb74b826",
+                "passes": 1,
+                "fails": 0
+            }
+        },
+        "name": ""
+    }
+}

@@ -1,0 +1,243 @@
+{
+    "metrics": {
+        "vus_max": {
+            "value": 60,
+            "min": 20,
+            "max": 60
+        },
+        "http_req_duration": {
+            "avg": 327.63498402730715,
+            "min": 38.359928,
+            "med": 510.79382999999996,
+            "max": 582.433609,
+            "p(90)": 572.5889167,
+            "p(95)": 573.82801225
+        },
+        "http_req_tls_handshaking": {
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0
+        },
+        "checks": {
+            "passes": 28506,
+            "fails": 0,
+            "value": 1
+        },
+        "iterations": {
+            "rate": 69.97944808726145,
+            "count": 9502
+        },
+        "http_req_connecting": {
+            "min": 0,
+            "med": 0,
+            "max": 9.364294,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.001779609955891619
+        },
+        "vus": {
+            "value": 0,
+            "min": 0,
+            "max": 60
+        },
+        "data_received": {
+            "count": 8530844,
+            "rate": 62827.16847385032
+        },
+        "http_reqs": {
+            "count": 9522,
+            "rate": 70.12674223183576
+        },
+        "iteration_duration": {
+            "max": 582.666338,
+            "p(90)": 572.7356974,
+            "p(95)": 573.9704045999999,
+            "avg": 328.3920602614198,
+            "min": 38.534548,
+            "med": 516.0081385
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 9522,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_blocked": {
+            "max": 9.408828,
+            "p(90)": 0.004238,
+            "p(95)": 0.004739,
+            "avg": 0.005100044738500344,
+            "min": 0.001072,
+            "med": 0.002845
+        },
+        "http_req_waiting": {
+            "p(90)": 572.5463493999999,
+            "p(95)": 573.78104765,
+            "avg": 327.5845444988439,
+            "min": 38.304645,
+            "med": 510.747468,
+            "max": 582.354821
+        },
+        "http_req_duration{name:POST /login}": {
+            "avg": 328.2425282658408,
+            "min": 38.382771,
+            "med": 515.808479,
+            "max": 582.433609,
+            "p(90)": 572.5906687,
+            "p(95)": 573.8290343,
+            "thresholds": {
+                "p(95)<500": true
+            }
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 510.79382999999996,
+            "max": 582.433609,
+            "p(90)": 572.5889167,
+            "p(95)": 573.82801225,
+            "avg": 327.63498402730715,
+            "min": 38.359928
+        },
+        "http_req_sending": {
+            "max": 0.150775,
+            "p(90)": 0.0174229,
+            "p(95)": 0.019446,
+            "avg": 0.012380187775677303,
+            "min": 0.005801,
+            "med": 0.011221
+        },
+        "http_req_receiving": {
+            "p(95)": 0.059431549999999986,
+            "avg": 0.038059340684730235,
+            "min": 0.01586,
+            "med": 0.0353015,
+            "max": 0.33931,
+            "p(90)": 0.053501
+        },
+        "dropped_iterations": {
+            "count": 1837,
+            "rate": 13.52896717915168
+        },
+        "data_sent": {
+            "count": 1795717,
+            "rate": 13224.92997062859
+        }
+    },
+    "setup_data": {
+        "users": [
+            {
+                "email": "stress_x54q_0@load.test",
+                "userName": "stress_x54q_0"
+            },
+            {
+                "userName": "stress_x54q_1",
+                "email": "stress_x54q_1@load.test"
+            },
+            {
+                "email": "stress_x54q_2@load.test",
+                "userName": "stress_x54q_2"
+            },
+            {
+                "userName": "stress_x54q_3",
+                "email": "stress_x54q_3@load.test"
+            },
+            {
+                "email": "stress_x54q_4@load.test",
+                "userName": "stress_x54q_4"
+            },
+            {
+                "email": "stress_x54q_5@load.test",
+                "userName": "stress_x54q_5"
+            },
+            {
+                "email": "stress_x54q_6@load.test",
+                "userName": "stress_x54q_6"
+            },
+            {
+                "userName": "stress_x54q_7",
+                "email": "stress_x54q_7@load.test"
+            },
+            {
+                "email": "stress_x54q_8@load.test",
+                "userName": "stress_x54q_8"
+            },
+            {
+                "email": "stress_x54q_9@load.test",
+                "userName": "stress_x54q_9"
+            },
+            {
+                "email": "stress_x54q_10@load.test",
+                "userName": "stress_x54q_10"
+            },
+            {
+                "email": "stress_x54q_11@load.test",
+                "userName": "stress_x54q_11"
+            },
+            {
+                "email": "stress_x54q_12@load.test",
+                "userName": "stress_x54q_12"
+            },
+            {
+                "email": "stress_x54q_13@load.test",
+                "userName": "stress_x54q_13"
+            },
+            {
+                "email": "stress_x54q_14@load.test",
+                "userName": "stress_x54q_14"
+            },
+            {
+                "email": "stress_x54q_15@load.test",
+                "userName": "stress_x54q_15"
+            },
+            {
+                "email": "stress_x54q_16@load.test",
+                "userName": "stress_x54q_16"
+            },
+            {
+                "email": "stress_x54q_17@load.test",
+                "userName": "stress_x54q_17"
+            },
+            {
+                "email": "stress_x54q_18@load.test",
+                "userName": "stress_x54q_18"
+            },
+            {
+                "email": "stress_x54q_19@load.test",
+                "userName": "stress_x54q_19"
+            }
+        ]
+    },
+    "root_group": {
+        "checks": {
+            "login: status 200": {
+                "fails": 0,
+                "name": "login: status 200",
+                "path": "::login: status 200",
+                "id": "4d9cb0041884c26a6b714904c7aba027",
+                "passes": 9502
+            },
+            "login: got access token": {
+                "name": "login: got access token",
+                "path": "::login: got access token",
+                "id": "6fd5e1f0255da498946069b4bb74b826",
+                "passes": 9502,
+                "fails": 0
+            },
+            "logged in": {
+                "path": "::logged in",
+                "id": "51db191fca8565c4f42cbd526a882733",
+                "passes": 9502,
+                "fails": 0,
+                "name": "logged in"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    }
+}

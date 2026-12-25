@@ -1,0 +1,17 @@
+{
+  "name": "wordy-load-tests",
+  "private": true,
+  "description": "Load tests for the Wordy backend (k6 for HTTP, Artillery for Socket.io). See README.md.",
+  "scripts": {
+    "stack": "cd .. && E2E_PORT=4200 E2E_SKIP_WEB_BUILD=1 LOG_LEVEL=warn node e2e/stack/start-stack.mts",
+    "k6:smoke": "node run.mjs k6 smoke",
+    "k6:load": "node run.mjs k6 load",
+    "k6:stress-login": "node run.mjs k6 stress-login",
+    "art:match": "node run.mjs art match",
+    "art:lobby": "node run.mjs art lobby"
+  },
+  "devDependencies": {
+    "artillery": "^2.0.34",
+    "socket.io-client": "^4.8.4"
+  }
+}

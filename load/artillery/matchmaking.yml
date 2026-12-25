@@ -1,0 +1,45 @@
+# MATCHMAKING: players queue up, get paired, both ready up, game starts, one quits.
+#
+# Exercises the game lifecycle over sockets: queue → pre-game → game-start →
+# forfeit (which ends the game and recalculates ratings). Pairing needs two
+# virtual users in the queue at once, so arrivals must overlap: at ≥2 arrivals/s
+# a partner shows up well inside the 15 s event timeout.
+#
+# Custom metrics (from artillery/socket-steps.cjs):
+#   socket.connect_time        handshake + auth until `connect`
+#   match.wait_for_opponent    find-match → pre-game (mostly waiting for a partner)
+#   match.wait_for_game_start  player-ready → game-start (both must be ready)
+#
+#   npm run art:match          (from load/, with `npm run stack` running)
+
+config:
+  target: "http://localhost:4200"
+  processor: "./socket-steps.cjs"
+  phases:
+    - name: warm up
+      duration: 20
+      arrivalRate: 2
+    - name: ramp
+      duration: 40
+      arrivalRate: 2
+      rampTo: 10
+    - name: peak
+      duration: 60
+      arrivalRate: 10
+  ensure:
+    conditions:
+      - expression: "vusers.failed == 0"
+      - expression: "socket.connect_time.p95 < 200"
+      - expression: "match.wait_for_game_start.p95 < 2000"
+
+scenarios:
+  - name: play a matchmade game
+    flow:
+      - function: connectAsGuest
+      - function: findMatch
+      - think: 1 # reading the opponent's name
+      - function: readyUp
+      - think: 5 # "playing"
+      - function: quitGame
+      - think: 1
+      - function: disconnect
