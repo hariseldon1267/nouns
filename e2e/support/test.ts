@@ -3,6 +3,7 @@ import { test as base, expect, type BrowserContext } from "@playwright/test"
 import { API_URL } from "../env"
 import { TestApi } from "./api"
 import { takeCspViolations, watchCsp } from "./csp"
+import { stopAllDeployed } from "./deploy"
 import { Player } from "./player"
 import { Visitor } from "./visitor"
 
@@ -28,9 +29,20 @@ export interface Players {
 interface Fixtures {
   api: TestApi
   players: Players
+  // Not used by specs: stops backends a test started with deployFreshBackend()
+  // and left running (a timed-out test never reaches its `finally`).
+  stopDeployedBackends: void
 }
 
 export const test = base.extend<Fixtures>({
+  stopDeployedBackends: [
+    async ({}, use) => {
+      await use()
+      await stopAllDeployed()
+    },
+    { auto: true }
+  ],
+
   api: async ({ playwright }, use) => {
     const request = await playwright.request.newContext({ baseURL: API_URL })
     await use(new TestApi(request))

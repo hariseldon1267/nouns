@@ -20,7 +20,30 @@ export const canDeploy = !EXTERNAL_STACK && existsSync(STACK_INFO)
 
 export interface DeployedBackend {
   url: string
+  port: number
+  // SIGTERM, as a deploy does: the backend saves its running games and
+  // closes its sockets. Resolves once the process has exited.
   stop(): Promise<void>
+}
+
+// Every backend started here that hasn't stopped yet. A spec stops its own in
+// a `finally`, but a test that times out is abandoned and its `finally` never
+// runs; the fixtures stop what's left (stopAllDeployed, support/test.ts), and
+// a worker that exits kills them.
+const running = new Set<ChildProcess>()
+process.on("exit", () => running.forEach((child) => child.kill("SIGKILL")))
+
+export async function stopAllDeployed(): Promise<void> {
+  await Promise.all(
+    [...running].map(
+      (child) =>
+        new Promise<void>((resolve) => {
+          if (child.exitCode !== null) return resolve()
+          child.once("exit", () => resolve())
+          child.kill("SIGTERM")
+        })
+    )
+  )
 }
 
 // A port nobody listens on, from the OS. Not a fixed one: with two workers (or
@@ -37,8 +60,11 @@ function freePort(): Promise<number> {
   })
 }
 
-export async function deployFreshBackend(): Promise<DeployedBackend> {
-  const port = await freePort()
+// `port`: start on this port instead of a free one, e.g. a backend that was
+// just stopped, so pages still open on it reconnect to the new process by
+// themselves (a restart, as the browser sees it).
+export async function deployFreshBackend({ port: wanted }: { port?: number } = {}): Promise<DeployedBackend> {
+  const port = wanted ?? (await freePort())
   const { backendDir, env } = JSON.parse(readFileSync(STACK_INFO, "utf8")) as {
     backendDir: string
     env: Record<string, string>
@@ -48,6 +74,8 @@ export async function deployFreshBackend(): Promise<DeployedBackend> {
     stdio: "ignore",
     env: { ...process.env, ...env, PORT: String(port) }
   })
+  running.add(child)
+  child.once("exit", () => running.delete(child))
   const url = `http://localhost:${port}`
   const stop = () =>
     new Promise<void>((resolve) => {
@@ -61,7 +89,7 @@ export async function deployFreshBackend(): Promise<DeployedBackend> {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`fresh backend exited (code ${child.exitCode})`)
     try {
-      if ((await fetch(`${url}/login`)).ok) return { url, stop }
+      if ((await fetch(`${url}/login`)).ok) return { url, port, stop }
     } catch {
       // not listening yet
     }

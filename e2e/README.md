@@ -346,6 +346,16 @@ timer would expire the turn and save over the new backend's state. Every player
 of the game must then move to the new backend. Example: "Mid-game, a deploy
 leaves the game playable" in `specs/reconnect.spec.ts`.
 
+A **real restart** without reloading: play on a backend of your own
+(`deployFreshBackend()`, pages opened on its URL, `api.onBackend(url)` for the
+test-only routes), `stop()` it (SIGTERM: it saves its games and closes the
+sockets), then `deployFreshBackend({ port })` on the same port. The open pages
+reconnect by themselves; wait for that with `Traffic.expectSocketEventSince`
+(the server re-sends the board) before playing on. Example: "Mid-game, a
+backend restart is invisible" in `specs/reconnect.spec.ts`. A backend a test
+leaves running (a timed-out test never reaches its `finally`) is stopped by an
+automatic fixture (`stopDeployedBackends` in `support/test.ts`).
+
 ## Test-only backend endpoints (`/api/test/*`)
 
 The backend exposes a small `testRouter` (in `backend/src/server.ts`). It is

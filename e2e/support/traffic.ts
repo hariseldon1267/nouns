@@ -42,6 +42,24 @@ export class Traffic {
     expect(await this.firstContaining(text), `a message containing "${text}"`).toBeDefined()
   }
 
+  // Where the recording stands now; pass it to expectSocketEventSince.
+  mark(): number {
+    return this.messages.length
+  }
+
+  // The page received Socket.io event `event` after `mark` (waits for it).
+  async expectSocketEventSince(mark: number, event: string) {
+    await expect
+      .poll(
+        async () => {
+          await Promise.all(this.pendingBodies)
+          return this.messages.slice(mark).some((message) => message.includes(`"${event}"`))
+        },
+        { message: `a "${event}" event` }
+      )
+      .toBe(true)
+  }
+
   // On failure, reports the offending message itself.
   async expectNeverReceived(text: string) {
     expect(await this.firstContaining(text), `a message containing "${text}"`).toBeUndefined()

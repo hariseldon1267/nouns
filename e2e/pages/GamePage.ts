@@ -213,6 +213,14 @@ export class GamePage {
     return minutes * 60 + seconds
   }
 
+  // Waits until the turn clock is down to `seconds` or less (`timeout`: how
+  // long that may take, in ms; the clock runs in real time).
+  async expectSecondsLeftAtMost(seconds: number, { timeout }: { timeout: number }) {
+    await expect
+      .poll(() => this.secondsLeft(), { message: `turn clock at ${seconds}s or less`, timeout })
+      .toBeLessThanOrEqual(seconds)
+  }
+
   // The turn clock shows m:ss and is counting down (its text changes within a
   // couple of ticks).
   async expectTimerRunning() {

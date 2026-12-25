@@ -51,7 +51,17 @@ async function ok<T = unknown>(res: Awaited<ReturnType<APIRequestContext["get"]>
 // (enabled in the e2e stack). Used to arrange state that would be slow or flaky to
 // reach through the UI — never to perform the behaviour a spec is verifying.
 export class TestApi {
-  constructor(private readonly request: APIRequestContext) {}
+  // `baseUrl`: the backend to talk to; the stack's by default, a second
+  // backend's (deployFreshBackend) with `onBackend`.
+  constructor(
+    private readonly request: APIRequestContext,
+    private readonly baseUrl: string = API_URL
+  ) {}
+
+  // The same client, pointed at another backend on the stack's database.
+  onBackend(url: string): TestApi {
+    return new TestApi(this.request, url)
+  }
 
   // Creates a user directly in the database.
   async seedUser(label: string, opts: { rating?: number; admin?: boolean } = {}): Promise<TestUser> {
@@ -64,7 +74,7 @@ export class TestApi {
     }
     const role = opts.admin ? "admin" : "user"
     const body = await ok<{ userId: string }>(
-      await this.request.post(`${API_URL}/api/test/seedUser`, { data: { ...user, role } }),
+      await this.request.post(`${this.baseUrl}/api/test/seedUser`, { data: { ...user, role } }),
       "seedUser"
     )
     return { ...user, id: String(body.userId) }
@@ -76,7 +86,7 @@ export class TestApi {
     const userName = uniqueName(label)
     const data = { email: `${userName}@e2e.test`, userName, password: DEFAULT_PASSWORD }
     const body = await ok<{ user?: { _id?: string; id?: string } }>(
-      await context.request.post(`${API_URL}/register`, { data }),
+      await context.request.post(`${this.baseUrl}/register`, { data }),
       `register ${userName}`
     )
     return { ...data, id: String(body.user?._id ?? body.user?.id), rating: DEFAULT_RATING }
@@ -87,7 +97,7 @@ export class TestApi {
   // sets lands in the browser, exactly as after a login through the UI.
   async signIn(context: BrowserContext, user: TestUser): Promise<void> {
     await ok(
-      await context.request.post(`${API_URL}/login`, { data: { email: user.email, password: user.password } }),
+      await context.request.post(`${this.baseUrl}/login`, { data: { email: user.email, password: user.password } }),
       `login ${user.email}`
     )
   }
@@ -96,10 +106,10 @@ export class TestApi {
   // returned as raw text so specs can check exactly what was sent.
   async onlineUsersAs(user: TestUser): Promise<string> {
     const login = await ok<{ accessToken: string }>(
-      await this.request.post(`${API_URL}/login`, { data: { email: user.email, password: user.password } }),
+      await this.request.post(`${this.baseUrl}/login`, { data: { email: user.email, password: user.password } }),
       `login ${user.email}`
     )
-    const res = await this.request.get(`${API_URL}/api/getOnlineUsers`, {
+    const res = await this.request.get(`${this.baseUrl}/api/getOnlineUsers`, {
       headers: { Authorization: `Bearer ${login.accessToken}` }
     })
     if (!res.ok()) throw new Error(`getOnlineUsers failed: ${res.status()} ${await res.text()}`)
@@ -107,7 +117,7 @@ export class TestApi {
   }
 
   async games(): Promise<LiveGames> {
-    return ok(await this.request.get(`${API_URL}/api/test/games`), "list games")
+    return ok(await this.request.get(`${this.baseUrl}/api/test/games`), "list games")
   }
 
   // Id of the live game `user` is playing in.
@@ -134,14 +144,14 @@ export class TestApi {
       ...(history.startingWord ? { startingWord: history.startingWord } : {})
     }
     await ok(
-      await this.request.post(`${API_URL}/api/test/updateGameState`, { data: { gameId, gameState } }),
+      await this.request.post(`${this.baseUrl}/api/test/updateGameState`, { data: { gameId, gameState } }),
       "updateGameState"
     )
   }
 
   // Expires the current turn immediately — a missed turn without the 90s wait.
   async expireTurn(gameId: string) {
-    await ok(await this.request.post(`${API_URL}/api/test/expireTurn`, { data: { gameId } }), "expireTurn")
+    await ok(await this.request.post(`${this.baseUrl}/api/test/expireTurn`, { data: { gameId } }), "expireTurn")
   }
 
   // Makes the stack's backend let go of one game the way a shutdown does
@@ -149,13 +159,13 @@ export class TestApi {
   // players to deployFreshBackend(). Without it the stack's backend, which keeps
   // running for the other tests, would expire the turn and save over the game.
   async releaseGame(gameId: string) {
-    await ok(await this.request.post(`${API_URL}/api/test/releaseGame`, { data: { gameId } }), "releaseGame")
+    await ok(await this.request.post(`${this.baseUrl}/api/test/releaseGame`, { data: { gameId } }), "releaseGame")
   }
 
   // User ids waiting in the Find Match queue, oldest first.
   async matchmakingQueue(): Promise<string[]> {
     const body = await ok<{ queue: string[] }>(
-      await this.request.get(`${API_URL}/api/test/matchmaking`),
+      await this.request.get(`${this.baseUrl}/api/test/matchmaking`),
       "matchmaking queue"
     )
     return body.queue

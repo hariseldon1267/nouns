@@ -3,10 +3,19 @@ import { canDeploy, deployFreshBackend } from "../support/deploy"
 import { elo } from "../support/elo"
 import { loadScriptedBoard, openLobbies, startGameByInvite } from "../support/flows"
 import { expect, test } from "../support/test"
+import { Traffic } from "../support/traffic"
 
 // A reload drops the socket and rebuilds the app from scratch, so the player
 // has to be restored from the server: the same screen, board, scores and turn,
 // with the opponent unaffected and the game still playable.
+
+// The turn clock shows whole seconds, so two readings can differ by one more
+// second than the time between them.
+const DISPLAY_ROUNDING_S = 1
+// How far into Bob's turn the restart happens. More than a restart takes, so
+// a turn clock that started over would show more time than it should.
+const RESTART_INTO_TURN_S = 5
+const TURN_S = 90
 
 const AFTER_CAT = { player1: SCRIPTED_SCORES.player1 + CAT.word.length, player2: SCRIPTED_SCORES.player2 }
 
@@ -198,6 +207,79 @@ test.describe("Reloading the page", () => {
       })
     } finally {
       await deployed.stop()
+    }
+  })
+
+  // A real restart, as the open app sees it: the backend gets SIGTERM (saves
+  // its games, closes the sockets) and a new process starts on the same port.
+  // Nobody reloads: the app's socket reconnects by itself and the server puts
+  // it back in the game (it re-sends the board, which the spec waits for). The game is played on a backend of its own, since
+  // the stack's backend serves the other tests and can't be restarted.
+  test("Mid-game, a backend restart is invisible: no reload, the game goes on", async ({ players, api }) => {
+    test.skip(!canDeploy, "needs the stack Playwright boots (not E2E_BASE_URL servers)")
+    const alice = await players.create("alice")
+    const bob = await players.create("bob")
+    const rating = elo(alice.user.rating, bob.user.rating)
+    const traffic = [new Traffic(alice.page), new Traffic(bob.page)]
+
+    let backend = await test.step("A backend of their own starts on the stack's database", () => deployFreshBackend())
+
+    try {
+      await test.step("Alice and Bob open it, start a game and Alice plays CAT", async () => {
+        for (const player of [alice, bob]) {
+          await player.page.goto(`${backend.url}/`)
+          await expect(player.lobby.connectionStatus).toHaveText("Connected")
+        }
+        await startGameByInvite(alice, bob)
+        await loadScriptedBoard(api.onBackend(backend.url), alice, bob)
+        await alice.game.playWord(CAT)
+        await bob.game.expectTurn("mine")
+      })
+
+      // Marks both pages: a reload or navigation would wipe the mark.
+      const markPages = () =>
+        Promise.all([alice, bob].map((p) => p.page.evaluate(() => Object.assign(window, { notReloaded: true }))))
+      const pagesStillMarked = () =>
+        Promise.all([alice, bob].map((p) => p.page.evaluate(() => "notReloaded" in window)))
+
+      const clock = await test.step("The backend gets SIGTERM and a new process starts on the same port", async () => {
+        await markPages()
+        await bob.game.expectSecondsLeftAtMost(TURN_S - RESTART_INTO_TURN_S, {
+          timeout: 2 * RESTART_INTO_TURN_S * 1000
+        })
+        const shown = { seconds: await bob.game.secondsLeft(), at: Date.now() }
+        const marks = traffic.map((t) => t.mark())
+        await backend.stop()
+        backend = await deployFreshBackend({ port: backend.port })
+        // Both sockets reconnected by themselves and the server sent each the
+        // board again (it does on user-connected for a player in a game).
+        await Promise.all(traffic.map((t, i) => t.expectSocketEventSince(marks[i], "game-state-update")))
+        return shown
+      })
+
+      await test.step("Bob is still on the board, with the scores, his turn and the time left", async () => {
+        await bob.game.expectCell(CAT.place.cell, CAT.place.letter)
+        await bob.game.expectScores(AFTER_CAT)
+        await bob.game.expectTurn("mine")
+        await bob.game.expectTimerRunning()
+        // The turn clock went on from where it was, it didn't restart: it lost
+        // at least the time the restart took (give or take the display's
+        // rounding to whole seconds).
+        const elapsed = Math.floor((Date.now() - clock.at) / 1000)
+        expect(await bob.game.secondsLeft()).toBeLessThanOrEqual(clock.seconds - elapsed + DISPLAY_ROUNDING_S)
+      })
+
+      await test.step("Bob plays DOG on the new process and the game ends normally, ratings included", async () => {
+        await bob.game.playWord(DOG)
+        await alice.end.expectOutcome({ result: "win", ratingChange: rating.winner })
+        await bob.end.expectOutcome({ result: "lose", ratingChange: rating.loser })
+      })
+
+      await test.step("Neither page was reloaded", async () => {
+        expect(await pagesStillMarked()).toEqual([true, true])
+      })
+    } finally {
+      await backend.stop()
     }
   })
 })
