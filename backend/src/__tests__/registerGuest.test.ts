@@ -1,19 +1,25 @@
 /**
  * POST /register-guest: a guest turns into a registered account.
  *
- * - Stats are carried over only for the guest proven by the request's guest
- *   token. Guest ids are public (the online list shows them), so a body naming
- *   someone else's guest id must not get their stats.
- * - The old guest id is handed to the socket layer (onGuestConverted) so it
- *   leaves the online list at once, with or without keeping stats.
+ * - The guest is the one proven by the request's guest access token. Guest ids
+ *   are public (the online list shows them), so an id in the body proves
+ *   nothing and is ignored.
+ * - The stats come from the server's record of that guest, never from the
+ *   client; `keepStats: false` starts the account fresh.
+ * - The guest ends: their sessions are revoked, their record deleted, and the
+ *   socket layer takes the id offline at once (onGuestEnded).
  *
- * Calls the route handler directly with mock req/res; no server or database.
+ * Calls the route handler directly with mock req/res; the Guest model is an
+ * in-memory fake, the refresh-token service is mocked.
  */
 
 import GuestManager from '../GuestManager';
-import { issueGuestToken } from '../auth/tokens';
+import { issueAccessToken } from '../auth/tokens';
 import { createAuthRouter } from '../routes/auth';
+import { revokeAllForUser } from '../auth/refreshTokenService';
+import { clearGuests, seedGuest, storedGuest } from './helpers/fakeGuestModel';
 
+jest.mock('../../models/Guest', () => require('./helpers/fakeGuestModel').fakeGuestModule);
 jest.mock('../../models/User', () => {
   const User: any = jest.fn().mockImplementation((data: any) => ({
     ...data,
@@ -27,7 +33,8 @@ jest.mock('../../models/User', () => {
 jest.mock('../auth/refreshTokenService', () => ({
   issueRefreshToken: jest.fn().mockResolvedValue('refresh-token'),
   rotateRefreshToken: jest.fn(),
-  revokeRefreshToken: jest.fn()
+  revokeRefreshToken: jest.fn(),
+  revokeAllForUser: jest.fn()
 }));
 jest.mock('../utils', () => ({ getCountryFromRequest: jest.fn().mockReturnValue(null) }));
 
@@ -37,74 +44,86 @@ const GUEST = 'guest-11111111-aaaa';
 const OTHER_GUEST = 'guest-22222222-bbbb';
 const EARNED = { rating: 1016, wins: 1, losses: 0, draws: 0 };
 
+const guestToken = (id: string) => issueAccessToken({ sub: id, role: 'user', guest: true });
+
 function setup() {
   const guestManager = new GuestManager();
   guestManager.stopCleanup();
-  for (const id of [GUEST, OTHER_GUEST]) {
-    guestManager.setRating(id, EARNED.rating);
-    guestManager.setStats(id, { wins: EARNED.wins, losses: EARNED.losses, draws: EARNED.draws });
-  }
-  const onGuestConverted = jest.fn();
-  const router = createAuthRouter(guestManager, onGuestConverted);
+  seedGuest(GUEST, EARNED);
+  seedGuest(OTHER_GUEST, EARNED);
+  const onGuestEnded = jest.fn();
+  const router = createAuthRouter(guestManager, onGuestEnded);
   const layer = (router as any).stack.find((l: any) => l.route?.path === '/register-guest');
   const handler = layer.route.stack[0].handle;
 
-  async function register(opts: { token?: string; guestStats?: any }) {
+  async function register(opts: { token?: string; body?: Record<string, unknown> }) {
     const req: any = {
-      body: { email: 'new@test.com', password: 'password123', userName: 'newname', guestStats: opts.guestStats ?? null },
+      body: { email: 'new@test.com', password: 'password123', userName: 'newname', ...opts.body },
       headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {},
-      get: (name: string) => undefined
+      get: (_name: string) => undefined
     };
     const res: any = { status: jest.fn().mockReturnThis(), send: jest.fn().mockReturnThis(), cookie: jest.fn() };
     await handler(req, res);
     return res;
   }
 
-  return { guestManager, onGuestConverted, register };
+  return { onGuestEnded, register };
 }
 
 const createdUser = () => (User as unknown as jest.Mock).mock.lastCall[0];
 
 describe('POST /register-guest', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    clearGuests();
+    jest.clearAllMocks();
+  });
 
-  it('keeps the stats of the guest who proves it with their token, and takes that guest offline', async () => {
-    const { guestManager, onGuestConverted, register } = setup();
+  it("keeps the stats from the server's record of the guest the token proves, and ends that guest", async () => {
+    const { onGuestEnded, register } = setup();
 
-    const res = await register({ token: issueGuestToken(GUEST), guestStats: { guestId: GUEST, ...EARNED } });
+    const res = await register({ token: guestToken(GUEST) });
 
     expect(res.status).toHaveBeenCalledWith(201);
     expect(createdUser()).toMatchObject(EARNED);
-    expect(onGuestConverted).toHaveBeenCalledWith(GUEST);
-    expect(guestManager.getStats(GUEST)).toEqual({ rating: 1000, wins: 0, losses: 0, draws: 0 });
+    expect(revokeAllForUser).toHaveBeenCalledWith(GUEST);
+    expect(storedGuest(GUEST)).toBeUndefined();
+    expect(onGuestEnded).toHaveBeenCalledWith(GUEST);
   });
 
-  it("starting fresh still takes the guest offline", async () => {
-    const { onGuestConverted, register } = setup();
+  it('ignores stats the client sends: only the server record counts', async () => {
+    const { register } = setup();
 
-    await register({ token: issueGuestToken(GUEST) });
+    await register({ token: guestToken(GUEST), body: { guestStats: { guestId: GUEST, rating: 2400, wins: 99 } } });
 
-    expect(createdUser()).toMatchObject({ rating: 1000, wins: 0 });
-    expect(onGuestConverted).toHaveBeenCalledWith(GUEST);
+    expect(createdUser()).toMatchObject(EARNED);
   });
 
-  it("ignores another guest's id: no stolen stats, and that guest stays online", async () => {
-    const { guestManager, onGuestConverted, register } = setup();
+  it('keepStats: false starts fresh, and still ends the guest', async () => {
+    const { onGuestEnded, register } = setup();
 
-    await register({ token: issueGuestToken(GUEST), guestStats: { guestId: OTHER_GUEST, ...EARNED } });
+    await register({ token: guestToken(GUEST), body: { keepStats: false } });
 
     expect(createdUser()).toMatchObject({ rating: 1000, wins: 0 });
-    expect(onGuestConverted).not.toHaveBeenCalledWith(OTHER_GUEST);
-    expect(guestManager.getStats(OTHER_GUEST)).toMatchObject(EARNED);
+    expect(storedGuest(GUEST)).toBeUndefined();
+    expect(onGuestEnded).toHaveBeenCalledWith(GUEST);
   });
 
-  it('without a guest token, carries nothing over and drops nobody', async () => {
-    const { guestManager, onGuestConverted, register } = setup();
+  it("ignores another guest's id in the body: no stolen stats, and that guest lives on", async () => {
+    const { onGuestEnded, register } = setup();
 
-    await register({ guestStats: { guestId: GUEST, ...EARNED } });
+    await register({ token: guestToken(GUEST), body: { guestStats: { guestId: OTHER_GUEST } } });
+
+    expect(onGuestEnded).not.toHaveBeenCalledWith(OTHER_GUEST);
+    expect(storedGuest(OTHER_GUEST)).toMatchObject(EARNED);
+  });
+
+  it('without a guest token, carries nothing over and ends nobody', async () => {
+    const { onGuestEnded, register } = setup();
+
+    await register({ body: { guestStats: { guestId: GUEST, ...EARNED } } });
 
     expect(createdUser()).toMatchObject({ rating: 1000, wins: 0 });
-    expect(onGuestConverted).not.toHaveBeenCalled();
-    expect(guestManager.getStats(GUEST)).toMatchObject(EARNED);
+    expect(onGuestEnded).not.toHaveBeenCalled();
+    expect(storedGuest(GUEST)).toMatchObject(EARNED);
   });
 });

@@ -6,7 +6,7 @@ import { Server as HTTPServer } from "http"
 import User from "../models/User"
 import Word from "../models/Word"
 import { onlineUsers, games } from "./state"
-import { getRandomWord, getCountryFromRequest } from "./utils"
+import { getRandomWord } from "./utils"
 import { ratingChangesForResult, ratingOutcomes, type GameResult, type RatingOutcomes } from "./elo"
 import TimerManager from "./TimerManager"
 import GuestManager from "./GuestManager"
@@ -90,7 +90,7 @@ class WebSocketManager {
     this.games = games
     this.disconnectTimeouts = new Map()
     this.timerManager = new TimerManager()
-    this.guestManager = new GuestManager()
+    this.guestManager = new GuestManager(() => Array.from(onlineUsers.keys()).filter((id) => id.startsWith("guest-")))
     this.inviteManager = new InviteManager(this.io, this.getUserDetails.bind(this), this.createPreGame.bind(this))
     this.matchmakingManager = new MatchmakingManager(this.createPreGame.bind(this))
     this.setupAuthMiddleware()
@@ -109,9 +109,20 @@ class WebSocketManager {
         next(new Error("unauthorized"))
         return
       }
-      socket.data.userId = String(payload.sub)
+      const userId = String(payload.sub)
+      socket.data.userId = userId
       socket.data.guest = !!payload.guest
-      next()
+      if (!userId.startsWith("guest-")) {
+        next()
+        return
+      }
+      // A guest's record is loaded before the connection is accepted, so every
+      // handler can read it synchronously; a guest whose record is gone (ended,
+      // expired) is refused, and the app starts a new guest.
+      this.guestManager.load(userId).then(
+        (exists) => next(exists ? undefined : new Error("unauthorized")),
+        (error) => next(error instanceof Error ? error : new Error("unauthorized"))
+      )
     })
   }
 
@@ -159,14 +170,11 @@ class WebSocketManager {
     return this.guestManager.getCountry(guestId)
   }
 
-  clearGuestData(guestId: string): void {
-    this.guestManager.clearData(guestId)
-  }
 
-  // A guest who signed up is now a registered user with a new id and is never
-  // coming back as the guest: take the guest id offline at once instead of after
-  // the 10 s reconnect grace, so nobody sees (or invites) a "Guest-…" ghost.
-  dropConvertedGuest(guestId: string): void {
+  // A guest who ended (logged out, or signed up and now has a new id) is never
+  // coming back: take the guest id offline at once instead of after the 10 s
+  // reconnect grace, so nobody sees (or invites) a "Guest-…" ghost.
+  dropEndedGuest(guestId: string): void {
     const timeout = this.disconnectTimeouts.get(guestId)
     if (timeout) {
       clearTimeout(timeout)
@@ -293,12 +301,16 @@ class WebSocketManager {
     }
   }
 
-  private handleUserConnected(socket: Socket, data: any): void {
-    // The token-verified id is the user; any id in the payload (a string, or
-    // { userId }) is ignored.
+  // Synchronous on purpose: a client sends its next event (find-match, an
+  // invite) right after this one, and that must find the user online already.
+  // A guest's record was loaded by the handshake (setupAuthMiddleware).
+  private handleUserConnected(socket: Socket, _data?: unknown): void {
+    // The token-verified id is the user; anything in the payload (an id, a
+    // guest's rating) is ignored: a guest plays at the rating the server holds.
     const userId = actorOf(socket)
     if (!userId) return
-    const guestRating = typeof data === "object" && data !== null ? data.rating : undefined
+    // Dropped from the cache since the handshake (the hourly sweep): reload.
+    if (userId.startsWith("guest-") && !this.guestManager.has(userId)) void this.guestManager.load(userId)
 
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
     onlineUsers.set(userId, socket.id)
@@ -308,27 +320,6 @@ class WebSocketManager {
       clearTimeout(this.disconnectTimeouts.get(userId))
       this.disconnectTimeouts.delete(userId)
       console.log(`Cleared disconnect timeout for user ID ${userId}`)
-    }
-
-    // Guest bookkeeping (guests have no DB record). Reconnect handling below
-    // (invites, matchmaking, game clock) applies to guests and users alike.
-    if (userId.startsWith("guest-")) {
-      // Store guest rating if provided
-      if (guestRating !== undefined) {
-        this.guestManager.setRating(userId, guestRating)
-        console.log(`Stored guest rating for ${userId}: ${guestRating}`)
-      }
-      // Detect guest country from socket handshake headers
-      const country = getCountryFromRequest({
-        headers: socket.handshake.headers as Record<string, any>,
-        ip: socket.handshake.address
-      })
-      this.guestManager.setCountryIfMissing(userId, country)
-      if (country) {
-        console.log(`Detected guest country for ${userId}: ${country}`)
-      }
-      // Update last activity timestamp
-      this.guestManager.updateActivity(userId)
     }
 
     const receivedInvites = this.inviteManager.getPendingInvites(userId)
@@ -736,9 +727,8 @@ class WebSocketManager {
       // Remove from matchmaking queue if present
       this.matchmakingManager.removeFromQueue(userIdToLogout)
 
-      // A guest's record (rating, W/L/D) is kept: the app lets a logged-out
-      // guest resume with "Play as guest", and signing up then keeps the stats
-      // verified here. GuestManager drops it after 24h of inactivity.
+      // A guest's record is deleted by POST /auth/logout, which ends the guest
+      // (one-time players, handoff 18); this only takes the socket offline.
 
       // Clear any pending disconnect timeout
       if (this.disconnectTimeouts.has(userIdToLogout)) {
@@ -770,6 +760,8 @@ class WebSocketManager {
 
     // If the user was found, start a timeout before actually removing them
     if (userIdToDisconnect) {
+      // A guest's record expires a day after they were last seen: now.
+      void this.guestManager.touch(userIdToDisconnect)
       console.log(`Setting disconnect timeout for user ${userIdToDisconnect}`)
       const timeout = setTimeout(() => {
         // Remove the user from the online users list after the timeout
@@ -779,11 +771,6 @@ class WebSocketManager {
 
         // Remove from matchmaking queue if present
         this.matchmakingManager.removeFromQueue(userIdToDisconnect!)
-
-        // DON'T clear guest data on disconnect - preserve it for potential registration
-        if (userIdToDisconnect!.startsWith("guest-")) {
-          console.log(`Guest ${userIdToDisconnect} disconnected but preserving stats for potential registration`)
-        }
 
         console.log(`User with ID ${userIdToDisconnect} removed from online users after timeout.`)
         console.log(`Current online users after removal:`, Array.from(onlineUsers.keys()))
@@ -936,6 +923,14 @@ class WebSocketManager {
         return null
       }
 
+      // A guest may have dropped out of the cache (disconnected for a while):
+      // load their stored stats before computing anything from them.
+      for (const id of [player1Id, player2Id]) {
+        if (isGuest(id) && !(await this.guestManager.load(id))) {
+          console.error(`Guest ${id} has no record; not updating stats.`)
+          return null
+        }
+      }
       const ratingOf = (id: string, user: any): number => (user ? user.rating ?? 1000 : this.guestManager.getRating(id))
       const player1Rating = ratingOf(player1Id, user1)
       const player2Rating = ratingOf(player2Id, user2)
@@ -969,12 +964,9 @@ class WebSocketManager {
       await user.save()
       return
     }
-    const { wins, losses, draws } = this.guestManager.getStats(playerId)
-    const stats = { wins, losses, draws }
+    const stats = { ...this.guestManager.getStats(playerId), rating: newRating }
     stats[outcome] += 1
-    this.guestManager.setRating(playerId, newRating)
-    this.guestManager.setStats(playerId, stats)
-    this.guestManager.updateActivity(playerId)
+    await this.guestManager.saveResult(playerId, stats)
   }
 
   private async collectPassport(game: Game, result: "draw" | "player1Wins" | "player2Wins"): Promise<void> {

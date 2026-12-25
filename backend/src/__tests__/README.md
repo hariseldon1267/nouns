@@ -68,7 +68,11 @@ points under the unit run's coverage when the gate was added (2026-12-22:
 
 ```
 src/__tests__/
-├── registerGuest.test.ts           # POST /register-guest: guest-token check, stats carry-over, old guest dropped
+├── registerGuest.test.ts           # POST /register-guest: guest proven by token, stats from the server record, guest ends
+├── refreshCookie.test.ts           # web refresh cookie (httpOnly/Strict//auth), native body token, CSRF origin check, guest routes
+├── refreshTokenService.test.ts     # rotation asks who the owner is; an ended guest gets every session revoked
+├── helpers/
+│   └── fakeGuestModel.ts           # in-memory Guest model for suites that run GuestManager (not a test)
 ├── elo.test.ts                     # Elo maths (src/elo.ts): draws, rounding, preview equals result
 ├── utils.test.ts                   # legacy Elo wrappers (calculateEloExpectedScore, calculateNewEloRatings)
 ├── contracts/
@@ -78,7 +82,7 @@ src/__tests__/
     ├── inviteFlow.test.ts          # send/accept invite, create game, cancel pre-game
     ├── gameFlow.test.ts            # player-ready → game start, submit-word validation/scoring/turns
     ├── gameEnd.test.ts             # board-full + quit, winner detection, Elo + stats updates
-    ├── guestStats.test.ts          # in-memory guest rating/stats storage + isolation
+    ├── guestStats.test.ts          # GuestManager (create/load/save/remove, TTL expiry, sweep) + client rating ignored
     ├── privacy.test.ts             # no other player's email in any payload
     └── security.test.ts            # handshake refuses bad tokens; spoofed payload ids change nothing
 ```

@@ -3,8 +3,15 @@ import User from "../../models/User"
 import { getCountryFromRequest } from "../utils"
 import { requireAuth } from "../middleware/auth"
 import GuestManager from "../GuestManager"
-import { issueAccessToken, verifyAccessToken, issueGuestToken, AccessTokenPayload } from "../auth/tokens"
-import { issueRefreshToken, rotateRefreshToken, revokeRefreshToken } from "../auth/refreshTokenService"
+import { issueAccessToken, verifyAccessToken, AccessTokenPayload } from "../auth/tokens"
+import {
+  issueRefreshToken,
+  rotateRefreshToken,
+  revokeRefreshToken,
+  revokeAllForUser,
+  type ClaimsResolver
+} from "../auth/refreshTokenService"
+import { guestDisplayName } from "../publicPayloads"
 import {
   clearRefreshCookie,
   presentedRefreshToken,
@@ -53,13 +60,28 @@ function verifiedGuestId(req: Request): string | null {
   return payload?.guest ? payload.sub : null
 }
 
-// `onGuestConverted` is called with the old guest id after a guest signs up, so
-// the socket layer can take that id offline straight away.
+const isGuestId = (id: string) => id.startsWith("guest-")
+
+// `onGuestEnded` is called with a guest's id when the guest ends (logout, or
+// sign-up as a registered user), so the socket layer can take that id offline
+// straight away.
 export function createAuthRouter(
   guestManager: GuestManager,
-  onGuestConverted: (guestId: string) => void = () => {}
+  onGuestEnded: (guestId: string) => void = () => {}
 ): express.Router {
   const router = express.Router()
+
+  // A guest ends for good: no session, no record, offline at once.
+  async function endGuest(guestId: string): Promise<void> {
+    await revokeAllForUser(guestId)
+    await guestManager.remove(guestId)
+    onGuestEnded(guestId)
+  }
+
+  const resolveClaims: ClaimsResolver = async (userId) => {
+    if (isGuestId(userId)) return (await guestManager.load(userId)) ? { role: "user", guest: true } : null
+    return { role: await resolveRole(userId) }
+  }
 
   router.post("/register", async (req, res) => {
     try {
@@ -102,7 +124,7 @@ export function createAuthRouter(
 
   router.post("/register-guest", async (req, res) => {
     try {
-      const { email, password, userName, guestStats } = req.body ?? {}
+      const { email, password, userName } = req.body ?? {}
 
       if (!userName || typeof userName !== "string") {
         return res.status(400).send({ error: "Username is required" })
@@ -123,66 +145,32 @@ export function createAuthRouter(
         return res.status(400).send({ error: EMAIL_TAKEN })
       }
 
-      // Security: Use backend's verified stats instead of trusting client
-      let verifiedRating = 1000
-      let verifiedWins = 0
-      let verifiedLosses = 0
-      let verifiedDraws = 0
-
-      // The guest signing up, as proven by their guest token. Guest ids are public
-      // (the online list shows them), so the id in the body is never trusted on
-      // its own: that would let anyone claim another guest's stats.
+      // The guest signing up, as proven by their guest access token (guest ids
+      // are public, so an id in the body would prove nothing). Their stats come
+      // from the server's record; `keepStats: false` starts the account fresh.
       const guestId = verifiedGuestId(req)
-      const keepStats = !!guestStats?.guestId && guestStats.guestId === guestId
-      if (guestStats?.guestId && !keepStats) {
-        console.warn(`Guest registration: ignoring stats for ${guestStats.guestId}, no matching guest token`)
-      }
-
-      if (keepStats && guestId) {
-        const backendStats = guestManager.getStats(guestId)
-        verifiedRating = backendStats.rating
-        verifiedWins = backendStats.wins
-        verifiedLosses = backendStats.losses
-        verifiedDraws = backendStats.draws
-
-        console.log(`Guest registration - guestId: ${guestId}`)
-        console.log(
-          `  Verified (backend): rating=${verifiedRating}, W/L/D=${verifiedWins}/${verifiedLosses}/${verifiedDraws}`
-        )
-        console.log(
-          `  Claimed (client): rating=${guestStats.rating}, W/L/D=${guestStats.wins}/${guestStats.losses}/${guestStats.draws}`
-        )
-
-        if (
-          verifiedRating !== guestStats.rating ||
-          verifiedWins !== guestStats.wins ||
-          verifiedLosses !== guestStats.losses ||
-          verifiedDraws !== guestStats.draws
-        ) {
-          console.warn(`⚠️ CLIENT STATS MISMATCH DETECTED - possible manipulation attempt!`)
-        }
-      }
+      const keepStats = req.body?.keepStats !== false
+      const stats =
+        guestId && keepStats && (await guestManager.load(guestId))
+          ? guestManager.getStats(guestId)
+          : { rating: 1000, wins: 0, losses: 0, draws: 0 }
 
       const country = getCountryFromRequest(req)
       const user = new User({
         email,
         password,
         userName: trimmedUserName,
-        rating: verifiedRating,
-        wins: verifiedWins,
-        losses: verifiedLosses,
-        draws: verifiedDraws,
+        rating: stats.rating,
+        wins: stats.wins,
+        losses: stats.losses,
+        draws: stats.draws,
         country
       })
 
       await user.save()
 
-      // The guest is now this registered user: drop the guest's record and take
-      // the guest id offline right away.
-      if (guestId) {
-        guestManager.clearData(guestId)
-        onGuestConverted(guestId)
-      }
+      // The guest is now this registered user: the guest ends.
+      if (guestId) await endGuest(guestId)
 
       const body = await issueTokenPair(req, res, user._id.toString(), "user", {
         _id: user._id,
@@ -217,34 +205,38 @@ export function createAuthRouter(
   // access token, rotating the refresh token.
   router.post("/auth/refresh", async (req, res) => {
     if (refuseForeignOrigin(req, res)) return
-    const result = await rotateRefreshToken(presentedRefreshToken(req), resolveRole)
+    const result = await rotateRefreshToken(presentedRefreshToken(req), resolveClaims)
     if (!result) {
       clearRefreshCookie(res)
       return res.status(401).send({ error: "Invalid refresh token" })
     }
-    setRefreshCookie(res, result.refreshToken)
-    res.send(
-      wantsBodyToken(req)
-        ? { accessToken: result.accessToken, refreshToken: result.refreshToken }
-        : { accessToken: result.accessToken }
-    )
+    setRefreshCookie(res, result.refreshToken, { session: result.guest })
+    res.send({
+      accessToken: result.accessToken,
+      ...(result.guest ? { guestId: result.userId } : {}),
+      ...(wantsBodyToken(req) ? { refreshToken: result.refreshToken } : {})
+    })
   })
 
-  // Mint a token for a guest so the socket layer can verify them like any other
-  // client. Guests are anonymous/ephemeral, so this only requires a guest id
-  // (the security goal is preventing impersonation of registered users).
-  router.post("/auth/guest-token", (req, res) => {
-    const { guestId } = req.body ?? {}
-    if (!guestId || typeof guestId !== "string" || !guestId.startsWith("guest-")) {
-      return res.status(400).send({ error: "Valid guestId required" })
-    }
-    res.send({ token: issueGuestToken(guestId) })
+  // Start a guest: a one-time player. The server picks the id (never the
+  // client: guest ids are public) and the guest's session is a refresh token,
+  // in a session cookie on web (gone when the browser closes) and in memory on
+  // native. Resuming after a reload is a normal /auth/refresh.
+  router.post("/auth/guest", async (req, res) => {
+    if (refuseForeignOrigin(req, res)) return
+    const guestId = await guestManager.create(getCountryFromRequest(req))
+    const refreshToken = await issueRefreshToken(guestId)
+    setRefreshCookie(res, refreshToken, { session: true })
+    const accessToken = issueAccessToken({ sub: guestId, role: "user", guest: true })
+    res.status(201).send({ guestId, accessToken, ...(wantsBodyToken(req) ? { refreshToken } : {}) })
   })
 
   // Token-based logout: revoke the refresh token and clear the cookie.
   router.post("/auth/logout", async (req, res) => {
     if (refuseForeignOrigin(req, res)) return
-    await revokeRefreshToken(presentedRefreshToken(req))
+    const owner = await revokeRefreshToken(presentedRefreshToken(req))
+    // A guest who logs out ends: nobody on this device can pick them up again.
+    if (owner && isGuestId(owner)) await endGuest(owner)
     clearRefreshCookie(res)
     res.send({ message: "Logged out" })
   })
@@ -256,6 +248,19 @@ export function createAuthRouter(
   })
 
   router.get("/api/currentUserData", requireAuth, async (req: Request, res: Response) => {
+    const id = (req.user as any)?._id
+    // Guests: their stats come from the server's record, like a user's.
+    if (typeof id === "string" && isGuestId(id)) {
+      if (!(await guestManager.load(id))) return res.status(404).send({ error: "User not found" })
+      return res.json({
+        userId: id,
+        guest: true,
+        email: null,
+        userName: guestDisplayName(id),
+        ...guestManager.getStats(id),
+        country: guestManager.getCountry(id)
+      })
+    }
     if (req.user && (req.user as any)._id) {
       const user = await User.findById((req.user as any)._id, "email userName rating wins losses draws country").lean()
       if (user) {

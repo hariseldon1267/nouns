@@ -99,7 +99,7 @@ From the reports in `load/reports/` (the second round; the first, unrecorded rou
    - The disconnect timeout logs the *entire* online-user list every time.
    - Under load that's a lot of synchronous stdout writes.
 4. **Server memory grew from 119 MB to about 290 MB over the socket runs** and didn't come back down during the session.
-   - Guests are kept for 24 h by design, so this may be expected.
+   - Guests were kept in memory for 24 h by design then, so this may be expected. (Since handoff 18 guests live in MongoDB with a TTL, and the server only caches connected ones.)
    - A soak test (moderate load for 30+ min, watching memory) would tell retention apart from a leak.
 5. **Client-supplied ids (security, found while writing the scenarios). Fixed (handoff 17).**
    - `find-match`, `player-ready` and `quit-game` used the `userId`/`playerId` from the payload instead of the token-verified `socket.data.userId`, so any client could make someone else quit their game.

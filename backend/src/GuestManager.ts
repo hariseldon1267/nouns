@@ -1,82 +1,136 @@
+import { randomUUID } from "crypto"
+import Guest from "../models/Guest"
+import { logger } from "./logger"
+
+export type GuestStats = { rating: number; wins: number; losses: number; draws: number }
+type GuestRecord = GuestStats & { country: string | null }
+
+// How long a guest who is no longer around is kept: the record expires this
+// long after the guest was last seen (TTL index on Guest.expiresAt).
+export const GUEST_GRACE_MS = 24 * 60 * 60 * 1000
+const SWEEP_MS = 60 * 60 * 1000
+
+const DEFAULT_STATS: GuestStats = { rating: 1000, wins: 0, losses: 0, draws: 0 }
+
+// Guests are one-time players (handoff 18): the server picks their id, owns
+// their stats, and keeps them in MongoDB so a deploy doesn't end them. This is
+// a write-through cache over the Guest collection: callers load a guest once
+// (on connect, refresh, sign-up) and then read it synchronously; every change
+// is saved.
+//
+// Cleanup: a guest is deleted at once on logout and sign-up. Otherwise their
+// record expires GUEST_GRACE_MS after they were last seen: connect, disconnect,
+// refresh and results push `expiresAt` forward, and an hourly sweep pushes it
+// for guests who are still connected, so a guest with the game open never
+// expires however long they play.
 export default class GuestManager {
-  private guestRatings: Map<string, number> = new Map()
-  private guestStats: Map<string, { wins: number; losses: number; draws: number }> = new Map()
-  private guestLastActivity: Map<string, number> = new Map()
-  private guestCountries: Map<string, string> = new Map()
-  private cleanupInterval?: NodeJS.Timeout
+  private cache: Map<string, GuestRecord> = new Map()
+  private sweepInterval?: NodeJS.Timeout
 
-  constructor() {
-    this.startCleanup()
-  }
-
-  // Periodically clean up stale guest data (24 hours of inactivity)
-  private startCleanup(): void {
-    this.cleanupInterval = setInterval(
-      () => {
-        const now = Date.now()
-        const staleThreshold = 24 * 60 * 60 * 1000 // 24 hours
-
-        for (const [guestId, lastActivity] of this.guestLastActivity.entries()) {
-          if (now - lastActivity > staleThreshold) {
-            this.guestRatings.delete(guestId)
-            this.guestStats.delete(guestId)
-            this.guestLastActivity.delete(guestId)
-            this.guestCountries.delete(guestId)
-            console.log(`Cleaned up stale guest data for ${guestId} (inactive for >24h)`)
-          }
-        }
-      },
-      60 * 60 * 1000
-    ) // Run cleanup every hour
+  // `connectedGuestIds` lists the guests with a live socket (for the sweep).
+  constructor(private connectedGuestIds: () => string[] = () => []) {
+    this.sweepInterval = setInterval(() => void this.sweep(), SWEEP_MS)
   }
 
   stopCleanup(): void {
-    if (this.cleanupInterval) {
-      clearInterval(this.cleanupInterval)
-      this.cleanupInterval = undefined
+    if (this.sweepInterval) {
+      clearInterval(this.sweepInterval)
+      this.sweepInterval = undefined
     }
   }
 
-  // Read methods
-  getRating(guestId: string): number {
-    return this.guestRatings.get(guestId) || 1000
+  private static expiry(): Date {
+    return new Date(Date.now() + GUEST_GRACE_MS)
   }
 
-  getStats(guestId: string): { rating: number; wins: number; losses: number; draws: number } {
-    const rating = this.guestRatings.get(guestId) || 1000
-    const stats = this.guestStats.get(guestId) || { wins: 0, losses: 0, draws: 0 }
-    return { rating, ...stats }
+  // A new guest: the server picks the id. Returns it.
+  async create(country: string | null): Promise<string> {
+    const guestId = `guest-${randomUUID()}`
+    await Guest.create({ _id: guestId, ...DEFAULT_STATS, country, expiresAt: GuestManager.expiry() })
+    this.cache.set(guestId, { ...DEFAULT_STATS, country })
+    logger.info(`Created guest ${guestId}`)
+    return guestId
+  }
+
+  // Loads a guest into the cache (and marks them as seen). False when the guest
+  // doesn't exist (never did, or ended / expired).
+  async load(guestId: string): Promise<boolean> {
+    if (!guestId.startsWith("guest-")) return false
+    const doc = await Guest.findOneAndUpdate(
+      { _id: guestId },
+      { expiresAt: GuestManager.expiry() },
+      { returnDocument: "after" }
+    ).lean()
+    if (!doc) {
+      this.cache.delete(guestId)
+      return false
+    }
+    this.cache.set(guestId, {
+      rating: doc.rating ?? 1000,
+      wins: doc.wins ?? 0,
+      losses: doc.losses ?? 0,
+      draws: doc.draws ?? 0,
+      country: doc.country ?? null
+    })
+    return true
+  }
+
+  // Marks a known guest as seen (pushes their expiry). Best effort.
+  async touch(guestId: string): Promise<void> {
+    if (!guestId.startsWith("guest-")) return
+    try {
+      await Guest.updateOne({ _id: guestId }, { expiresAt: GuestManager.expiry() })
+    } catch (error) {
+      logger.error("Guest touch failed:", error)
+    }
+  }
+
+  // Reads (cached guests; defaults for an unknown id, as before).
+  has(guestId: string): boolean {
+    return this.cache.has(guestId)
+  }
+
+  getRating(guestId: string): number {
+    return this.cache.get(guestId)?.rating ?? DEFAULT_STATS.rating
+  }
+
+  getStats(guestId: string): GuestStats {
+    const record = this.cache.get(guestId)
+    if (!record) return { ...DEFAULT_STATS }
+    const { rating, wins, losses, draws } = record
+    return { rating, wins, losses, draws }
   }
 
   getCountry(guestId: string): string | null {
-    return this.guestCountries.get(guestId) || null
+    return this.cache.get(guestId)?.country ?? null
   }
 
-  // Write methods
-  setRating(guestId: string, rating: number): void {
-    this.guestRatings.set(guestId, rating)
+  // A finished game: the only thing that changes a guest's stats.
+  async saveResult(guestId: string, stats: GuestStats): Promise<void> {
+    const record = this.cache.get(guestId)
+    this.cache.set(guestId, { country: record?.country ?? null, ...stats })
+    await Guest.updateOne({ _id: guestId }, { ...stats, expiresAt: GuestManager.expiry() })
   }
 
-  setStats(guestId: string, stats: { wins: number; losses: number; draws: number }): void {
-    this.guestStats.set(guestId, stats)
+  // The guest ended (logout, sign-up): delete them for good.
+  async remove(guestId: string): Promise<void> {
+    this.cache.delete(guestId)
+    await Guest.deleteOne({ _id: guestId })
   }
 
-  setCountryIfMissing(guestId: string, country: string | null): void {
-    if (country && !this.guestCountries.has(guestId)) {
-      this.guestCountries.set(guestId, country)
+  // Hourly: keep connected guests from expiring, and drop guests from the cache
+  // that are no longer connected (their document stays until it expires; a
+  // reconnect loads it again).
+  async sweep(): Promise<void> {
+    const connected = new Set(this.connectedGuestIds())
+    for (const guestId of this.cache.keys()) {
+      if (!connected.has(guestId)) this.cache.delete(guestId)
     }
-  }
-
-  updateActivity(guestId: string): void {
-    this.guestLastActivity.set(guestId, Date.now())
-  }
-
-  // Cleanup
-  clearData(guestId: string): void {
-    this.guestRatings.delete(guestId)
-    this.guestStats.delete(guestId)
-    this.guestLastActivity.delete(guestId)
-    this.guestCountries.delete(guestId)
-    console.log(`Cleared guest data for ${guestId} after registration`)
+    if (connected.size === 0) return
+    try {
+      await Guest.updateMany({ _id: { $in: [...connected] } }, { expiresAt: GuestManager.expiry() })
+    } catch (error) {
+      logger.error("Guest sweep failed:", error)
+    }
   }
 }

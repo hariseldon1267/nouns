@@ -12,6 +12,10 @@ import { deleteItem, getItem, setItem } from "@/lib/storage"
 // - Native has no cookies: requests say `X-Client: native`, the server returns
 //   the refresh token in the body, and it is kept in the device's secure store
 //   (Keychain / Keystore) and sent back in the body.
+// - Guests (one-time players): the server picks the id (POST /auth/guest). On
+//   web their cookie is a session cookie, gone when the browser closes; on
+//   native their refresh token is kept in memory only, gone when the app
+//   closes. Either way a reload/refresh resumes them while it lasts.
 const isWeb = Platform.OS === "web"
 
 // Native: the secure-store key of the refresh token. Web: the localStorage key
@@ -20,6 +24,10 @@ const isWeb = Platform.OS === "web"
 const REFRESH_KEY = "refreshToken"
 
 let accessToken: string | null = null
+// The guest this session belongs to (from the last token response), or null.
+let sessionGuestId: string | null = null
+// Native only: a guest's refresh token, in memory (see above).
+let guestRefreshToken: string | null = null
 
 export function getAccessToken(): string | null {
   return accessToken
@@ -27,6 +35,10 @@ export function getAccessToken(): string | null {
 
 export function setAccessToken(token: string | null): void {
   accessToken = token
+}
+
+export function getSessionGuestId(): string | null {
+  return sessionGuestId
 }
 
 export function getBaseUrl(): string {
@@ -55,11 +67,23 @@ function authPost(body: unknown, headers: Record<string, string> = {}): RequestI
 // Keep the access token, and on native the (rotated) refresh token, from a
 // token-issuing response (login / register / refresh). Web gets no refresh
 // token in the body: it's in the cookie.
-async function adoptTokens(data: { accessToken?: string; refreshToken?: string }): Promise<void> {
+async function adoptTokens(data: { accessToken?: string; refreshToken?: string; guestId?: string }): Promise<void> {
   accessToken = data.accessToken || null
-  if (data.refreshToken) {
+  sessionGuestId = data.guestId ?? null
+  if (!data.refreshToken) return
+  if (sessionGuestId) {
+    guestRefreshToken = data.refreshToken
+    await storeRefreshToken(null)
+  } else {
+    guestRefreshToken = null
     await storeRefreshToken(data.refreshToken)
   }
+}
+
+function endSession(): void {
+  accessToken = null
+  sessionGuestId = null
+  guestRefreshToken = null
 }
 
 // Mint a new access token from the stored refresh token, rotating + persisting
@@ -85,15 +109,15 @@ async function doRefresh(): Promise<string | null> {
   try {
     // Native: the stored token. Web: normally nothing (the cookie does it), or
     // a token left in localStorage from before the cookie, sent once to move it.
-    const stored = await getItem(REFRESH_KEY)
+    const stored = guestRefreshToken ?? (await getItem(REFRESH_KEY))
     if (!isWeb && !stored) {
-      accessToken = null
+      endSession()
       return null
     }
     const res = await fetch(`${baseUrl}/auth/refresh`, authPost(stored ? { refreshToken: stored } : {}))
     if (isWeb && stored) await deleteItem(REFRESH_KEY)
     if (!res.ok) {
-      accessToken = null
+      endSession()
       await storeRefreshToken(null)
       return null
     }
@@ -151,21 +175,18 @@ export async function register(email: string, password: string, userName: string
   return { ok: false, data }
 }
 
-// Convert a guest into a registered account via /register-guest. Mirrors register():
-// the backend returns the same token body, so on success we adopt the tokens and
-// the caller is left logged in as the new registered user. Pass guestStats=null to
-// start fresh (the backend then ignores any prior guest progress).
+// Convert the current guest into a registered account via /register-guest. The
+// guest's access token proves who they are; the server takes their stats from
+// its own record (keepStats: false starts the account fresh) and ends the guest.
 export async function registerGuest(
   email: string,
   password: string,
   userName: string,
-  guestStats: { guestId: string; rating: number; wins: number; losses: number; draws: number } | null
+  keepStats: boolean
 ): Promise<{ ok: boolean; data: any }> {
-  // The guest token proves who the guest is: the server only carries stats over,
-  // and takes the old guest offline, for the guest it names.
   const res = await fetch(
     `${baseUrl}/register-guest`,
-    authPost({ email, password, userName, guestStats }, accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+    authPost({ email, password, userName, keepStats }, accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
   )
   const data = await res.json().catch(() => ({}))
   if (res.ok && data.accessToken) {
@@ -175,19 +196,13 @@ export async function registerGuest(
   return { ok: false, data }
 }
 
-// Mint a guest token so a guest's socket connection can be verified server-side.
-export async function getGuestToken(guestId: string): Promise<string | null> {
+// Start a new guest. The server picks the id. Returns it, or null on failure.
+export async function startGuest(): Promise<string | null> {
   try {
-    const res = await fetch(`${baseUrl}/auth/guest-token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ guestId })
-    })
-    if (!res.ok) {
-      return null
-    }
-    const data = await res.json()
-    return data.token || null
+    const res = await fetch(`${baseUrl}/auth/guest`, authPost({}))
+    if (!res.ok) return null
+    await adoptTokens(await res.json())
+    return sessionGuestId
   } catch {
     return null
   }
@@ -195,12 +210,12 @@ export async function getGuestToken(guestId: string): Promise<string | null> {
 
 export async function logout(): Promise<void> {
   try {
-    // Web: the cookie names the session; native: the stored token.
-    const stored = isWeb ? null : await getItem(REFRESH_KEY)
+    // Web: the cookie names the session; native: the token in memory or store.
+    const stored = isWeb ? null : (guestRefreshToken ?? (await getItem(REFRESH_KEY)))
     await fetch(`${baseUrl}/auth/logout`, authPost(stored ? { refreshToken: stored } : {}))
   } catch {
     // ignore network errors on logout
   }
-  accessToken = null
+  endSession()
   await storeRefreshToken(null)
 }

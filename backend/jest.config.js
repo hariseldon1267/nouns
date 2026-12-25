@@ -17,7 +17,8 @@ module.exports = {
   transform: {
     ...tsJestTransformCfg,
   },
-  testPathIgnorePatterns: ["/node_modules/", "/dist/"],
+  // helpers/ holds test doubles shared by the suites, not tests.
+  testPathIgnorePatterns: ["/node_modules/", "/dist/", "/__tests__/helpers/"],
   // Count every app file, also those no test imports (they count as 0%).
   // One-off scripts (dbscript.ts, seedUsers.ts, migrations/, scripts/) aren't
   // app code and stay out.

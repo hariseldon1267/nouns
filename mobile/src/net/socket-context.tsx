@@ -1,5 +1,4 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react"
-import { useLatest } from "@/hooks/use-latest"
 import type { Socket } from "socket.io-client"
 
 import { refresh } from "@/api/client"
@@ -24,19 +23,16 @@ const SocketContext = createContext<SocketContextValue>({ socket: null, connecte
 const RETRY_BASE_MS = 1000
 const RETRY_MAX_MS = 30_000
 export function SocketProvider({ children }: { children: ReactNode }) {
-  const { ready, isAuthenticated, isGuest, currentUserId, stats } = useAuth()
+  const { ready, isAuthenticated, currentUserId } = useAuth()
 
   const [socket, setSocket] = useState<Socket | null>(null)
   const [connected, setConnected] = useState(false)
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([])
 
-  // Read latest rating at connect time without making it a reconnect trigger.
-  const ratingRef = useLatest(stats.rating)
-
   useEffect(() => {
     if (!ready || !isAuthenticated || !currentUserId) return
 
-    const s = createSocket(isGuest)
+    const s = createSocket()
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     let retries = 0
     let closed = false
@@ -48,12 +44,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const onConnect = () => {
       retries = 0
       setConnected(true)
-      // The server uses the verified handshake id; the id here is ignored.
-      if (isGuest) {
-        s.emit("user-connected", { userId: currentUserId, rating: ratingRef.current })
-      } else {
-        s.emit("user-connected", currentUserId)
-      }
+      // The server knows who we are from the handshake token.
+      s.emit("user-connected")
     }
     const onDisconnect = () => setConnected(false)
     // The server refuses a handshake without a valid token: an access token that
@@ -65,7 +57,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       if (s.active || closed) return
       const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** retries++)
       retryTimer = setTimeout(async () => {
-        if (!isGuest) await refresh()
+        await refresh()
         if (!closed) s.connect()
       }, delay)
     }
@@ -85,7 +77,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setConnected(false)
       setOnlineUsers([])
     }
-  }, [ready, isAuthenticated, isGuest, currentUserId, ratingRef])
+  }, [ready, isAuthenticated, currentUserId])
 
   return <SocketContext.Provider value={{ socket, connected, onlineUsers }}>{children}</SocketContext.Provider>
 }

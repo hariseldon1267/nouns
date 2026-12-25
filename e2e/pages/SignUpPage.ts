@@ -33,4 +33,10 @@ export class SignUpPage {
     await this.page.getByTestId("signup-confirm").fill(user.password)
     await this.submitButton.click()
   }
+
+  // ---- assertions ----
+  async expectVisible() {
+    await expect(this.page).toHaveURL(/\/register$/)
+    await expect(this.keepStatsOption).toBeVisible()
+  }
 }

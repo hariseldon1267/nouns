@@ -87,14 +87,25 @@ Spec: e2e/specs/auth.spec.ts:
       2. The guest signs up, starting fresh
       3. Bob sees the new name and no guest left behind
 
-    Test: A guest who logs out stays logged out, and can come back with their stats
+    Test: A guest who logs out is warned, then ends: Play as guest is a new guest
       1. A visitor plays as a guest
       2. The guest beats Bob on the scripted board
-      3. The guest logs out: login screen, and Bob no longer sees them online
-      4. Reloading the page keeps the guest logged out
-      5. Play as guest brings back the same guest
-      6. With the same name and the stats they earned
-      7. Signing up now keeps those stats
+      3. Log out warns that the guest's results will be gone; Cancel keeps them in the lobby
+      4. The guest logs out anyway: login screen, and Bob no longer sees them online
+      5. Reloading the page keeps them logged out
+      6. Play as guest starts a new guest
+      7. With a new name and starting stats
+
+    Test: The guest logout warning offers to sign up instead
+      1. A visitor plays as a guest
+      2. The guest presses Log out and chooses Sign up to keep them
+      3. The sign-up screen opens
+
+    Test: A guest survives a reload, and their session ends with the browser
+      1. A visitor plays as a guest
+      2. Reloading the page keeps the same guest
+      3. The guest's session is a session cookie, which the browser drops when it closes
+      4. A browser without that cookie (closed and reopened) shows the login screen
 
     Test: A guest who signs up can start fresh instead
       1. A visitor plays as a guest

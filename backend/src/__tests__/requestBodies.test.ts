@@ -73,8 +73,7 @@ const postWithoutBody = (path: string) => fetch(`${baseUrl}${path}`, { method: '
 describe('POST without a JSON body', () => {
   it.each([
     ['/register', 'Username is required'],
-    ['/register-guest', 'Username is required'],
-    ['/auth/guest-token', 'Valid guestId required']
+    ['/register-guest', 'Username is required']
   ])('%s answers 400 with its validation error', async (path, error) => {
     const res = await postWithoutBody(path);
 

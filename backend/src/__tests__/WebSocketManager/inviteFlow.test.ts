@@ -17,6 +17,7 @@
  */
 
 import WebSocketManager from '../../WebSocketManager';
+import { clearGuests, seedGuest } from '../helpers/fakeGuestModel';
 import { Server as HTTPServer } from 'http';
 import { EventEmitter } from 'events';
 import User from '../../../models/User';
@@ -33,6 +34,7 @@ jest.mock('../../../models/Word');
 
 // Mock timer (we don't want real timers in tests)
 jest.mock('../../TimerManager');
+jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
 
 // Mock the global state (we control the online users and games in tests)
 jest.mock('../../state', () => ({
@@ -452,7 +454,7 @@ describe('WebSocketManager - Invite Flow', () => {
 
       // Set guest rating via guestManager
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1100);
+      seedGuest(guestId, { rating: 1100 });
 
       jest.spyOn(wsManager as any, 'getUserDetails')
         .mockResolvedValueOnce({ id: registeredId, userName: 'testuser', rating: 1000 })
@@ -488,8 +490,8 @@ describe('WebSocketManager - Invite Flow', () => {
       (inviteManager as any).pendingInvites.set(guest2Id, [{ fromUserId: guest1Id, fromUserName: 'Guest-1' }]);
 
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guest1Id, 1000);
-      guestManager.setRating(guest2Id, 1000);
+      seedGuest(guest1Id, { rating: 1000 });
+      seedGuest(guest2Id, { rating: 1000 });
 
       jest.spyOn(wsManager as any, 'getUserDetails')
         .mockResolvedValueOnce({ id: guest1Id, userName: 'Guest-1', rating: 1000 })

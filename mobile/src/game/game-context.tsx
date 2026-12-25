@@ -4,7 +4,6 @@ import { useLatest } from "@/hooks/use-latest"
 import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
 import { useSocket } from "@/net/socket-context"
-import { getGuestData, updateGuestStats } from "@/lib/guestStorage"
 import type {
   Cell,
   ChatMessage,
@@ -102,7 +101,7 @@ const GameContext = createContext<GameContextValue | null>(null)
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const { socket } = useSocket()
-  const { currentUserId, isGuest, refreshUserData } = useAuth()
+  const { currentUserId, refreshUserData } = useAuth()
 
   const [phase, setPhase] = useState<GamePhase>("idle")
   const [gameId, setGameId] = useState("")
@@ -257,10 +256,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setMessages([])
       setUnreadCount(0)
       setChatOpen(false)
-
-      if (isGuest) {
-        applyGuestDelta(data.ratingChange, data.result)
-      }
     }
 
     const onReceiveChatMessage = (chatMessage: ChatMessage) => {
@@ -291,7 +286,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       socket.off("game-ended", onGameEnded)
       socket.off("receive-chat-message", onReceiveChatMessage)
     }
-  }, [socket, isGuest, startTimer, stopTimer, resetTurnInput, chatOpenRef])
+  }, [socket, startTimer, stopTimer, resetTurnInput, chatOpenRef])
 
   // Clean up timers on unmount.
   useEffect(() => {
@@ -605,18 +600,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>
-}
-
-// Guest stats are stored as absolute values; apply the game's delta on top of the
-// persisted blob (mirrors the web handler at frontend/pages/index.tsx:227).
-async function applyGuestDelta(ratingChange: number, result: GameResult): Promise<void> {
-  const guest = await getGuestData()
-  if (!guest) return
-  const updates: Record<string, number> = { rating: guest.rating + ratingChange }
-  if (result === "win") updates.wins = guest.wins + 1
-  else if (result === "lose") updates.losses = guest.losses + 1
-  else updates.draws = guest.draws + 1
-  await updateGuestStats(updates)
 }
 
 export function useGame(): GameContextValue {

@@ -32,16 +32,6 @@ export function verifyAccessToken(token?: string): AccessTokenPayload | null {
   }
 }
 
-// ---- Guest tokens ----
-// Guests have no DB record, so they get a long-lived access token (no refresh).
-// This lets the socket layer verify a guest's identity instead of trusting a
-// client-supplied id.
-export function issueGuestToken(guestId: string): string {
-  return jwt.sign({ sub: guestId, role: "user", guest: true } as AccessTokenPayload, ACCESS_SECRET, {
-    expiresIn: `${REFRESH_TTL_DAYS}d`
-  })
-}
-
 // ---- Refresh tokens (opaque, stored hashed) ----
 export function generateRefreshTokenString(): string {
   return crypto.randomBytes(40).toString("hex")

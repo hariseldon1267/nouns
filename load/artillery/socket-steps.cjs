@@ -36,19 +36,20 @@ function waitFor(socket, event, timeoutMs = EVENT_TIMEOUT_MS) {
   })
 }
 
-// Mint a guest token, open an authenticated socket, announce ourselves.
+// Start a guest (the server picks the id), open an authenticated socket,
+// announce ourselves. `X-Client: native` because, like the phone app, a VU has
+// no cookies; the access token lasts 15 minutes, longer than any scenario.
 async function connectAsGuest(context, events) {
   const target = context.vars.target
-  const guestId = `guest-load-${context.vars.$uuid}`
-  context.vars.guestId = guestId
 
-  const res = await fetch(`${target}/auth/guest-token`, {
+  const res = await fetch(`${target}/auth/guest`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ guestId })
+    headers: { "Content-Type": "application/json", "X-Client": "native" },
+    body: "{}"
   })
-  if (!res.ok) throw new Error(`guest-token ${res.status}`)
-  const { token } = await res.json()
+  if (!res.ok) throw new Error(`auth/guest ${res.status}`)
+  const { guestId, accessToken: token } = await res.json()
+  context.vars.guestId = guestId
 
   const started = Date.now()
   const socket = io(target, {
@@ -70,7 +71,7 @@ async function connectAsGuest(context, events) {
   ])
   events.emit("histogram", "socket.connect_time", Date.now() - started)
 
-  socket.emit("user-connected", { userId: guestId, rating: 1000 })
+  socket.emit("user-connected")
   events.emit("counter", "socket.connected", 1)
 }
 

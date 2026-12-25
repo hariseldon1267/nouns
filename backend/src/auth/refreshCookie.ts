@@ -8,12 +8,14 @@ import { REFRESH_TTL_DAYS } from "./tokens"
 export const REFRESH_COOKIE = "refreshToken"
 export const REFRESH_COOKIE_PATH = "/auth"
 
-export function setRefreshCookie(res: Response, token: string): void {
+// A guest's cookie is a session cookie (no expiry): the browser drops it when it
+// closes, which ends the guest (one-time players, handoff 18).
+export function setRefreshCookie(res: Response, token: string, opts: { session?: boolean } = {}): void {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
-    maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
+    ...(opts.session ? {} : { maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000 }),
     path: REFRESH_COOKIE_PATH
   })
 }

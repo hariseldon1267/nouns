@@ -20,6 +20,7 @@
  */
 
 import WebSocketManager from '../../WebSocketManager';
+import { clearGuests, seedGuest, storedGuest } from '../helpers/fakeGuestModel';
 import { Server as HTTPServer } from 'http';
 import { EventEmitter } from 'events';
 import User from '../../../models/User';
@@ -28,6 +29,7 @@ import User from '../../../models/User';
 jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');
+jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
 
 // Mock the state module
 jest.mock('../../state', () => ({
@@ -63,6 +65,7 @@ describe('WebSocketManager - Connection', () => {
   beforeEach(() => {
     // Clear state
     onlineUsers.clear();
+    clearGuests();
     Object.keys(games).forEach(key => delete games[key]);
 
     // Reset mocks
@@ -100,33 +103,20 @@ describe('WebSocketManager - Connection', () => {
 
   describe('handleUserConnected()', () => {
     /**
-     * TEST: Guest connects with rating from localStorage
+     * TEST: A guest connects
      *
-     * SCENARIO:
-     * - Guest opens game page
-     * - Frontend sends: { userId: 'guest-abc123', rating: 1050 }
-     *
-     * EXPECTED BEHAVIOR:
-     * 1. Guest added to onlineUsers map (socket-1)
-     * 2. Rating 1050 stored in backend memory
-     * 3. broadcastOnlineUsers() called (update lobby)
-     * 4. Guest can now receive invites
-     *
-     * WHY: Guests don't have accounts, so rating comes from client localStorage.
-     * Backend stores it in memory for Elo calculations.
+     * The guest's record (created by POST /auth/guest) is loaded from the
+     * store; the rating in the payload is ignored (see guestStats.test.ts).
      */
-    it('should add guest to onlineUsers and store rating', () => {
+    it('should add a guest to onlineUsers with their stored rating', async () => {
       const guestId = 'guest-abc123';
+      seedGuest(guestId, { rating: 1050 });
       const mockSocket = createMockSocket('socket-1', guestId);
-      const data = { userId: guestId, rating: 1050 };
 
-      // Spy on broadcastOnlineUsers
       const broadcastSpy = jest.spyOn(wsManager as any, 'broadcastOnlineUsers');
 
-      // Execute
-      (wsManager as any).handleUserConnected(mockSocket, data);
+      await (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 9999 });
 
-      // Verify
       expect(onlineUsers.get(guestId)).toBe('socket-1');
       expect(wsManager.getGuestRating(guestId)).toBe(1050);
       expect(broadcastSpy).toHaveBeenCalled();
@@ -139,48 +129,24 @@ describe('WebSocketManager - Connection', () => {
      * handleUserConnected must trust that over whatever the client claims, so a
      * malicious client cannot impersonate another user by sending their id.
      */
-    it('should prefer the token-verified id over the claimed id', () => {
+    it('should prefer the token-verified id over the claimed id', async () => {
       const verifiedId = 'real-user-id';
       const mockSocket = createMockSocket('socket-1', verifiedId);
 
       // Client tries to claim someone else's id.
-      (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
+      await (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
 
       expect(onlineUsers.get(verifiedId)).toBe('socket-1');
       expect(onlineUsers.has('victim-user-id')).toBe(false);
     });
 
-    it('should ignore a socket without a verified user', () => {
+    it('should ignore a socket without a verified user', async () => {
       const mockSocket = createMockSocket('socket-1');
 
-      (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
+      await (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
 
       expect(onlineUsers.size).toBe(0);
       expect(mockSocket.emit).not.toHaveBeenCalled();
-    });
-
-    /**
-     * TEST: Guest connects WITHOUT rating (legacy format)
-     *
-     * SCENARIO:
-     * - Older client sends just userId string (no rating object)
-     *
-     * EXPECTED BEHAVIOR:
-     * - Guest added to onlineUsers
-     * - Default rating of 1000 assigned
-     *
-     * WHY: Backward compatibility with old client code
-     */
-    it('should handle guest connecting without rating', () => {
-      const guestId = 'guest-xyz';
-      const mockSocket = createMockSocket('socket-2', guestId);
-
-      // Execute - old format (just string)
-      (wsManager as any).handleUserConnected(mockSocket, guestId);
-
-      // Verify
-      expect(onlineUsers.get(guestId)).toBe('socket-2');
-      expect(wsManager.getGuestRating(guestId)).toBe(1000); // Default rating
     });
 
     /**
@@ -197,7 +163,7 @@ describe('WebSocketManager - Connection', () => {
      * WHY: Network hiccups shouldn't kick users out. 10-second grace period
      * allows for momentary disconnections (Wi-Fi switch, page refresh, etc.)
      */
-    it('should clear disconnect timeout when user reconnects', () => {
+    it('should clear disconnect timeout when user reconnects', async () => {
       const userId = 'user-123';
       const mockSocket = createMockSocket('socket-1', userId);
 
@@ -209,25 +175,13 @@ describe('WebSocketManager - Connection', () => {
       const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
 
       // Execute
-      (wsManager as any).handleUserConnected(mockSocket, userId);
+      await (wsManager as any).handleUserConnected(mockSocket, userId);
 
       // Verify timeout cleared
       expect(clearTimeoutSpy).toHaveBeenCalledWith(mockTimeout);
       expect(timeouts.has(userId)).toBe(false);
 
       clearTimeoutSpy.mockRestore();
-    });
-
-    it('should update guest last activity timestamp', () => {
-      const guestId = 'guest-activity';
-      const mockSocket = createMockSocket('socket-3', guestId);
-      const data = { userId: guestId, rating: 1100 };
-
-      // Execute
-      (wsManager as any).handleUserConnected(mockSocket, data);
-
-      // Verify guest stats are accessible (activity was set during connection)
-      expect(wsManager.getGuestRating(guestId)).toBe(1100);
     });
 
     /**
@@ -237,8 +191,9 @@ describe('WebSocketManager - Connection', () => {
      * reloaded during a game came back without a running timer. Guests and
      * registered users now share the same reconnect path.
      */
-    it('should restore the turn timer for a guest reconnecting mid-game', () => {
+    it('should restore the turn timer for a guest reconnecting mid-game', async () => {
       const guestId = 'guest-reload';
+      seedGuest(guestId);
       games['game-1'] = {
         player1: { id: guestId },
         player2: { id: 'user-2' }
@@ -246,7 +201,7 @@ describe('WebSocketManager - Connection', () => {
       (wsManager as any).timerManager.getRemainingTime = jest.fn().mockReturnValue(42000);
       const mockSocket = createMockSocket('socket-4', guestId);
 
-      (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 1000 });
+      await (wsManager as any).handleUserConnected(mockSocket, {});
 
       expect(mockSocket.emit).toHaveBeenCalledWith('timer-start', { duration: 42000 });
     });
@@ -254,12 +209,13 @@ describe('WebSocketManager - Connection', () => {
     /**
      * TEST: A guest who reconnects in the lobby still sees the invite they sent
      */
-    it('should restore sent invites for a reconnecting guest', () => {
+    it('should restore sent invites for a reconnecting guest', async () => {
       const guestId = 'guest-inviter';
+      seedGuest(guestId);
       (wsManager as any).inviteManager.getSentInvites = jest.fn().mockReturnValue(['user-2']);
       const mockSocket = createMockSocket('socket-5', guestId);
 
-      (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 1000 });
+      await (wsManager as any).handleUserConnected(mockSocket, {});
 
       expect(mockSocket.emit).toHaveBeenCalledWith('sent-invites', { sentInviteUserIds: ['user-2'] });
     });
@@ -320,9 +276,9 @@ describe('WebSocketManager - Connection', () => {
       const guestId = 'guest-abc';
       onlineUsers.set(guestId, 'socket-1');
 
-      // Set guest rating via guestManager
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1100);
+      // A connected guest is in the GuestManager cache
+      seedGuest(guestId, { rating: 1100 });
+      await (wsManager as any).guestManager.load(guestId);
 
       const mockIo = (wsManager as any).getIoInstance();
       const emitCalls: any[] = [];
@@ -436,21 +392,18 @@ describe('WebSocketManager - Connection', () => {
       expect(broadcastSpy).toHaveBeenCalled();
     });
 
-    it('should preserve guest stats after disconnect', () => {
+    it('should keep a guest\'s record after disconnect (they may reload)', () => {
       const guestId = 'guest-abc';
       const mockSocket = createMockSocket('socket-1');
       onlineUsers.set(guestId, 'socket-1');
-
-      // Set guest stats via guestManager
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1100);
+      seedGuest(guestId, { rating: 1100 });
 
       // Disconnect and wait for timeout
       (wsManager as any).handleDisconnect(mockSocket);
       jest.advanceTimersByTime(10000);
 
-      // Verify stats preserved
-      expect(wsManager.getGuestRating(guestId)).toBe(1100);
+      // The record stays (the TTL index removes it a day later)
+      expect(storedGuest(guestId)).toMatchObject({ rating: 1100 });
     });
 
     it('should handle unknown socket gracefully', () => {
@@ -483,29 +436,17 @@ describe('WebSocketManager - Connection', () => {
       expect(broadcastSpy).toHaveBeenCalled();
     });
 
-    // A logged-out guest can resume with "Play as guest" (and later sign up
-    // keeping their stats), so their record must survive logout. It is still
-    // dropped after 24h of inactivity by GuestManager.
-    it('should take a guest offline but keep their rating and stats', () => {
+    // The socket event only takes the guest offline; POST /auth/logout ends
+    // the guest (revokes the session, deletes the record).
+    it('should take a guest offline', () => {
       const guestId = 'guest-abc';
       const mockSocket = createMockSocket('socket-1');
       onlineUsers.set(guestId, 'socket-1');
+      seedGuest(guestId, { rating: 1100 });
 
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1100);
-      guestManager.setStats(guestId, { wins: 2, losses: 1, draws: 0 });
-      guestManager.updateActivity(guestId);
-
-      // Execute
       (wsManager as any).handleUserLogout(mockSocket);
 
       expect(onlineUsers.has(guestId)).toBe(false);
-      expect(wsManager.getGuestStats(guestId)).toEqual({
-        rating: 1100,
-        wins: 2,
-        losses: 1,
-        draws: 0
-      });
     });
 
     it('should clear pending disconnect timeout', () => {
@@ -545,7 +486,7 @@ describe('WebSocketManager - Connection', () => {
    * so the guest id must leave the online list at once: no 10 s reconnect
    * grace, no "Guest-…" ghost other players could still invite.
    */
-  describe('dropConvertedGuest()', () => {
+  describe('dropEndedGuest()', () => {
     it('takes the guest offline immediately, cancelling the reconnect grace', () => {
       const guestId = 'guest-abc';
       onlineUsers.set(guestId, 'socket-1');
@@ -557,7 +498,7 @@ describe('WebSocketManager - Connection', () => {
       const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
       const broadcastSpy = jest.spyOn(wsManager as any, 'broadcastOnlineUsers');
 
-      wsManager.dropConvertedGuest(guestId);
+      wsManager.dropEndedGuest(guestId);
 
       expect(onlineUsers.has(guestId)).toBe(false);
       expect(onlineUsers.has('user-bob')).toBe(true);
@@ -582,7 +523,7 @@ describe('WebSocketManager - Connection', () => {
         emit: jest.fn((event: string, data: any) => emits.push({ socketId, event, data }))
       }));
 
-      wsManager.dropConvertedGuest(guestId);
+      wsManager.dropEndedGuest(guestId);
 
       expect(removeFromQueue).toHaveBeenCalledWith(guestId);
       expect(inviteManager.getPendingInvites('user-bob')).toBeUndefined();

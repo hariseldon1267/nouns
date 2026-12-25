@@ -20,6 +20,7 @@
  */
 
 import WebSocketManager from '../../WebSocketManager';
+import { clearGuests, seedGuest } from '../helpers/fakeGuestModel';
 import { Server as HTTPServer } from 'http';
 import { EventEmitter } from 'events';
 import User from '../../../models/User';
@@ -32,6 +33,7 @@ import User from '../../../models/User';
 jest.mock('../../../models/User');      // Don't hit MongoDB
 jest.mock('../../../models/Word');      // Don't hit MongoDB
 jest.mock('../../TimerManager');        // Don't use real timers
+jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
 
 // Mock global state (we control users and games in tests)
 jest.mock('../../state', () => ({
@@ -553,8 +555,8 @@ describe('WebSocketManager - Game End', () => {
 
       // Set initial guest ratings
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guest1Id, 1000);
-      guestManager.setRating(guest2Id, 1000);
+      seedGuest(guest1Id, { rating: 1000 });
+      seedGuest(guest2Id, { rating: 1000 });
 
       // Execute
       const result = await (wsManager as any).updateUserStats(guest1Id, guest2Id, 'player1Wins');
@@ -594,8 +596,8 @@ describe('WebSocketManager - Game End', () => {
       const guest2Id = 'guest-2';
 
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guest1Id, 1000);
-      guestManager.setRating(guest2Id, 1000);
+      seedGuest(guest1Id, { rating: 1000 });
+      seedGuest(guest2Id, { rating: 1000 });
 
       // Execute
       await (wsManager as any).updateUserStats(guest1Id, guest2Id, 'player2Wins');
@@ -626,8 +628,8 @@ describe('WebSocketManager - Game End', () => {
       const guest2Id = 'guest-2';
 
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guest1Id, 1000);
-      guestManager.setRating(guest2Id, 1000);
+      seedGuest(guest1Id, { rating: 1000 });
+      seedGuest(guest2Id, { rating: 1000 });
 
       // Execute
       const result = await (wsManager as any).updateUserStats(guest1Id, guest2Id, 'draw');
@@ -665,7 +667,7 @@ describe('WebSocketManager - Game End', () => {
       const registeredId = 'user-456';
 
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1000);
+      seedGuest(guestId, { rating: 1000 });
 
       const mockRegistered = {
         _id: registeredId,
@@ -713,7 +715,7 @@ describe('WebSocketManager - Game End', () => {
       const guestId = 'guest-456';
 
       const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1000);
+      seedGuest(guestId, { rating: 1000 });
 
       const mockRegistered = {
         _id: registeredId,
@@ -839,8 +841,8 @@ describe('WebSocketManager - Game End', () => {
 
       it('two guests: ratings change in memory', async () => {
         const guestManager = (wsManager as any).guestManager;
-        guestManager.setRating('guest-high', 1200);
-        guestManager.setRating('guest-low', 1000);
+        seedGuest('guest-high', { rating: 1200 });
+        seedGuest('guest-low', { rating: 1000 });
 
         const result = await (wsManager as any).updateUserStats('guest-high', 'guest-low', 'draw');
 
@@ -851,7 +853,7 @@ describe('WebSocketManager - Game End', () => {
 
       it('guest vs registered: both sides change', async () => {
         const guestManager = (wsManager as any).guestManager;
-        guestManager.setRating('guest-low', 1000);
+        seedGuest('guest-low', { rating: 1000 });
         const high = registered('user-high', 1200);
         mockUser.findById = jest.fn().mockResolvedValue(high) as any;
 

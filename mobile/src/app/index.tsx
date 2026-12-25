@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router"
-import { useEffect, useRef } from "react"
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
+import { useEffect, useRef, useState } from "react"
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { useAuth } from "@/auth/auth-context"
@@ -58,6 +58,54 @@ export default function LobbyScreen() {
     socket?.emit("user-logout")
     logout()
   }
+
+  // A guest is a one-time player: logging out ends them for good (the server
+  // deletes their record), so they're warned first and offered to sign up.
+  const [confirmGuestLogout, setConfirmGuestLogout] = useState(false)
+  const onLogoutPressed = () => (isGuest ? setConfirmGuestLogout(true) : handleLogout())
+
+  const guestLogoutDialog = (
+    <Modal
+      visible={confirmGuestLogout}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setConfirmGuestLogout(false)}
+    >
+      <View style={styles.modalBackdrop}>
+        <View testID="guest-logout-dialog" style={styles.modalCard}>
+          <Text style={styles.modalTitle}>Log out of the guest account?</Text>
+          <Text style={styles.modalText}>
+            Your guest rating and results will be gone. Sign up to keep them.
+          </Text>
+          <View style={styles.modalActions}>
+            <Pressable
+              testID="guest-logout-signup"
+              style={[styles.btn, styles.btnSuccess]}
+              onPress={() => {
+                setConfirmGuestLogout(false)
+                router.push("/register")
+              }}
+            >
+              <Text style={styles.btnText}>Sign up to keep them</Text>
+            </Pressable>
+            <Pressable
+              testID="guest-logout-confirm"
+              style={[styles.btn, styles.btnDanger]}
+              onPress={() => {
+                setConfirmGuestLogout(false)
+                handleLogout()
+              }}
+            >
+              <Text style={styles.btnText}>Log out anyway</Text>
+            </Pressable>
+          </View>
+          <Pressable testID="guest-logout-cancel" onPress={() => setConfirmGuestLogout(false)}>
+            <Text style={styles.modalCancel}>Cancel</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  )
 
   // Player stats — tap to open the profile screen
   const statsCard = (
@@ -139,7 +187,7 @@ export default function LobbyScreen() {
   )
 
   const logoutButton = (
-    <Pressable testID="logout" style={[styles.btn, styles.btnNeutral]} onPress={handleLogout}>
+    <Pressable testID="logout" style={[styles.btn, styles.btnNeutral]} onPress={onLogoutPressed}>
       <Text style={styles.btnText}>Log out{isGuest ? " (guest)" : ""}</Text>
     </Pressable>
   )
@@ -156,6 +204,7 @@ export default function LobbyScreen() {
             <View style={{ flex: 1 }} />
             {logoutButton}
           </View>
+          {guestLogoutDialog}
           <ScrollView style={styles.wideMain} contentContainerStyle={styles.wideMainContent}>
             {onlineUsersSection}
           </ScrollView>
@@ -176,6 +225,7 @@ export default function LobbyScreen() {
       {/* Logout pinned to the bottom of the screen, not floating under the
           last online player. */}
       <View style={styles.footer}>{logoutButton}</View>
+      {guestLogoutDialog}
     </SafeAreaView>
   )
 }
@@ -296,5 +346,24 @@ const styles = StyleSheet.create({
   btnPrimary: { backgroundColor: "#2563eb" },
   btnSuccess: { backgroundColor: "#15803d" },
   btnDanger: { backgroundColor: "#dc2626" },
-  btnNeutral: { backgroundColor: "#4b5563" }
+  btnNeutral: { backgroundColor: "#4b5563" },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16
+  },
+  modalCard: {
+    backgroundColor: "#1f2937",
+    borderRadius: 14,
+    padding: 24,
+    alignItems: "center",
+    gap: 16,
+    maxWidth: 420
+  },
+  modalTitle: { color: "#fff", fontSize: 20, fontWeight: "700", textAlign: "center" },
+  modalText: { color: "#d1d5db", fontSize: 15, textAlign: "center" },
+  modalActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 12 },
+  modalCancel: { color: "#9ca3af", fontSize: 15, padding: 4 }
 })

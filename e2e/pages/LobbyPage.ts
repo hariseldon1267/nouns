@@ -136,6 +136,30 @@ export class LobbyPage {
     await this.logoutButton.click()
   }
 
+  // A guest's logout warns first (it ends the guest for good).
+  get guestLogoutDialog() {
+    return this.page.getByTestId("guest-logout-dialog")
+  }
+
+  get guestLogoutConfirmButton() {
+    return this.page.getByTestId("guest-logout-confirm")
+  }
+
+  get guestLogoutSignUpButton() {
+    return this.page.getByTestId("guest-logout-signup")
+  }
+
+  get guestLogoutCancelButton() {
+    return this.page.getByTestId("guest-logout-cancel")
+  }
+
+  // Logs a guest out, through the warning.
+  async logoutGuest() {
+    await this.logoutButton.click()
+    await expect(this.guestLogoutDialog).toBeVisible()
+    await this.guestLogoutConfirmButton.click()
+  }
+
   // Opens the guest → registered sign-up screen.
   async openSignUp() {
     await this.guestBanner.click()

@@ -16,11 +16,13 @@ import { Server as SocketIOServer } from 'socket.io';
 import { EventEmitter } from 'events';
 import WebSocketManager from '../../WebSocketManager';
 import User from '../../../models/User';
-import { issueAccessToken, issueGuestToken } from '../../auth/tokens';
+import { issueAccessToken } from '../../auth/tokens';
 
 jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');
+jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
+import { seedGuest } from '../helpers/fakeGuestModel';
 jest.mock('../../state', () => ({
   onlineUsers: new Map(),
   games: {}
@@ -173,11 +175,23 @@ describe('WebSocketManager - Security (actor comes from the token)', () => {
       expect(socket.data).toEqual({ userId: ALICE, guest: false });
     });
 
-    it('accepts a valid guest token', () => {
-      const { socket, next } = handshake(issueGuestToken('guest-abc'));
+    it('accepts a valid guest token once their record is loaded', async () => {
+      seedGuest('guest-abc');
+      const { socket, next } = handshake(issueAccessToken({ sub: 'guest-abc', role: 'user', guest: true }));
 
-      expect(next).toHaveBeenCalledWith();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(next).toHaveBeenCalledWith(undefined);
       expect(socket.data).toEqual({ userId: 'guest-abc', guest: true });
+      // Loaded before any handler runs: user-connected and find-match read it synchronously.
+      expect((wsManager as any).guestManager.has('guest-abc')).toBe(true);
+    });
+
+    // An ended or expired guest: the app's refresh is refused too, and it starts a new guest.
+    it('refuses a guest token whose record is gone', async () => {
+      const { next } = handshake(issueAccessToken({ sub: 'guest-ended', role: 'user', guest: true }));
+
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ message: 'unauthorized' }));
     });
   });
 

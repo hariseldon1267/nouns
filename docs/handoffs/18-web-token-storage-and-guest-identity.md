@@ -122,6 +122,12 @@ token". The steps below are kept for reference.
 
 ### Part B: guests get a server-chosen id and a session-long refresh token
 
+**Done 2026-12-25 (B, D and E together: they share the guest code).** One
+addition: the socket handshake loads a guest's record before it accepts the
+connection, and refuses a guest whose record is gone. `user-connected` stays
+synchronous: the first version awaited the load inside it, and `art:match` caught
+`find-match` arriving before the guest was online (840 of 880 VUs timed out).
+
 1. **`POST /auth/guest`** (or reuse `/auth/guest-token`): with no credential it
    creates a guest: the **server** picks `guest-<uuid>`, creates its record
    (part D: a `Guest` document, rating 1000, country from the request), stores a refresh
@@ -188,6 +194,8 @@ token". The steps below are kept for reference.
 
 ### Part D: the server owns guest stats, stored in MongoDB with automatic cleanup
 
+**Done 2026-12-25** (with part B).
+
 Needs part B.
 
 1. **New `Guest` model** (`backend/models/Guest.ts`): `_id` = the guest id,
@@ -236,6 +244,8 @@ Needs part B.
    loads the same document).
 
 ### Part E: guest logout ends the guest
+
+**Done 2026-12-25** (with part B).
 
 Decided with the owner 2026-12-25: logout must not leave a session that the
 next person on the device can pick up. This reverses handoff 8's "Play as guest

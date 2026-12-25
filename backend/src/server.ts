@@ -69,7 +69,7 @@ const io = wsManager.getIoInstance()
 // AUTH ROUTES
 app.use(
   "/",
-  createAuthRouter(wsManager.getGuestManager(), (guestId) => wsManager.dropConvertedGuest(guestId))
+  createAuthRouter(wsManager.getGuestManager(), (guestId) => wsManager.dropEndedGuest(guestId))
 )
 
 // ADMIN ROUTES
@@ -430,7 +430,7 @@ app.get("/api/getCurrentGameState", isAuthenticated, async (req: Request, res: R
 // WORD LOOKUP
 // Public: the dictionary is reference data, and guests (who hold no access token
 // for REST calls) must be able to look words up too. A guard here would protect
-// nothing anyway, since anyone can mint a guest token via /auth/guest-token.
+// nothing anyway, since anyone can start a guest via POST /auth/guest.
 app.get("/api/word/:word", async (req: Request<{ word: string }>, res: Response) => {
   try {
     const word = req.params.word.toLowerCase()

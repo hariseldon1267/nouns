@@ -268,9 +268,9 @@ test.describe("Playing as a guest", () => {
     })
   })
 
-  test("A guest who logs out stays logged out, and can come back with their stats", async ({ players, api }) => {
+  // Guests are one-time players: logging out ends the guest for good.
+  test("A guest who logs out is warned, then ends: Play as guest is a new guest", async ({ players, api }) => {
     const visitor = await players.visitor()
-    const account = newAccount("comeback")
     const rating = elo(DEFAULT_RATING, DEFAULT_RATING)
 
     const guest = await test.step("A visitor plays as a guest", () => visitor.playAsGuest())
@@ -285,32 +285,68 @@ test.describe("Playing as a guest", () => {
       return opponent
     })
 
-    await test.step("The guest logs out: login screen, and Bob no longer sees them online", async () => {
-      await guest.lobby.logout()
+    await test.step("Log out warns that the guest's results will be gone; Cancel keeps them in the lobby", async () => {
+      await guest.lobby.logoutButton.click()
+      await expect(guest.lobby.guestLogoutDialog).toContainText("Your guest rating and results will be gone")
+      await guest.lobby.guestLogoutCancelButton.click()
+      await expect(guest.lobby.guestLogoutDialog).toBeHidden()
+      await guest.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+    })
+
+    await test.step("The guest logs out anyway: login screen, and Bob no longer sees them online", async () => {
+      await guest.lobby.logoutGuest()
       await visitor.login.expectVisible()
       await expect(bob.lobby.userRow(guest.name)).toBeHidden()
     })
 
-    await test.step("Reloading the page keeps the guest logged out", async () => {
+    await test.step("Reloading the page keeps them logged out", async () => {
       await visitor.page.reload()
       await visitor.login.expectVisible()
     })
 
-    const returning = await test.step("Play as guest brings back the same guest", () => visitor.playAsGuest())
+    const next = await test.step("Play as guest starts a new guest", () => visitor.playAsGuest())
 
-    await test.step("With the same name and the stats they earned", async () => {
-      expect(returning.name).toBe(guest.name)
-      await expect(returning.lobby.playerName).toHaveText(guest.name)
-      await returning.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+    await test.step("With a new name and starting stats", async () => {
+      expect(next.name).not.toBe(guest.name)
+      await expect(next.lobby.playerName).toHaveText(next.name)
+      await next.lobby.expectStats({ rating: DEFAULT_RATING, wins: 0, losses: 0, draws: 0 })
+    })
+  })
+
+  test("The guest logout warning offers to sign up instead", async ({ players }) => {
+    const visitor = await players.visitor()
+
+    const guest = await test.step("A visitor plays as a guest", () => visitor.playAsGuest())
+
+    await test.step("The guest presses Log out and chooses Sign up to keep them", async () => {
+      await guest.lobby.logoutButton.click()
+      await guest.lobby.guestLogoutSignUpButton.click()
     })
 
-    // The server checks a guest's stats against its own record at sign-up, so
-    // that record has to survive the logout too.
-    await test.step("Signing up now keeps those stats", async () => {
-      await returning.lobby.openSignUp()
-      await visitor.signUp.register(account, "keep")
-      await expect(visitor.lobby.playerName).toHaveText(account.userName)
-      await visitor.lobby.expectStats({ rating: rating.winnerNew, wins: 1, losses: 0 })
+    await test.step("The sign-up screen opens", async () => {
+      await visitor.signUp.expectVisible()
+    })
+  })
+
+  test("A guest survives a reload, and their session ends with the browser", async ({ players }) => {
+    const visitor = await players.visitor()
+
+    const guest = await test.step("A visitor plays as a guest", () => visitor.playAsGuest())
+
+    await test.step("Reloading the page keeps the same guest", async () => {
+      await visitor.page.reload()
+      await expect(guest.lobby.playerName).toHaveText(guest.name)
+    })
+
+    await test.step("The guest's session is a session cookie, which the browser drops when it closes", async () => {
+      const cookie = (await visitor.context.cookies()).find((c) => c.name === "refreshToken")
+      expect(cookie).toMatchObject({ httpOnly: true, expires: -1 })
+    })
+
+    await test.step("A browser without that cookie (closed and reopened) shows the login screen", async () => {
+      await visitor.context.clearCookies({ name: "refreshToken" })
+      await visitor.page.reload()
+      await visitor.login.expectVisible()
     })
   })
 

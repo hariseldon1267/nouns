@@ -1,7 +1,6 @@
 import {
   issueAccessToken,
   verifyAccessToken,
-  issueGuestToken,
   generateRefreshTokenString,
   hashRefreshToken,
   newFamilyId,
@@ -38,9 +37,9 @@ describe("Access tokens", () => {
   })
 })
 
-describe("Guest tokens", () => {
-  it("issues a verifiable guest token flagged as guest", () => {
-    const token = issueGuestToken("guest-abc123")
+describe("Guest access tokens", () => {
+  it("carries the guest flag", () => {
+    const token = issueAccessToken({ sub: "guest-abc123", role: "user", guest: true })
     const payload = verifyAccessToken(token)
     expect(payload).not.toBeNull()
     expect(payload!.sub).toBe("guest-abc123")

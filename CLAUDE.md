@@ -40,16 +40,15 @@ mobile/
    - Fixed middleware order (passport before routes)
    - Production session config with MongoDB store and proxy support
    - Proper cookie handling for Render/Cloudflare deployment
-   - Guest player system with localStorage-based stats tracking
+   - Guest player system (one-time players, server-owned stats; see below)
    - Registration page (`/register`) for new users and guest conversion
 
-2. **Guest Player System**
-   - Play without registration, stats stored in localStorage
-   - Guest stats: rating, wins, losses, draws
-   - Convert to registered account with `/register-guest` endpoint
-   - Guest progress preserved when registering
-   - Guest logout keeps the guest record (it is their stats) but sets a `guestLoggedOut` flag, so start-up shows the login screen; "Play as guest" resumes the same guest. The server keeps the guest's record on logout too (dropped after 24h idle), since sign-up verifies stats against it
-   - Guest rating changes calculated and updated after games
+2. **Guest Player System** (one-time players, owner's rule)
+   - A guest lasts until they log out or close the browser (phone: close the app; the OS killing a backgrounded app ends it too), with no time limit while playing. "Play as guest" always starts a new guest at 1000
+   - The server picks the guest id (`POST /auth/guest`) and owns the stats: a `Guest` document in MongoDB (`backend/models/Guest.ts`), cached in memory by `GuestManager` and saved on every change, so deploys don't end guests. Nothing the client sends sets a guest's rating; the app keeps no guest data
+   - Cleanup: the record is deleted on logout and sign-up, otherwise by a TTL index a day after the guest was last seen (connect, disconnect, refresh, results and an hourly sweep over connected guests push `expiresAt`), so a connected guest never expires
+   - Logout warns first (the guest's results will be gone) and offers sign-up
+   - Convert to a registered account with `/register-guest`: stats come from the server record (or start fresh), and the guest ends
 
 3. **Database Setup**
    - Optimized word seeding with batch inserts (1000 words at a time)
@@ -121,7 +120,7 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
   - **Web**: only an httpOnly cookie (`SameSite=Strict`, `Path=/auth`, `Secure` in production; `backend/src/auth/refreshCookie.ts`), never in the JSON body and never in localStorage: no script on the page can read it. The app sends it with `credentials: "include"`. Production web is same-origin (the backend serves the export); dev (:8081 → :4000) is the same site, so the cookie works there too.
   - **Native** (no cookies): requests send `X-Client: native`, get the refresh token in the body, keep it in secure-store and send it back in the body. The k6 load scripts do the same.
   - `/auth/refresh` and `/auth/logout` refuse a request whose `Origin` is neither the page's own nor allowed (`backend/src/origins.ts`): CSRF.
-- **Guests**: get a signed guest token (`POST /auth/guest-token`) so the socket layer can verify them too.
+- **Guests**: `POST /auth/guest` creates a guest with a server-chosen id and gives them the same token pair as a user (`guest: true` in the access token), but the refresh cookie is a **session cookie** (no expiry; native keeps the guest's refresh token in memory only). `/auth/refresh` resumes a guest while their record exists and answers `{ accessToken, guestId }`; `/auth/logout` ends a guest (all sessions revoked, record deleted). No route signs a token for a client-chosen id.
 - **Sockets**: authenticated via a Socket.io handshake middleware (`socket.handshake.auth.token`), which **refuses** a connection without a valid user or guest token and puts the verified id on `socket.data.userId`. Client passes the token via `io(url, { auth: { token } })`; `SocketProvider` retries a refused handshake with backoff (refreshing the access token first), since Socket.io doesn't retry those by itself.
 - **The actor comes from the token, never from the payload.** Every socket handler gets the acting player from `actorOf(socket)` / `actorClaiming(socket, claimedId, event)` (`backend/src/socketActor.ts`). An id field in a payload (`userId`, `playerId`, `senderId`, `fromUserId`, `toUserId` on accept) may only repeat the actor's own id; anything else rejects the event. Game events also require the actor to be a player of `games[gameId]`; an invite can only be sent/cancelled by its sender and accepted by its recipient. Tests: `backend/src/__tests__/WebSocketManager/security.test.ts`.
 - Backend token logic lives in `backend/src/auth/` (`tokens.ts`, `refreshTokenService.ts`); the guard is `requireAuth` in `middleware/auth.ts`. The app uses `mobile/src/api/client.ts` (`apiFetch` attaches the Bearer header and silently refreshes on 401).
@@ -141,13 +140,13 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 
 ### Authentication
 - `POST /register` - Register new user (email, password, userName); returns `{ user, accessToken }` and sets the refresh cookie (`refreshToken` in the body too with `X-Client: native`)
-- `POST /register-guest` - Convert guest to registered user (email, password, guestStats); returns tokens like `/register`. Send the guest token as `Authorization: Bearer`: stats are carried over only for the guest it proves (guest ids are public), and that guest id leaves the online list at once (`dropConvertedGuest`)
+- `POST /register-guest` - Convert the guest to a registered user (email, password, userName, `keepStats`); returns tokens like `/register`. Send the guest's access token as `Authorization: Bearer`: it proves the guest (guest ids are public). Stats come from the server's record; the guest then ends and leaves the online list at once (`dropEndedGuest`)
 - `POST /login` - Login with email/password; same response as `/register`
 - `POST /auth/refresh` - Rotate refresh token (cookie, or body for native) → new access token (and the new refresh token in the body for native)
 - `POST /auth/logout` - Revoke refresh token + clear cookie (canonical logout)
-- `POST /auth/guest-token` - Mint a guest token (`{ guestId }`) for socket auth
+- `POST /auth/guest` - Start a new guest: `{ guestId, accessToken }` + session refresh cookie
 - `GET /api/isAuthenticated` - Check if the Bearer token is valid
-- `GET /api/currentUserData` - Get current user's data (requires Bearer token)
+- `GET /api/currentUserData` - Get current user's data (requires Bearer token); guests get their server stats with `guest: true`
 
 ### Game
 - `GET /api/getOnlineUsers` - Get list of available online users (requires auth)

@@ -1,296 +1,200 @@
 /**
- * Guest Stats Tests
+ * Guest records (handoff 18): one-time players whose stats the server owns.
  *
- * These tests verify that the WebSocketManager correctly manages guest statistics:
- * - Stores guest ratings and stats in memory
- * - Returns default values for new guests
- * - Clears guest data when requested
- * - Maintains isolation between different guests
+ * - GuestManager is a write-through cache over the Guest collection: guests are
+ *   created with a server-chosen id, loaded on connect, saved on every result,
+ *   and deleted when they end. A new manager (a restarted server) loads the
+ *   same guest from the store, so a deploy doesn't end guests.
+ * - Cleanup: every sign of life pushes `expiresAt` (the TTL index) a day out,
+ *   and connected guests are pushed forward by the hourly sweep, so a guest who
+ *   is still playing never expires.
+ * - A guest can't set their own rating: `user-connected` ignores the rating in
+ *   the payload, and a registered opponent's Elo change uses the stored one.
+ *
+ * The Guest model is replaced by an in-memory fake (helpers/fakeGuestModel).
  */
 
 import WebSocketManager from '../../WebSocketManager';
-import { Server as HTTPServer } from 'http';
+import GuestManager, { GUEST_GRACE_MS } from '../../GuestManager';
+import Guest from '../../../models/Guest';
+import User from '../../../models/User';
 import { EventEmitter } from 'events';
+import { clearGuests, seedGuest, storedGuest } from '../helpers/fakeGuestModel';
 
-// Mock external dependencies
+jest.mock('../../../models/Guest', () => require('../helpers/fakeGuestModel').fakeGuestModule);
 jest.mock('../../../models/User');
 jest.mock('../../../models/Word');
 jest.mock('../../TimerManager');
+jest.mock('../../state', () => ({ onlineUsers: new Map(), games: {} }));
 
-describe('WebSocketManager - Guest Stats', () => {
-  let wsManager: WebSocketManager;
-  let mockHttpServer: HTTPServer;
+import { onlineUsers } from '../../state';
+
+const mockUser = User as jest.Mocked<typeof User>;
+const DAY = GUEST_GRACE_MS;
+
+/** Milliseconds from now until the stored guest expires. */
+const expiresIn = (id: string) => storedGuest(id)!.expiresAt.getTime() - Date.now();
+
+describe('GuestManager', () => {
+  let guests: GuestManager;
+  let connected: string[];
 
   beforeEach(() => {
-    // Create minimal mock HTTP server with close method
-    mockHttpServer = Object.assign(new EventEmitter(), {
-      close: jest.fn((callback?: () => void) => {
-        if (callback) callback();
-      })
-    }) as any;
+    clearGuests();
+    jest.clearAllMocks();
+    connected = [];
+    guests = new GuestManager(() => connected);
+  });
 
-    // Create REAL WebSocketManager instance
-    wsManager = new WebSocketManager(mockHttpServer);
+  afterEach(() => guests.stopCleanup());
+
+  it('creates a guest with a server-chosen id, at 1000, expiring a day out', async () => {
+    const id = await guests.create('US');
+
+    expect(id).toMatch(/^guest-[0-9a-f-]{36}$/);
+    expect(storedGuest(id)).toMatchObject({ rating: 1000, wins: 0, losses: 0, draws: 0, country: 'US' });
+    expect(expiresIn(id)).toBeGreaterThan(DAY - 5000);
+    expect(guests.getStats(id)).toEqual({ rating: 1000, wins: 0, losses: 0, draws: 0 });
+  });
+
+  it('gives every guest a different id', async () => {
+    expect(await guests.create(null)).not.toBe(await guests.create(null));
+  });
+
+  it('loads a stored guest (as a restarted server would) and marks them as seen', async () => {
+    seedGuest('guest-a', { rating: 1150, wins: 3, country: 'FR', expiresAt: new Date(Date.now() + 1000) });
+
+    expect(await guests.load('guest-a')).toBe(true);
+
+    expect(guests.getStats('guest-a')).toEqual({ rating: 1150, wins: 3, losses: 0, draws: 0 });
+    expect(guests.getCountry('guest-a')).toBe('FR');
+    expect(expiresIn('guest-a')).toBeGreaterThan(DAY - 5000);
+  });
+
+  it('reports an unknown or ended guest as missing', async () => {
+    expect(await guests.load('guest-nobody')).toBe(false);
+    expect(await guests.load('not-a-guest')).toBe(false);
+    expect(guests.has('guest-nobody')).toBe(false);
+  });
+
+  it('saves a result to the store and the cache', async () => {
+    seedGuest('guest-a');
+    await guests.load('guest-a');
+
+    await guests.saveResult('guest-a', { rating: 1016, wins: 1, losses: 0, draws: 0 });
+
+    expect(storedGuest('guest-a')).toMatchObject({ rating: 1016, wins: 1 });
+    expect(guests.getRating('guest-a')).toBe(1016);
+  });
+
+  it('touch pushes the expiry a day out', async () => {
+    seedGuest('guest-a', { expiresAt: new Date(Date.now() + 1000) });
+
+    await guests.touch('guest-a');
+
+    expect(expiresIn('guest-a')).toBeGreaterThan(DAY - 5000);
+  });
+
+  it('remove deletes the guest for good', async () => {
+    seedGuest('guest-a');
+    await guests.load('guest-a');
+
+    await guests.remove('guest-a');
+
+    expect(storedGuest('guest-a')).toBeUndefined();
+    expect(guests.has('guest-a')).toBe(false);
+    expect(await guests.load('guest-a')).toBe(false);
+  });
+
+  it('the sweep keeps connected guests from expiring and drops the others from the cache', async () => {
+    seedGuest('guest-playing', { expiresAt: new Date(Date.now() + 1000) });
+    seedGuest('guest-gone', { expiresAt: new Date(Date.now() + 1000) });
+    await guests.load('guest-playing');
+    await guests.load('guest-gone');
+    // Both were loaded long ago; only one still has a socket.
+    seedGuest('guest-playing', { expiresAt: new Date(Date.now() + 1000) });
+    seedGuest('guest-gone', { expiresAt: new Date(Date.now() + 1000) });
+    connected = ['guest-playing'];
+
+    await guests.sweep();
+
+    expect(expiresIn('guest-playing')).toBeGreaterThan(DAY - 5000);
+    expect(expiresIn('guest-gone')).toBeLessThan(5000); // left to the TTL index
+    expect(guests.has('guest-playing')).toBe(true);
+    expect(guests.has('guest-gone')).toBe(false);
+  });
+
+  it('the schema declares the TTL index on expiresAt', () => {
+    const realSchema = jest.requireActual('../../../models/Guest').default.schema;
+
+    expect(realSchema.indexes()).toContainEqual([{ expiresAt: 1 }, { expireAfterSeconds: 0 }]);
+    expect(Guest).toBeDefined();
+  });
+});
+
+describe('WebSocketManager and guests', () => {
+  let wsManager: WebSocketManager;
+
+  const socketOf = (userId: string) =>
+    ({ id: `socket-${userId}`, data: { userId }, emit: jest.fn(), handshake: { headers: {}, address: '127.0.0.1' } }) as any;
+
+  beforeEach(() => {
+    clearGuests();
+    onlineUsers.clear();
+    jest.clearAllMocks();
+    mockUser.find = jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
+    const httpServer = Object.assign(new EventEmitter(), { close: jest.fn((cb?: () => void) => cb?.()) }) as any;
+    wsManager = new WebSocketManager(httpServer);
   });
 
   afterEach((done) => {
-    // Clean up WebSocketManager
-    if (wsManager) {
-      // Stop the cleanup interval
-      (wsManager as any).stopCleanup();
-
-      // Close Socket.io instance
-      const io = (wsManager as any).getIoInstance();
-      if (io) {
-        io.close(() => {
-          done();
-        });
-      } else {
-        done();
-      }
-    } else {
-      done();
-    }
+    wsManager.stopCleanup();
+    wsManager.getIoInstance().close(() => done());
   });
 
-  describe('getGuestRating()', () => {
-    it('should return default rating of 1000 for new guest', () => {
-      const guestId = 'guest-new-123';
-      const rating = wsManager.getGuestRating(guestId);
+  it('ignores the rating a guest sends on connect and keeps the stored one', async () => {
+    seedGuest('guest-a', { rating: 1040 });
 
-      expect(rating).toBe(1000);
-    });
+    await (wsManager as any).handleUserConnected(socketOf('guest-a'), { userId: 'guest-a', rating: 2400 });
 
-    it('should return stored rating for existing guest', () => {
-      const guestId = 'guest-existing-456';
-
-      // Manually set rating via guest manager
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1150);
-
-      const rating = wsManager.getGuestRating(guestId);
-      expect(rating).toBe(1150);
-    });
-
-    it('should handle multiple guests with different ratings', () => {
-      const guest1 = 'guest-aaa';
-      const guest2 = 'guest-bbb';
-
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guest1, 1200);
-      guestManager.setRating(guest2, 900);
-
-      expect(wsManager.getGuestRating(guest1)).toBe(1200);
-      expect(wsManager.getGuestRating(guest2)).toBe(900);
-    });
+    expect(onlineUsers.get('guest-a')).toBe('socket-guest-a');
+    expect(wsManager.getGuestRating('guest-a')).toBe(1040);
+    expect(storedGuest('guest-a')!.rating).toBe(1040);
   });
 
-  describe('getGuestStats()', () => {
-    it('should return default stats for new guest', () => {
-      const guestId = 'guest-new-789';
-      const stats = wsManager.getGuestStats(guestId);
+  it("computes a registered opponent's Elo change from the guest's stored rating", async () => {
+    seedGuest('guest-a', { rating: 1400 });
+    // The guest claims 400 on connect, hoping a win against them costs nothing.
+    await (wsManager as any).handleUserConnected(socketOf('guest-a'), { rating: 400 });
+    const user = { _id: 'user-1', rating: 1000, wins: 0, losses: 0, draws: 0, save: jest.fn() };
+    mockUser.findById = jest.fn().mockResolvedValue(user) as any;
 
-      expect(stats).toEqual({
-        rating: 1000,
-        wins: 0,
-        losses: 0,
-        draws: 0
-      });
-    });
+    const changes = await (wsManager as any).updateUserStats('guest-a', 'user-1', 'player2Wins');
 
-    it('should return stored stats for existing guest', () => {
-      const guestId = 'guest-player-001';
-
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1080);
-      guestManager.setStats(guestId, { wins: 3, losses: 1, draws: 1 });
-
-      const stats = wsManager.getGuestStats(guestId);
-
-      expect(stats).toEqual({
-        rating: 1080,
-        wins: 3,
-        losses: 1,
-        draws: 1
-      });
-    });
-
-    it('should combine rating with stats when only rating exists', () => {
-      const guestId = 'guest-rating-only';
-
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setRating(guestId, 1050);
-      // Don't set stats - should default to 0/0/0
-
-      const stats = wsManager.getGuestStats(guestId);
-
-      expect(stats).toEqual({
-        rating: 1050,
-        wins: 0,
-        losses: 0,
-        draws: 0
-      });
-    });
-
-    it('should combine default rating with stats when only stats exist', () => {
-      const guestId = 'guest-stats-only';
-
-      const guestManager = (wsManager as any).guestManager;
-      guestManager.setStats(guestId, { wins: 2, losses: 2, draws: 0 });
-      // Don't set rating - should default to 1000
-
-      const stats = wsManager.getGuestStats(guestId);
-
-      expect(stats).toEqual({
-        rating: 1000,
-        wins: 2,
-        losses: 2,
-        draws: 0
-      });
-    });
+    // A 1000 player beating a 1400 player gains about 29, as Elo says for 1400 (not 400).
+    expect(changes.player2Change).toBe(29);
+    expect(user.rating).toBe(1029);
+    expect(storedGuest('guest-a')).toMatchObject({ rating: 1371, losses: 1 });
   });
 
-  describe('clearGuestData()', () => {
-    it('should clear all data for a guest', () => {
-      const guestId = 'guest-to-clear';
+  it('loads a guest who dropped out of the cache before applying a result', async () => {
+    seedGuest('guest-a', { rating: 1200, wins: 4 });
+    seedGuest('guest-b', { rating: 1000 });
 
-      const guestManager = (wsManager as any).guestManager;
+    await (wsManager as any).updateUserStats('guest-a', 'guest-b', 'player1Wins');
 
-      // Set up guest with data
-      guestManager.setRating(guestId, 1100);
-      guestManager.setStats(guestId, { wins: 5, losses: 2, draws: 1 });
-      guestManager.updateActivity(guestId);
-
-      // Verify data exists
-      expect(wsManager.getGuestRating(guestId)).toBe(1100);
-      expect(wsManager.getGuestStats(guestId).wins).toBe(5);
-
-      // Clear the data
-      wsManager.clearGuestData(guestId);
-
-      // Verify data is cleared (returns defaults)
-      expect(wsManager.getGuestRating(guestId)).toBe(1000);
-      const stats = wsManager.getGuestStats(guestId);
-      expect(stats).toEqual({
-        rating: 1000,
-        wins: 0,
-        losses: 0,
-        draws: 0
-      });
-      // After clearing, getRating returns default (1000), confirming data was removed
-      expect(wsManager.getGuestRating(guestId)).toBe(1000);
-    });
-
-    it('should only clear data for the specified guest', () => {
-      const guest1 = 'guest-001';
-      const guest2 = 'guest-002';
-
-      const guestManager = (wsManager as any).guestManager;
-
-      // Set up both guests
-      guestManager.setRating(guest1, 1100);
-      guestManager.setStats(guest1, { wins: 3, losses: 1, draws: 0 });
-
-      guestManager.setRating(guest2, 950);
-      guestManager.setStats(guest2, { wins: 1, losses: 3, draws: 0 });
-
-      // Clear only guest1
-      wsManager.clearGuestData(guest1);
-
-      // Verify guest1 is cleared
-      expect(wsManager.getGuestRating(guest1)).toBe(1000);
-
-      // Verify guest2 is untouched
-      expect(wsManager.getGuestRating(guest2)).toBe(950);
-      expect(wsManager.getGuestStats(guest2).wins).toBe(1);
-    });
-
-    it('should handle clearing non-existent guest gracefully', () => {
-      const nonExistentGuest = 'guest-does-not-exist';
-
-      // Should not throw
-      expect(() => {
-        wsManager.clearGuestData(nonExistentGuest);
-      }).not.toThrow();
-
-      // Should still return defaults
-      expect(wsManager.getGuestRating(nonExistentGuest)).toBe(1000);
-    });
+    expect(storedGuest('guest-a')).toMatchObject({ wins: 5 });
+    expect(storedGuest('guest-a')!.rating).toBeGreaterThan(1200);
   });
 
-  describe('Guest isolation', () => {
-    it('should keep stats completely separate for different guests', () => {
-      const guest1 = 'guest-alice';
-      const guest2 = 'guest-bob';
-      const guest3 = 'guest-charlie';
+  it('a disconnect marks the guest as seen (their record expires a day later)', async () => {
+    seedGuest('guest-a', { expiresAt: new Date(Date.now() + 1000) });
+    onlineUsers.set('guest-a', 'socket-guest-a');
 
-      const guestManager = (wsManager as any).guestManager;
+    (wsManager as any).handleDisconnect({ id: 'socket-guest-a' });
+    await Promise.resolve();
 
-      // Set up different stats for each
-      guestManager.setRating(guest1, 1200);
-      guestManager.setStats(guest1, { wins: 10, losses: 2, draws: 1 });
-
-      guestManager.setRating(guest2, 1000);
-      guestManager.setStats(guest2, { wins: 5, losses: 5, draws: 0 });
-
-      guestManager.setRating(guest3, 850);
-      guestManager.setStats(guest3, { wins: 1, losses: 8, draws: 1 });
-
-      // Verify each guest has independent stats
-      const stats1 = wsManager.getGuestStats(guest1);
-      const stats2 = wsManager.getGuestStats(guest2);
-      const stats3 = wsManager.getGuestStats(guest3);
-
-      expect(stats1.rating).toBe(1200);
-      expect(stats1.wins).toBe(10);
-
-      expect(stats2.rating).toBe(1000);
-      expect(stats2.wins).toBe(5);
-
-      expect(stats3.rating).toBe(850);
-      expect(stats3.wins).toBe(1);
-
-      // Clear one guest
-      wsManager.clearGuestData(guest2);
-
-      // Verify others are unaffected
-      expect(wsManager.getGuestStats(guest1).rating).toBe(1200);
-      expect(wsManager.getGuestStats(guest3).rating).toBe(850);
-
-      // Verify guest2 is cleared
-      expect(wsManager.getGuestStats(guest2).rating).toBe(1000);
-      expect(wsManager.getGuestStats(guest2).wins).toBe(0);
-    });
-  });
-
-  describe('Security - backend as source of truth', () => {
-    it('should maintain backend stats independent of client claims', () => {
-      const guestId = 'guest-security-test';
-
-      // Backend has verified these stats through actual gameplay
-      const guestManager = (wsManager as any).guestManager;
-
-      guestManager.setRating(guestId, 1050);
-      guestManager.setStats(guestId, { wins: 2, losses: 1, draws: 0 });
-
-      // Client could claim anything (e.g., modified localStorage):
-      const clientFakeStats = {
-        rating: 9999,
-        wins: 100,
-        losses: 0,
-        draws: 0
-      };
-
-      // Backend truth should be independent
-      const backendStats = wsManager.getGuestStats(guestId);
-
-      expect(backendStats.rating).toBe(1050);
-      expect(backendStats.wins).toBe(2);
-      expect(backendStats.losses).toBe(1);
-
-      // Backend should NOT match client's fake claims
-      expect(backendStats.rating).not.toBe(clientFakeStats.rating);
-      expect(backendStats.wins).not.toBe(clientFakeStats.wins);
-    });
+    expect(expiresIn('guest-a')).toBeGreaterThan(DAY - 5000);
+    clearTimeout((wsManager as any).disconnectTimeouts.get('guest-a'));
   });
 });
