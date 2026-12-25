@@ -89,6 +89,15 @@ and E touch the same guest code, so doing them back to back is easiest). Run the
 
 ### Part A: registered users on web, refresh token only in the cookie
 
+**Done 2026-12-25.** `X-Client: native` header; cookie `SameSite=Strict`,
+`Path=/auth` (`backend/src/auth/refreshCookie.ts`); Origin check
+(`backend/src/origins.ts`); legacy `GET /logout` deleted (nothing called it);
+app moves a leftover localStorage token once (`doRefresh` in
+`mobile/src/api/client.ts`); e2e signs in through `context.request` (shares the
+cookie jar); k6 sends `X-Client: native`. Tests: `__tests__/refreshCookie.test.ts`,
+e2e "The session survives a reload, and no script on the page can read its
+token". The steps below are kept for reference.
+
 1. **Server: body token only for clients that ask.** Native sends
    `X-Client: native` (or a body flag; pick one and document it) on `/login`,
    `/register`, `/register-guest`, `/auth/refresh`. Only then does the JSON

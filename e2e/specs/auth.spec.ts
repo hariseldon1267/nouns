@@ -42,6 +42,38 @@ test.describe("Logging in", () => {
     })
   })
 
+  test("The session survives a reload, and no script on the page can read its token", async ({ players, api }) => {
+    const alice = await api.seedUser("alice")
+    const visitor = await players.visitor()
+
+    await test.step("Alice logs in and reloads the page", async () => {
+      await visitor.login.open()
+      await visitor.login.logIn(alice.email, alice.password)
+      await expect(visitor.lobby.playerName).toHaveText(alice.userName)
+      await visitor.page.reload()
+    })
+
+    await test.step("She is still logged in", async () => {
+      await expect(visitor.lobby.playerName).toHaveText(alice.userName)
+    })
+
+    await test.step("The refresh token is an httpOnly cookie, out of reach of page scripts", async () => {
+      const seenByPage = await visitor.page.evaluate(() => ({
+        cookies: document.cookie,
+        storage: Object.keys(window.localStorage).map((key) => `${key}=${window.localStorage.getItem(key)}`)
+      }))
+      expect(seenByPage.cookies).not.toContain("refreshToken")
+      expect(seenByPage.storage.join(" ")).not.toMatch(/refreshToken/i)
+
+      const cookies = await visitor.page.context().cookies()
+      expect(cookies.find((c) => c.name === "refreshToken")).toMatchObject({
+        httpOnly: true,
+        sameSite: "Strict",
+        path: "/auth"
+      })
+    })
+  })
+
   test("A wrong password is rejected", async ({ players, api }) => {
     const alice = await api.seedUser("alice")
     const visitor = await players.visitor()

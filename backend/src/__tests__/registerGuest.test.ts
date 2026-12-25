@@ -45,14 +45,15 @@ function setup() {
     guestManager.setStats(id, { wins: EARNED.wins, losses: EARNED.losses, draws: EARNED.draws });
   }
   const onGuestConverted = jest.fn();
-  const router = createAuthRouter({} as any, guestManager, onGuestConverted);
+  const router = createAuthRouter(guestManager, onGuestConverted);
   const layer = (router as any).stack.find((l: any) => l.route?.path === '/register-guest');
   const handler = layer.route.stack[0].handle;
 
   async function register(opts: { token?: string; guestStats?: any }) {
     const req: any = {
       body: { email: 'new@test.com', password: 'password123', userName: 'newname', guestStats: opts.guestStats ?? null },
-      headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {}
+      headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {},
+      get: (name: string) => undefined
     };
     const res: any = { status: jest.fn().mockReturnThis(), send: jest.fn().mockReturnThis(), cookie: jest.fn() };
     await handler(req, res);

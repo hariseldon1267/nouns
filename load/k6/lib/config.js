@@ -39,11 +39,16 @@ export function seedUsers(count, prefix = "load") {
   return users
 }
 
+// The scripts act like the native app: `X-Client: native` makes the server
+// return the refresh token in the body (web clients only get the httpOnly
+// cookie), and they send it back in the body.
+export const NATIVE_HEADERS = { ...JSON_HEADERS, "X-Client": "native" }
+
 // POST /login → { accessToken, refreshToken }. `tags.name` groups the request
 // under a readable name in the results instead of its raw URL.
 export function login(user) {
   const res = http.post(`${BASE_URL}/login`, JSON.stringify({ email: user.email, password: PASSWORD }), {
-    headers: JSON_HEADERS,
+    headers: NATIVE_HEADERS,
     tags: { name: "POST /login" }
   })
   const ok = check(res, {

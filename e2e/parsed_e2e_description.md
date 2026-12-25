@@ -34,6 +34,11 @@ Spec: e2e/specs/auth.spec.ts:
       1. Alice opens the login screen and logs in
       2. The lobby shows her name and stats
 
+    Test: The session survives a reload, and no script on the page can read its token
+      1. Alice logs in and reloads the page
+      2. She is still logged in
+      3. The refresh token is an httpOnly cookie, out of reach of page scripts
+
     Test: A wrong password is rejected
       1. Alice logs in with the wrong password
       2. She sees an error and stays on the login screen

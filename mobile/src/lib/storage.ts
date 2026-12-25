@@ -5,9 +5,9 @@ import { Platform } from "react-native"
 //
 // Native: Keychain (iOS) / Keystore (Android) via expo-secure-store.
 // Web (the React Native Web build): localStorage, since SecureStore is not
-// available in the browser. The web build therefore trades the httpOnly-cookie
-// protection the old Next.js app had for a uniform body-transport flow; revisit
-// if the web build ever holds sensitive long-lived sessions.
+// available in the browser. Never put a credential here on web: anything in
+// localStorage is readable by any script on the page. The web refresh token is
+// an httpOnly cookie instead (see api/client.ts).
 const isWeb = Platform.OS === "web"
 
 export async function getItem(key: string): Promise<string | null> {

@@ -117,7 +117,10 @@ mobile/
 ## Authentication (token-based)
 Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - **Access token**: short-lived JWT (default 15m), sent as `Authorization: Bearer <token>`. Held in memory on the client (never localStorage).
-- **Refresh token**: long-lived (default 30d), opaque, stored **hashed** in the `RefreshToken` collection (revocable). Rotated on every refresh with **reuse detection** (replaying a rotated token revokes the whole token family). Delivered as an httpOnly cookie for web and in the JSON body for native clients.
+- **Refresh token**: long-lived (default 30d), opaque, stored **hashed** in the `RefreshToken` collection (revocable). Rotated on every refresh with **reuse detection** (replaying a rotated token revokes the whole token family).
+  - **Web**: only an httpOnly cookie (`SameSite=Strict`, `Path=/auth`, `Secure` in production; `backend/src/auth/refreshCookie.ts`), never in the JSON body and never in localStorage: no script on the page can read it. The app sends it with `credentials: "include"`. Production web is same-origin (the backend serves the export); dev (:8081 → :4000) is the same site, so the cookie works there too.
+  - **Native** (no cookies): requests send `X-Client: native`, get the refresh token in the body, keep it in secure-store and send it back in the body. The k6 load scripts do the same.
+  - `/auth/refresh` and `/auth/logout` refuse a request whose `Origin` is neither the page's own nor allowed (`backend/src/origins.ts`): CSRF.
 - **Guests**: get a signed guest token (`POST /auth/guest-token`) so the socket layer can verify them too.
 - **Sockets**: authenticated via a Socket.io handshake middleware (`socket.handshake.auth.token`), which **refuses** a connection without a valid user or guest token and puts the verified id on `socket.data.userId`. Client passes the token via `io(url, { auth: { token } })`; `SocketProvider` retries a refused handshake with backoff (refreshing the access token first), since Socket.io doesn't retry those by itself.
 - **The actor comes from the token, never from the payload.** Every socket handler gets the acting player from `actorOf(socket)` / `actorClaiming(socket, claimedId, event)` (`backend/src/socketActor.ts`). An id field in a payload (`userId`, `playerId`, `senderId`, `fromUserId`, `toUserId` on accept) may only repeat the actor's own id; anything else rejects the event. Game events also require the actor to be a player of `games[gameId]`; an invite can only be sent/cancelled by its sender and accepted by its recipient. Tests: `backend/src/__tests__/WebSocketManager/security.test.ts`.
@@ -137,13 +140,12 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 ## API Endpoints
 
 ### Authentication
-- `POST /register` - Register new user (email, password, userName); returns `{ user, accessToken, refreshToken }` and sets refresh cookie
+- `POST /register` - Register new user (email, password, userName); returns `{ user, accessToken }` and sets the refresh cookie (`refreshToken` in the body too with `X-Client: native`)
 - `POST /register-guest` - Convert guest to registered user (email, password, guestStats); returns tokens like `/register`. Send the guest token as `Authorization: Bearer`: stats are carried over only for the guest it proves (guest ids are public), and that guest id leaves the online list at once (`dropConvertedGuest`)
-- `POST /login` - Login with email/password; returns `{ user, accessToken, refreshToken }` and sets refresh cookie
-- `POST /auth/refresh` - Rotate refresh token (cookie or body) → new access token
+- `POST /login` - Login with email/password; same response as `/register`
+- `POST /auth/refresh` - Rotate refresh token (cookie, or body for native) → new access token (and the new refresh token in the body for native)
 - `POST /auth/logout` - Revoke refresh token + clear cookie (canonical logout)
 - `POST /auth/guest-token` - Mint a guest token (`{ guestId }`) for socket auth
-- `GET /logout` - Legacy logout (token-based; kept for older clients)
 - `GET /api/isAuthenticated` - Check if the Bearer token is valid
 - `GET /api/currentUserData` - Get current user's data (requires Bearer token)
 

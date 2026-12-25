@@ -14,6 +14,7 @@ import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
 import { actorClaiming, actorOf } from "./socketActor"
+import { allowedOrigins } from "./origins"
 import { logger } from "./logger"
 import { validateMove, type Cell } from "./moveValidation"
 import { displayName, guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
@@ -78,14 +79,11 @@ class WebSocketManager {
   private matchmakingManager: MatchmakingManager
 
   constructor(httpServer: HTTPServer) {
-    // Allow the existing Next.js app (:3000), the Expo web build (:8081), and the
-    // deployed frontend (FRONTEND_URL). Native apps send no Origin, so they connect
-    // regardless of this list.
-    const allowedOrigins = ["http://localhost:3000", "http://localhost:8081"]
-    if (process.env.FRONTEND_URL) allowedOrigins.push(process.env.FRONTEND_URL)
+    // Cross-origin browsers allowed in (see origins.ts). Native apps send no
+    // Origin, so they connect regardless of this list.
     this.io = new SocketIOServer(httpServer, {
       cors: {
-        origin: allowedOrigins,
+        origin: allowedOrigins(),
         methods: ["GET", "POST"]
       }
     })

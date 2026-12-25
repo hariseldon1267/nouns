@@ -50,7 +50,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.use(passport.initialize());
-  app.use('/', createAuthRouter({} as any, guestManager));
+  app.use('/', createAuthRouter(guestManager));
   app.get('/boom', async () => {
     throw new Error('secret@example.com broke it');
   });

@@ -4,7 +4,7 @@
 import http from "k6/http"
 import { check, group, sleep } from "k6"
 
-import { BASE_URL, JSON_HEADERS, authHeaders } from "./config.js"
+import { BASE_URL, NATIVE_HEADERS, authHeaders } from "./config.js"
 
 // A few real words and a few made-up ones: the lookup hits the DB either way.
 const WORDS = ["apple", "house", "tiger", "plant", "zzzzq", "river", "stone", "xqxqx"]
@@ -48,7 +48,7 @@ export function lobbySession(tokens) {
 
   group("token refresh", () => {
     const res = http.post(`${BASE_URL}/auth/refresh`, JSON.stringify({ refreshToken }), {
-      headers: JSON_HEADERS,
+      headers: NATIVE_HEADERS,
       tags: { name: "POST /auth/refresh" }
     })
     const ok = check(res, { "refresh: 200": (r) => r.status === 200 })

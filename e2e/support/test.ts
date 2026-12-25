@@ -49,19 +49,9 @@ export const test = base.extend<Fixtures>({
 
         const user = opts.country ? await api.register(context, label) : await api.seedUser(label, opts)
 
-        // Skip the login UI: the web app boots authenticated from a refresh
-        // token in localStorage (key used by mobile/src/api/client.ts). Seed it
-        // only if absent: the init script runs on every page load, and the app
-        // rotates the token on use — re-seeding the original on a reload would
-        // replay a rotated token, which the server treats as theft.
-        const refreshToken = await api.refreshTokenFor(context, user)
-        await context.addInitScript((token) => {
-          try {
-            if (!window.localStorage.getItem("refreshToken")) window.localStorage.setItem("refreshToken", token)
-          } catch {
-            // localStorage is unavailable on the initial about:blank — ignored.
-          }
-        }, refreshToken)
+        // Skip the login UI: the web app boots authenticated from the httpOnly
+        // refresh cookie, which signIn puts into this context's cookie jar.
+        await api.signIn(context, user)
 
         return new Player(user, context, await context.newPage())
       },

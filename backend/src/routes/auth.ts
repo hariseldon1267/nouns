@@ -1,32 +1,25 @@
 import express, { Request, Response } from "express"
 import User from "../../models/User"
-import { onlineUsers } from "../state"
 import { getCountryFromRequest } from "../utils"
 import { requireAuth } from "../middleware/auth"
-import { Server as SocketIOServer } from "socket.io"
 import GuestManager from "../GuestManager"
-import { issueAccessToken, verifyAccessToken, issueGuestToken, REFRESH_TTL_DAYS, AccessTokenPayload } from "../auth/tokens"
+import { issueAccessToken, verifyAccessToken, issueGuestToken, AccessTokenPayload } from "../auth/tokens"
 import { issueRefreshToken, rotateRefreshToken, revokeRefreshToken } from "../auth/refreshTokenService"
-import { toPublicOnlineUser } from "../publicPayloads"
+import {
+  clearRefreshCookie,
+  presentedRefreshToken,
+  setRefreshCookie,
+  wantsBodyToken
+} from "../auth/refreshCookie"
+import { isTrustedOrigin } from "../origins"
 
 const passport = require("passport")
 
-const REFRESH_COOKIE = "refreshToken"
-
-// Web stores the refresh token in an httpOnly cookie (XSS-safe). Native clients
-// ignore the cookie and read the token from the JSON body instead.
-function setRefreshCookie(res: Response, token: string) {
-  res.cookie(REFRESH_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
-    path: "/"
-  })
-}
-
-function clearRefreshCookie(res: Response) {
-  res.clearCookie(REFRESH_COOKIE, { path: "/" })
+// Cookie-authenticated routes refuse requests from foreign origins (CSRF).
+function refuseForeignOrigin(req: Request, res: Response): boolean {
+  if (isTrustedOrigin(req.get("Origin"), req.get("Host"))) return false
+  res.status(403).send({ error: "Origin not allowed" })
+  return true
 }
 
 async function resolveRole(userId: string): Promise<"user" | "admin"> {
@@ -34,14 +27,14 @@ async function resolveRole(userId: string): Promise<"user" | "admin"> {
   return user?.role === "admin" ? "admin" : "user"
 }
 
-// Issue a token pair, set the web cookie, and return the body shape both web and
-// native clients consume.
-async function issueTokenPair(res: Response, userId: string, role: "user" | "admin", user: any) {
+// Issue a token pair: the refresh token goes into the cookie, and into the body
+// only for native clients (see wantsBodyToken).
+async function issueTokenPair(req: Request, res: Response, userId: string, role: "user" | "admin", user: any) {
   const payload: AccessTokenPayload = { sub: userId, role }
   const accessToken = issueAccessToken(payload)
   const refreshToken = await issueRefreshToken(userId)
   setRefreshCookie(res, refreshToken)
-  return { user, accessToken, refreshToken }
+  return wantsBodyToken(req) ? { user, accessToken, refreshToken } : { user, accessToken }
 }
 
 const EMAIL_TAKEN = "Email is already registered"
@@ -63,7 +56,6 @@ function verifiedGuestId(req: Request): string | null {
 // `onGuestConverted` is called with the old guest id after a guest signs up, so
 // the socket layer can take that id offline straight away.
 export function createAuthRouter(
-  io: SocketIOServer,
   guestManager: GuestManager,
   onGuestConverted: (guestId: string) => void = () => {}
 ): express.Router {
@@ -97,7 +89,7 @@ export function createAuthRouter(
       await user.save()
 
       // Auto-login the new user by issuing a token pair.
-      const body = await issueTokenPair(res, user._id.toString(), "user", {
+      const body = await issueTokenPair(req, res, user._id.toString(), "user", {
         _id: user._id,
         email: user.email,
         userName: user.userName
@@ -192,7 +184,7 @@ export function createAuthRouter(
         onGuestConverted(guestId)
       }
 
-      const body = await issueTokenPair(res, user._id.toString(), "user", {
+      const body = await issueTokenPair(req, res, user._id.toString(), "user", {
         _id: user._id,
         email: user.email,
         userName: user.userName
@@ -213,7 +205,7 @@ export function createAuthRouter(
 
     const { _id, email, userName, role } = req.user as any
 
-    const body = await issueTokenPair(res, _id.toString(), role === "admin" ? "admin" : "user", {
+    const body = await issueTokenPair(req, res, _id.toString(), role === "admin" ? "admin" : "user", {
       _id,
       email,
       userName
@@ -224,14 +216,18 @@ export function createAuthRouter(
   // Exchange a valid refresh token (cookie for web, body for native) for a new
   // access token, rotating the refresh token.
   router.post("/auth/refresh", async (req, res) => {
-    const presented = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken
-    const result = await rotateRefreshToken(presented, resolveRole)
+    if (refuseForeignOrigin(req, res)) return
+    const result = await rotateRefreshToken(presentedRefreshToken(req), resolveRole)
     if (!result) {
       clearRefreshCookie(res)
       return res.status(401).send({ error: "Invalid refresh token" })
     }
     setRefreshCookie(res, result.refreshToken)
-    res.send({ accessToken: result.accessToken, refreshToken: result.refreshToken })
+    res.send(
+      wantsBodyToken(req)
+        ? { accessToken: result.accessToken, refreshToken: result.refreshToken }
+        : { accessToken: result.accessToken }
+    )
   })
 
   // Mint a token for a guest so the socket layer can verify them like any other
@@ -247,41 +243,9 @@ export function createAuthRouter(
 
   // Token-based logout: revoke the refresh token and clear the cookie.
   router.post("/auth/logout", async (req, res) => {
-    const presented = req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken
-    await revokeRefreshToken(presented)
+    if (refuseForeignOrigin(req, res)) return
+    await revokeRefreshToken(presentedRefreshToken(req))
     clearRefreshCookie(res)
-    res.send({ message: "Logged out" })
-  })
-
-  // Legacy logout endpoint, now token-based. The canonical path is
-  // POST /auth/logout; this is kept for older clients. It revokes the refresh
-  // token and best-effort cleans up the online-users list for the bearer.
-  router.get("/logout", async (req, res) => {
-    await revokeRefreshToken(req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken)
-    clearRefreshCookie(res)
-
-    const header = req.headers.authorization
-    const token = header && header.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined
-    const payload = verifyAccessToken(token)
-
-    if (payload && !payload.guest) {
-      const userId = payload.sub
-      onlineUsers.delete(userId)
-
-      try {
-        const realUserIds = Array.from(onlineUsers.keys()).filter((id) => !id.startsWith("guest-"))
-        // Public fields only: every online player receives this list.
-        const users = (await User.find({ _id: { $in: realUserIds } }, "userName rating country").lean()).map(
-          toPublicOnlineUser
-        )
-        onlineUsers.forEach((socketId) => {
-          io.to(socketId).emit("online-users-update", { onlineUsers: users })
-        })
-      } catch (error) {
-        console.error("Error broadcasting online users on logout:", error)
-      }
-    }
-
     res.send({ message: "Logged out" })
   })
 

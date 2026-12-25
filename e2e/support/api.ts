@@ -82,14 +82,14 @@ export class TestApi {
     return { ...data, id: String(body.user?._id ?? body.user?.id), rating: DEFAULT_RATING }
   }
 
-  // Logs in and returns the refresh token (what the web app keeps in localStorage).
-  async refreshTokenFor(context: BrowserContext, user: TestUser): Promise<string> {
-    const body = await ok<{ refreshToken?: string }>(
+  // Logs `user` in through the browser context's own request client, which
+  // shares the context's cookie jar: the httpOnly refresh cookie the server
+  // sets lands in the browser, exactly as after a login through the UI.
+  async signIn(context: BrowserContext, user: TestUser): Promise<void> {
+    await ok(
       await context.request.post(`${API_URL}/login`, { data: { email: user.email, password: user.password } }),
       `login ${user.email}`
     )
-    if (!body.refreshToken) throw new Error(`login for ${user.email} returned no refreshToken`)
-    return body.refreshToken
   }
 
   // GET /api/getOnlineUsers as `user` (a REST twin of the lobby's socket list),
