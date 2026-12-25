@@ -47,12 +47,15 @@ const mockWord = Word as jest.Mocked<typeof Word>;
 interface MockSocket {
   id: string;
   emit: jest.Mock;
+  data: { userId?: string };
 }
 
-function createMockSocket(socketId: string): MockSocket {
+/** A socket as the handshake leaves it: `data.userId` is the token-verified user. */
+function createMockSocket(socketId: string, userId?: string): MockSocket {
   return {
     id: socketId,
-    emit: jest.fn()
+    emit: jest.fn(),
+    data: userId ? { userId } : {}
   };
 }
 
@@ -163,7 +166,7 @@ describe('WebSocketManager - Game Flow', () => {
      */
     it('should mark first player as ready and emit opponent-ready', () => {
       // ========== ARRANGE (Setup) ==========
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
       const gameId = 'game-test';
 
       // Mock Socket.io to track what events are emitted
@@ -211,8 +214,8 @@ describe('WebSocketManager - Game Flow', () => {
      */
     it('should start game when both players are ready', () => {
       // ========== ARRANGE (Setup) ==========
-      const mockSocket1 = createMockSocket('socket-1');
-      const mockSocket2 = createMockSocket('socket-2');
+      const mockSocket1 = createMockSocket('socket-1', 'user-1');
+      const mockSocket2 = createMockSocket('socket-2', 'user-2');
       const gameId = 'game-test';
 
       // Mock Socket.io to track events
@@ -279,18 +282,18 @@ describe('WebSocketManager - Game Flow', () => {
      */
     it('should handle game not found gracefully', () => {
       // ========== ARRANGE (Setup) ==========
-      const mockSocket = createMockSocket('socket-1');
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+      const mockSocket = createMockSocket('socket-1', 'user-1');
+      const mockIo = (wsManager as any).getIoInstance();
+      const toSpy = jest.spyOn(mockIo, 'to');
 
       // ========== ACT (Execute with invalid gameId) ==========
-      (wsManager as any).handlePlayerReady(mockSocket, { gameId: 'invalid', playerId: 'user-1' });
+      expect(() =>
+        (wsManager as any).handlePlayerReady(mockSocket, { gameId: 'invalid', playerId: 'user-1' })
+      ).not.toThrow();
 
       // ========== ASSERT (Verify) ==========
-
-      // Verify error logged (system handles it gracefully)
-      expect(consoleErrorSpy).toHaveBeenCalled();
-
-      consoleErrorSpy.mockRestore();
+      expect(toSpy).not.toHaveBeenCalled();
+      expect(mockSocket.emit).not.toHaveBeenCalled();
     });
 
     /**
@@ -316,18 +319,17 @@ describe('WebSocketManager - Game Flow', () => {
         messages: []
       };
 
-      const mockSocket = createMockSocket('socket-1');
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+      const mockSocket = createMockSocket('socket-1', 'user-1');
+      const mockIo = (wsManager as any).getIoInstance();
+      const toSpy = jest.spyOn(mockIo, 'to');
 
       // ========== ACT (Execute) ==========
-      (wsManager as any).handlePlayerReady(mockSocket, { gameId, playerId: 'user-1' });
+      expect(() => (wsManager as any).handlePlayerReady(mockSocket, { gameId, playerId: 'user-1' })).not.toThrow();
 
       // ========== ASSERT (Verify) ==========
-
-      // Verify error logged (system doesn't crash on corrupted data)
-      expect(consoleErrorSpy).toHaveBeenCalled();
-
-      consoleErrorSpy.mockRestore();
+      // Nobody can be a player of a game without players: nothing happens.
+      expect(toSpy).not.toHaveBeenCalled();
+      expect(games[gameId].player1).toBeUndefined();
     });
   });
 
@@ -418,7 +420,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should process valid word submission and switch turns', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-1');  // Player 1's socket
+      const mockSocket = createMockSocket('socket-1', 'user-1');  // Player 1's socket
 
       // Mock Socket.io emissions to track what events are sent
       const mockIo = (wsManager as any).getIoInstance();
@@ -491,7 +493,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should reject word not in dictionary', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
 
       // Mock Word.findOne to return null (word not in dictionary)
       mockWord.findOne = jest.fn().mockResolvedValue(null);
@@ -535,7 +537,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should reject already used word', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
 
       // Player 2 already used "LOW" in previous turn
       games[gameId].player2.words.push('LOW');
@@ -571,7 +573,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should reject starting word', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
 
       mockSocket.emit = jest.fn();
       games[gameId].startingWord = 'LOW';
@@ -606,7 +608,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should reject submission when not player\'s turn', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-2');  // Player 2's socket
+      const mockSocket = createMockSocket('socket-2', 'user-2');  // Player 2's socket
 
       // Note: games[gameId].turn is 'user-1', so it's player 1's turn
 
@@ -655,7 +657,7 @@ describe('WebSocketManager - Game Flow', () => {
      */
     it('should handle game not found', async () => {
       // ========== ARRANGE (Setup) ==========
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
       mockSocket.emit = jest.fn();
 
       // ========== ACT (Execute with invalid gameId) ==========
@@ -687,7 +689,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should calculate score correctly based on word length', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
 
       // Mock Word.findOne to accept any word
       mockWord.findOne = jest.fn().mockResolvedValue({ word: 'test' });
@@ -725,7 +727,7 @@ describe('WebSocketManager - Game Flow', () => {
     it('should handle database error gracefully', async () => {
       // ========== ARRANGE (Setup) ==========
       const gameId = 'game-active';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
 
       // Mock Word.findOne to throw database error
       mockWord.findOne = jest.fn().mockRejectedValue(new Error('Database error'));
@@ -760,7 +762,7 @@ describe('WebSocketManager - Game Flow', () => {
      */
     it('should handle missing gameId', async () => {
       // ========== ARRANGE (Setup) ==========
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', 'user-1');
       mockSocket.emit = jest.fn();
 
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
@@ -804,7 +806,7 @@ describe('WebSocketManager - Game Flow', () => {
       let mockSocket: any;
 
       beforeEach(() => {
-        mockSocket = createMockSocket('socket-1');
+        mockSocket = createMockSocket('socket-1', 'user-1');
         mockSocket.emit = jest.fn();
         const mockIo = (wsManager as any).getIoInstance();
         mockIo.to = jest.fn(() => ({ emit: jest.fn() }));

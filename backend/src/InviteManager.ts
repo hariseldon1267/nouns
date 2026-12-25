@@ -1,6 +1,7 @@
 import { Server as SocketIOServer, Socket } from "socket.io"
 import { onlineUsers } from "./state"
 import type { PlayerEnteredGamePayload } from "./contracts/payloads"
+import { actorClaiming } from "./socketActor"
 
 type GetUserDetailsFn = (userId: string) => Promise<{
   id: string
@@ -67,42 +68,46 @@ export default class InviteManager {
     }
   }
 
+  // The sender is always the socket's verified user (`fromUserId` in the
+  // payload may only repeat it); `toUserId` is whoever they invite.
   async handleSendInvite(socket: Socket, data: any): Promise<void> {
-    console.log("Received send-invite event with data:", data)
-    const recipientSocketId = onlineUsers.get(data.toUserId)
-    console.log(`Recipient socket ID for user ${data.toUserId}: ${recipientSocketId}`)
+    const fromUserId = actorClaiming(socket, data?.fromUserId, "send-invite")
+    if (!fromUserId) return
+    const toUserId = data?.toUserId
+    if (typeof toUserId !== "string" || toUserId === fromUserId) return
+    console.log(`send-invite from ${fromUserId} to ${toUserId}`)
+    const recipientSocketId = onlineUsers.get(toUserId)
 
     if (recipientSocketId) {
-      const fromUser = await this.getUserDetails(data.fromUserId)
-      console.log(`Retrieved fromUser details:`, fromUser)
+      const fromUser = await this.getUserDetails(fromUserId)
       if (fromUser) {
-        console.log(`Emitting 'receive-invite' to ${recipientSocketId} with data:`, {
-          fromUserId: data.fromUserId,
-          fromUserName: fromUser.userName
-        })
         this.io.to(recipientSocketId).emit("receive-invite", {
-          fromUserId: data.fromUserId,
+          fromUserId,
           fromUserName: fromUser.userName
         })
 
         // Store the invite
-        let invites = this.pendingInvites.get(data.toUserId) || []
+        let invites = this.pendingInvites.get(toUserId) || []
         invites.push({
-          fromUserId: data.fromUserId,
+          fromUserId,
           fromUserName: fromUser.userName
         })
-        this.pendingInvites.set(data.toUserId, invites)
+        this.pendingInvites.set(toUserId, invites)
 
         // Track sent invites
-        let sentInvites = this.sentInvites.get(data.fromUserId) || []
-        sentInvites.push(data.toUserId)
-        this.sentInvites.set(data.fromUserId, sentInvites)
+        let sentInvites = this.sentInvites.get(fromUserId) || []
+        sentInvites.push(toUserId)
+        this.sentInvites.set(fromUserId, sentInvites)
       }
     }
   }
 
+  // Only the sender can cancel their invite.
   handleCancelInvite(socket: Socket, data: any): void {
-    const { fromUserId, toUserId } = data
+    const fromUserId = actorClaiming(socket, data?.fromUserId, "cancel-invite")
+    if (!fromUserId) return
+    const toUserId = data?.toUserId
+    if (typeof toUserId !== "string") return
     console.log(`Cancel invite from ${fromUserId} to ${toUserId}`)
 
     const pendingInvites = this.pendingInvites.get(toUserId)
@@ -133,41 +138,50 @@ export default class InviteManager {
     console.log(`Invite from ${fromUserId} to ${toUserId} cancelled successfully`)
   }
 
+  // Only the invite's recipient can accept it: the recipient is the socket's
+  // verified user (`toUserId` in the payload may only repeat it), `fromUserId`
+  // names the invite.
   async handleAcceptInvite(socket: Socket, data: any): Promise<void> {
+    const toUserId = actorClaiming(socket, data?.toUserId, "accept-invite")
+    if (!toUserId) {
+      socket.emit("accept-invite-failure", { message: "Not your invite" })
+      return
+    }
+    const fromUserId = data?.fromUserId
     try {
       // Check if invite still exists (race condition protection)
-      const pendingInvites = this.pendingInvites.get(data.toUserId) || []
-      const inviteExists = pendingInvites.some((invite) => invite.fromUserId === data.fromUserId)
+      const pendingInvites = this.pendingInvites.get(toUserId) || []
+      const inviteExists = pendingInvites.some((invite) => invite.fromUserId === fromUserId)
 
       if (!inviteExists) {
-        console.log(`Invite from ${data.fromUserId} to ${data.toUserId} no longer exists (likely cancelled)`)
+        console.log(`Invite from ${fromUserId} to ${toUserId} no longer exists (likely cancelled)`)
         socket.emit("accept-invite-failure", { message: "Invite was cancelled" })
         return
       }
 
       // Manage invites
-      this.pendingInvites.delete(data.toUserId)
+      this.pendingInvites.delete(toUserId)
 
       // Remove from sent invites
-      let sentInvites = this.sentInvites.get(data.fromUserId) || []
-      sentInvites = sentInvites.filter((userId) => userId !== data.toUserId)
+      let sentInvites = this.sentInvites.get(fromUserId) || []
+      sentInvites = sentInvites.filter((userId) => userId !== toUserId)
       if (sentInvites.length > 0) {
-        this.sentInvites.set(data.fromUserId, sentInvites)
+        this.sentInvites.set(fromUserId, sentInvites)
       } else {
-        this.sentInvites.delete(data.fromUserId)
+        this.sentInvites.delete(fromUserId)
       }
 
-      this.acceptedInvites.set(data.fromUserId, {
+      this.acceptedInvites.set(fromUserId, {
         opponentUserId: socket.id,
         opponentUserName: ""
       })
 
       this.acceptedInvites.set(socket.id, {
-        opponentUserId: data.fromUserId,
+        opponentUserId: fromUserId,
         opponentUserName: ""
       })
 
-      await this.createPreGame(data.fromUserId, data.toUserId)
+      await this.createPreGame(fromUserId, toUserId)
     } catch (error) {
       console.error("Error in handleAcceptInvite:", error)
       socket.emit("accept-invite-failure", "An error occurred while processing the invite.")

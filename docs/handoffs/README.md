@@ -39,7 +39,6 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
-| 17 | `17-socket-client-supplied-ids.md` | **Security**: socket handlers trust ids from the payload (a player can make their opponent forfeit), the handshake accepts no-token connections, and `debug-fill-grid` is reachable in production. Found by the load tests (`load/`) |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 ## Stack update (12–16): order and why
@@ -90,6 +89,18 @@ Recheck the peer ranges every few months (`npm view <pkg> peerDependencies`):
 - **Node 26** is LTS since Oct 2026; Node 24 is supported until Apr 2028. No
   hurry.
 
+Handoff 17 (socket handlers trusted client-supplied ids) is done and was
+removed: the handshake refuses connections without a valid token, every
+handler takes the actor from `socket.data.userId` (`backend/src/socketActor.ts`)
+and rejects a payload id naming anyone else, game events check that the actor
+plays the game, invites check sender/recipient, `cancel-pre-game` is refused
+once both players are ready (it used to delete a running game with no rating
+change), and `debug-fill-grid` is gone. The app retries a refused handshake
+(`SocketProvider`). Tests: `WebSocketManager/security.test.ts`. **Still open,
+owner's decision:** `POST /auth/guest-token` signs a token for any `guest-…`
+id, and guest ids are public, so anyone can still act as an existing guest.
+Fixing that means the server picks the guest id and the client keeps the token
+as its secret (touches guest sign-up and `/register-guest`).
 Everything else is done. Handoff 1 (coverage gaps: failure paths, auth UI,
 reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
 the app bugs it found.

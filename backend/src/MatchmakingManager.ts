@@ -1,4 +1,5 @@
 import { Socket } from "socket.io"
+import { actorClaiming } from "./socketActor"
 
 type CreatePreGameFn = (player1Id: string, player2Id: string) => Promise<void>
 
@@ -27,8 +28,11 @@ export default class MatchmakingManager {
     }
   }
 
+  // The queued user is the socket's verified user; a `userId` in the payload
+  // may only repeat it.
   async handleFindMatch(socket: Socket, data: any): Promise<void> {
-    const { userId } = data
+    const userId = actorClaiming(socket, data?.userId, "find-match")
+    if (!userId) return
     console.log(`Find match request from ${userId}`)
 
     // If user is already in queue, ignore
@@ -50,7 +54,8 @@ export default class MatchmakingManager {
   }
 
   handleCancelFindMatch(socket: Socket, data: any): void {
-    const { userId } = data
+    const userId = actorClaiming(socket, data?.userId, "cancel-find-match")
+    if (!userId) return
     console.log(`Cancel find match from ${userId}`)
 
     this.removeFromQueue(userId)

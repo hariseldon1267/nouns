@@ -55,12 +55,15 @@ const mockUser = User as jest.Mocked<typeof User>;
 interface MockSocket {
   id: string;
   emit: jest.Mock;
+  data: { userId?: string };
 }
 
-function createMockSocket(socketId: string): MockSocket {
+/** A socket as the handshake leaves it: `data.userId` is the token-verified user. */
+function createMockSocket(socketId: string, userId?: string): MockSocket {
   return {
     id: socketId,
-    emit: jest.fn()
+    emit: jest.fn(),
+    data: userId ? { userId } : {}
   };
 }
 
@@ -922,7 +925,7 @@ describe('WebSocketManager - Game End', () => {
         .mockResolvedValue({ player1Change: -16, player2Change: 16 });
 
       // Execute - player1 quits
-      await (wsManager as any).handleQuitGame({ gameId, playerId: 'user-1' });
+      await (wsManager as any).handleQuitGame(createMockSocket('socket-1', 'user-1'), { gameId, playerId: 'user-1' });
 
       // Verify updateUserStats called with player2Wins
       expect(updateStatsSpy).toHaveBeenCalledWith('user-1', 'user-2', 'player2Wins');
@@ -989,7 +992,7 @@ describe('WebSocketManager - Game End', () => {
         .mockResolvedValue({ player1Change: 16, player2Change: -16 });
 
       // Execute - player2 quits
-      await (wsManager as any).handleQuitGame({ gameId, playerId: 'user-2' });
+      await (wsManager as any).handleQuitGame(createMockSocket('socket-2', 'user-2'), { gameId, playerId: 'user-2' });
 
       // Verify player1 wins
       expect(updateStatsSpy).toHaveBeenCalledWith('user-1', 'user-2', 'player1Wins');
@@ -1012,19 +1015,19 @@ describe('WebSocketManager - Game End', () => {
      * - Player tries to quit non-existent game
      *
      * EXPECTED BEHAVIOR:
-     * - Error logged
+     * - No forfeit, no rating change
      * - No crash
      */
     it('should handle game not found gracefully', async () => {
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+      const endSpy = jest.spyOn(wsManager as any, 'endGameByForfeit');
 
       // Execute with invalid gameId
-      await (wsManager as any).handleQuitGame({ gameId: 'invalid', playerId: 'user-1' });
+      await expect(
+        (wsManager as any).handleQuitGame(createMockSocket('socket-1', 'user-1'), { gameId: 'invalid', playerId: 'user-1' })
+      ).resolves.toBeUndefined();
 
-      // Verify error logged
-      expect(consoleErrorSpy).toHaveBeenCalled();
-
-      consoleErrorSpy.mockRestore();
+      // No game, no forfeit
+      expect(endSpy).not.toHaveBeenCalled();
     });
   });
 });

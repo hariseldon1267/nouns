@@ -43,13 +43,16 @@ interface MockSocket {
   id: string;
   emit: jest.Mock;
   handshake: { headers: Record<string, any>; address: string };
+  data: { userId?: string };
 }
 
-function createMockSocket(socketId: string): MockSocket {
+/** A socket as the handshake leaves it: `data.userId` is the token-verified user. */
+function createMockSocket(socketId: string, userId?: string): MockSocket {
   return {
     id: socketId,
     emit: jest.fn(),
-    handshake: { headers: {}, address: '127.0.0.1' }
+    handshake: { headers: {}, address: '127.0.0.1' },
+    data: userId ? { userId } : {}
   };
 }
 
@@ -114,7 +117,7 @@ describe('WebSocketManager - Connection', () => {
      */
     it('should add guest to onlineUsers and store rating', () => {
       const guestId = 'guest-abc123';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', guestId);
       const data = { userId: guestId, rating: 1050 };
 
       // Spy on broadcastOnlineUsers
@@ -138,14 +141,22 @@ describe('WebSocketManager - Connection', () => {
      */
     it('should prefer the token-verified id over the claimed id', () => {
       const verifiedId = 'real-user-id';
-      const mockSocket: any = createMockSocket('socket-1');
-      mockSocket.data = { userId: verifiedId };
+      const mockSocket = createMockSocket('socket-1', verifiedId);
 
       // Client tries to claim someone else's id.
       (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
 
       expect(onlineUsers.get(verifiedId)).toBe('socket-1');
       expect(onlineUsers.has('victim-user-id')).toBe(false);
+    });
+
+    it('should ignore a socket without a verified user', () => {
+      const mockSocket = createMockSocket('socket-1');
+
+      (wsManager as any).handleUserConnected(mockSocket, 'victim-user-id');
+
+      expect(onlineUsers.size).toBe(0);
+      expect(mockSocket.emit).not.toHaveBeenCalled();
     });
 
     /**
@@ -162,7 +173,7 @@ describe('WebSocketManager - Connection', () => {
      */
     it('should handle guest connecting without rating', () => {
       const guestId = 'guest-xyz';
-      const mockSocket = createMockSocket('socket-2');
+      const mockSocket = createMockSocket('socket-2', guestId);
 
       // Execute - old format (just string)
       (wsManager as any).handleUserConnected(mockSocket, guestId);
@@ -188,7 +199,7 @@ describe('WebSocketManager - Connection', () => {
      */
     it('should clear disconnect timeout when user reconnects', () => {
       const userId = 'user-123';
-      const mockSocket = createMockSocket('socket-1');
+      const mockSocket = createMockSocket('socket-1', userId);
 
       // Set up disconnect timeout
       const timeouts = (wsManager as any).disconnectTimeouts;
@@ -209,7 +220,7 @@ describe('WebSocketManager - Connection', () => {
 
     it('should update guest last activity timestamp', () => {
       const guestId = 'guest-activity';
-      const mockSocket = createMockSocket('socket-3');
+      const mockSocket = createMockSocket('socket-3', guestId);
       const data = { userId: guestId, rating: 1100 };
 
       // Execute
@@ -233,7 +244,7 @@ describe('WebSocketManager - Connection', () => {
         player2: { id: 'user-2' }
       } as any;
       (wsManager as any).timerManager.getRemainingTime = jest.fn().mockReturnValue(42000);
-      const mockSocket = createMockSocket('socket-4');
+      const mockSocket = createMockSocket('socket-4', guestId);
 
       (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 1000 });
 
@@ -246,7 +257,7 @@ describe('WebSocketManager - Connection', () => {
     it('should restore sent invites for a reconnecting guest', () => {
       const guestId = 'guest-inviter';
       (wsManager as any).inviteManager.getSentInvites = jest.fn().mockReturnValue(['user-2']);
-      const mockSocket = createMockSocket('socket-5');
+      const mockSocket = createMockSocket('socket-5', guestId);
 
       (wsManager as any).handleUserConnected(mockSocket, { userId: guestId, rating: 1000 });
 

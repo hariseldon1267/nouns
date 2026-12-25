@@ -79,10 +79,11 @@ src/__tests__/
     ├── gameFlow.test.ts            # player-ready → game start, submit-word validation/scoring/turns
     ├── gameEnd.test.ts             # board-full + quit, winner detection, Elo + stats updates
     ├── guestStats.test.ts          # in-memory guest rating/stats storage + isolation
-    └── privacy.test.ts             # no other player's email in any payload
+    ├── privacy.test.ts             # no other player's email in any payload
+    └── security.test.ts            # handshake refuses bad tokens; spoofed payload ids change nothing
 ```
 
-~180 tests total. Each `WebSocketManager/*` file opens with a doc-comment
+~220 tests total. Each `WebSocketManager/*` file opens with a doc-comment
 explaining its purpose and which methods it covers — read that header first.
 
 ## How the WebSocketManager tests are written
@@ -110,9 +111,13 @@ beforeEach(() => {
 ```
 
 Key points when adding/editing tests:
-- **Sockets are hand-rolled mocks** (`createMockSocket` → `{ id, emit: jest.fn(), handshake }`),
-  not a real Socket.io connection. Assert on `socket.emit` calls to check what the
-  server sends to clients.
+- **Sockets are hand-rolled mocks** (`createMockSocket(socketId, userId)` →
+  `{ id, emit: jest.fn(), data: { userId } }`), not a real Socket.io connection.
+  `data.userId` stands for what the handshake verified from the token: handlers
+  act as that user and reject a payload id that names anyone else, so a socket
+  without it does nothing. Assert on `socket.emit` calls to check what the
+  server sends to clients. `security.test.ts` instead sends events through the
+  real listeners `setupEvents` registers on a socket.
 - **Shared state is the module `state` (`onlineUsers` map + `games` object)** — it's
   mocked to fresh empty collections and reset in `beforeEach`. Mutate/inspect it
   directly to set up and verify scenarios.

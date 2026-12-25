@@ -60,6 +60,7 @@ const mockUser = User as jest.Mocked<typeof User>;
 interface MockSocket {
   id: string;           // Socket ID (like "socket-1")
   emit: jest.Mock;      // Mocked emit function to verify what events are sent
+  data: { userId?: string }; // What the handshake verified: the user acting on this socket
 }
 
 /**
@@ -67,13 +68,21 @@ interface MockSocket {
  * This simulates a WebSocket connection without needing a real one
  *
  * @param socketId - The ID for this socket (e.g., "socket-1")
+ * @param userId - The token-verified user (socket.data.userId); handlers act as this user
  * @returns A mock socket with jest spy functions
  */
-function createMockSocket(socketId: string): MockSocket {
+function createMockSocket(socketId: string, userId?: string): MockSocket {
   return {
     id: socketId,
-    emit: jest.fn()  // We can check what events were emitted with expect(socket.emit).toHaveBeenCalledWith(...)
+    emit: jest.fn(),  // We can check what events were emitted with expect(socket.emit).toHaveBeenCalledWith(...)
+    data: userId ? { userId } : {}
   };
+}
+
+/** The same socket, verified as `userId` (as the handshake would leave it). */
+function asUser(socket: MockSocket, userId: string): MockSocket {
+  socket.data = { userId };
+  return socket;
 }
 
 describe('WebSocketManager - Invite Flow', () => {
@@ -186,7 +195,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // ========== ACT (Execute the code we're testing) ==========
-      await inviteManager.handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(asUser(mockSocket, senderId), {
         fromUserId: senderId,
         toUserId: recipientId
       });
@@ -224,7 +233,7 @@ describe('WebSocketManager - Invite Flow', () => {
 
       // Execute
       const inviteManager = (wsManager as any).inviteManager;
-      await inviteManager.handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(asUser(mockSocket, senderId), {
         fromUserId: senderId,
         toUserId: offlineUserId
       });
@@ -257,7 +266,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // Execute
-      await inviteManager.handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(asUser(mockSocket, guestId), {
         fromUserId: guestId,
         toUserId: recipientId
       });
@@ -289,12 +298,12 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Send two invites
-      await inviteManager.handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(asUser(mockSocket, senderId), {
         fromUserId: senderId,
         toUserId: recipient1
       });
 
-      await inviteManager.handleSendInvite(mockSocket, {
+      await inviteManager.handleSendInvite(asUser(mockSocket, senderId), {
         fromUserId: senderId,
         toUserId: recipient2
       });
@@ -356,7 +365,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // ========== ACT (Execute) ==========
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, inviteeId), {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -414,7 +423,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // Execute
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, inviteeId), {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -456,7 +465,7 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Execute
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, guestId), {
         fromUserId: registeredId,
         toUserId: guestId
       });
@@ -493,7 +502,7 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Execute
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, guest2Id), {
         fromUserId: guest1Id,
         toUserId: guest2Id
       });
@@ -517,7 +526,7 @@ describe('WebSocketManager - Invite Flow', () => {
 
       // Execute
       const inviteManager = (wsManager as any).inviteManager;
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, inviteeId), {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -548,7 +557,7 @@ describe('WebSocketManager - Invite Flow', () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
 
       // Execute
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, inviteeId), {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -590,7 +599,7 @@ describe('WebSocketManager - Invite Flow', () => {
       mockIo.to = jest.fn().mockReturnValue({ emit: jest.fn() });
 
       // Execute
-      await inviteManager.handleAcceptInvite(mockSocket, {
+      await inviteManager.handleAcceptInvite(asUser(mockSocket, inviteeId), {
         fromUserId: inviterId,
         toUserId: inviteeId
       });
@@ -629,7 +638,7 @@ describe('WebSocketManager - Invite Flow', () => {
       }));
 
       // Execute
-      (wsManager as any).handleCancelPreGame({ gameId });
+      (wsManager as any).handleCancelPreGame(createMockSocket('socket-2', 'user-2'), { gameId });
 
       // Verify pre-game-cancelled emitted
       const cancelEvents = emitCalls.filter(c => c.event === 'pre-game-cancelled');
@@ -640,15 +649,16 @@ describe('WebSocketManager - Invite Flow', () => {
     });
 
     it('should handle game not found gracefully', () => {
-      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      const mockIo = (wsManager as any).getIoInstance();
+      const toSpy = jest.spyOn(mockIo, 'to');
 
       // Execute with invalid gameId
-      (wsManager as any).handleCancelPreGame({ gameId: 'invalid' });
+      expect(() =>
+        (wsManager as any).handleCancelPreGame(createMockSocket('socket-1', 'user-1'), { gameId: 'invalid' })
+      ).not.toThrow();
 
-      // Verify logged
-      expect(consoleLogSpy).toHaveBeenCalled();
-
-      consoleLogSpy.mockRestore();
+      // Nothing to cancel, nobody notified
+      expect(toSpy).not.toHaveBeenCalled();
     });
   });
 

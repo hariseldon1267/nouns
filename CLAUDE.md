@@ -95,6 +95,7 @@ mobile/
 - `cancel-pre-game` - Cancel game before it starts
 - `quit-game` - Quit active game
 - `user-logout` - Clean disconnect on logout
+- Each event acts as the token-verified user (`socket.data.userId`); ids in the payload are never trusted (see Authentication)
 
 **Server → Client**:
 - `receive-invite` - Notify user of incoming invitation
@@ -118,7 +119,8 @@ Auth is **JWT token-based** (migrated off cookie sessions). Flow:
 - **Access token**: short-lived JWT (default 15m), sent as `Authorization: Bearer <token>`. Held in memory on the client (never localStorage).
 - **Refresh token**: long-lived (default 30d), opaque, stored **hashed** in the `RefreshToken` collection (revocable). Rotated on every refresh with **reuse detection** (replaying a rotated token revokes the whole token family). Delivered as an httpOnly cookie for web and in the JSON body for native clients.
 - **Guests**: get a signed guest token (`POST /auth/guest-token`) so the socket layer can verify them too.
-- **Sockets**: authenticated via a Socket.io handshake middleware (`socket.handshake.auth.token`); the verified id is authoritative (prevents impersonation). Client passes the token via `io(url, { auth: { token } })`.
+- **Sockets**: authenticated via a Socket.io handshake middleware (`socket.handshake.auth.token`), which **refuses** a connection without a valid user or guest token and puts the verified id on `socket.data.userId`. Client passes the token via `io(url, { auth: { token } })`; `SocketProvider` retries a refused handshake with backoff (refreshing the access token first), since Socket.io doesn't retry those by itself.
+- **The actor comes from the token, never from the payload.** Every socket handler gets the acting player from `actorOf(socket)` / `actorClaiming(socket, claimedId, event)` (`backend/src/socketActor.ts`). An id field in a payload (`userId`, `playerId`, `senderId`, `fromUserId`, `toUserId` on accept) may only repeat the actor's own id; anything else rejects the event. Game events also require the actor to be a player of `games[gameId]`; an invite can only be sent/cancelled by its sender and accepted by its recipient. Tests: `backend/src/__tests__/WebSocketManager/security.test.ts`.
 - Backend token logic lives in `backend/src/auth/` (`tokens.ts`, `refreshTokenService.ts`); the guard is `requireAuth` in `middleware/auth.ts`. The app uses `mobile/src/api/client.ts` (`apiFetch` attaches the Bearer header and silently refreshes on 401).
 - **`req.user` casts**: `req.user` is cast `(req.user as any)._id`. The reason (ts-node ignored `declare global` augmentation of `Express.User`) is gone with ts-node; removing the casts is separate cleanup, so leave them for now.
 

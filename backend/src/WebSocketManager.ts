@@ -13,6 +13,7 @@ import GuestManager from "./GuestManager"
 import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
+import { actorClaiming, actorOf } from "./socketActor"
 import { logger } from "./logger"
 import { validateMove, type Cell } from "./moveValidation"
 import { displayName, guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
@@ -99,18 +100,19 @@ class WebSocketManager {
   }
 
   // Verify the handshake token and stamp the authenticated id onto the socket.
-  // The id from a valid token is authoritative: handleUserConnected prefers it
-  // over any client-supplied id, which closes the impersonation hole. During the
-  // migration this is lenient (a missing/invalid token still connects and falls
-  // back to the client id) so older clients keep working.
+  // A connection without a valid token (user or guest) is refused. Every handler
+  // takes the acting player from socket.data.userId (actorOf), never from the
+  // payload, so a client can only ever act as the user its token proves.
   private setupAuthMiddleware(): void {
     this.io.use((socket: Socket, next: (err?: Error) => void) => {
       const token = socket.handshake.auth?.token
-      const payload = verifyAccessToken(token)
-      if (payload) {
-        socket.data.userId = payload.sub
-        socket.data.guest = !!payload.guest
+      const payload = verifyAccessToken(typeof token === "string" ? token : undefined)
+      if (!payload?.sub) {
+        next(new Error("unauthorized"))
+        return
       }
+      socket.data.userId = String(payload.sub)
+      socket.data.guest = !!payload.guest
       next()
     })
   }
@@ -189,23 +191,27 @@ class WebSocketManager {
       socket.on("submit-word", (data: any) => this.handleSubmitWord(socket, data))
       socket.on("send-chat-message", (data: any) => this.handleSendChatMessage(socket, data))
       socket.on("user-logout", (ack: any) => this.handleUserLogout(socket, ack))
-      socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(data))
+      socket.on("cancel-pre-game", (data: any) => this.handleCancelPreGame(socket, data))
       socket.on("cancel-invite", (data: any) => this.inviteManager.handleCancelInvite(socket, data))
       socket.on("find-match", (data: any) => this.matchmakingManager.handleFindMatch(socket, data))
       socket.on("cancel-find-match", (data: any) => this.matchmakingManager.handleCancelFindMatch(socket, data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
-      socket.on("quit-game", (data: any) => this.handleQuitGame(data))
-      socket.on("debug-fill-grid", (data: any) => this.handleDebugFillGrid(data))
+      socket.on("quit-game", (data: any) => this.handleQuitGame(socket, data))
     })
   }
 
-  private getGameIdByUserId(userId: string): string | null {
-    for (const [gameId, game] of Object.entries(this.games)) {
-      if (game.player1.id === userId || game.player2.id === userId) {
-        return gameId
-      }
+  // The game `gameId` names, if the actor is one of its two players.
+  private gameOfPlayer(gameId: unknown, actor: string, event: string): Game | null {
+    const game = typeof gameId === "string" ? this.games[gameId] : undefined
+    if (!game) {
+      logger.debug(`${event}: game not found`)
+      return null
     }
-    return null
+    if (game.player1?.id !== actor && game.player2?.id !== actor) {
+      logger.warn(`${event}: rejected, sender is not a player of the game`)
+      return null
+    }
+    return game
   }
 
   private async getUserDetails(userId: string) {
@@ -290,12 +296,11 @@ class WebSocketManager {
   }
 
   private handleUserConnected(socket: Socket, data: any): void {
-    // Handle both old format (string) and new format (object)
-    const claimedId = typeof data === "string" ? data : data.userId
-    // A token-verified id (set by the handshake middleware) is authoritative and
-    // overrides whatever the client claims, preventing impersonation.
-    const userId = socket.data?.userId || claimedId
-    const guestRating = typeof data === "object" ? data.rating : undefined
+    // The token-verified id is the user; any id in the payload (a string, or
+    // { userId }) is ignored.
+    const userId = actorOf(socket)
+    if (!userId) return
+    const guestRating = typeof data === "object" && data !== null ? data.rating : undefined
 
     console.log(`User with ID ${userId} connected with socket ID ${socket.id}`)
     onlineUsers.set(userId, socket.id)
@@ -464,20 +469,13 @@ class WebSocketManager {
   }
 
   private handlePlayerReady(socket: Socket, data: any): void {
-    const { gameId, playerId } = data
-    const game = games[gameId]
+    const { gameId } = data ?? {}
+    const playerId = actorClaiming(socket, data?.playerId, "player-ready")
+    if (!playerId) return
+    const game = this.gameOfPlayer(gameId, playerId, "player-ready")
+    if (!game) return
 
     logger.debug(`player-ready: player ${playerId} in game ${gameId}`)
-
-    if (!game) {
-      console.error(`Game with ID ${gameId} not found.`)
-      return
-    }
-
-    if (!game.player1 || !game.player2) {
-      console.error(`Player information is missing in game with ID ${gameId}.`)
-      return
-    }
 
     // Update the player's readiness
     if (game.player1.id === playerId) {
@@ -543,7 +541,7 @@ class WebSocketManager {
     try {
       // Any gameGrid the client sends is ignored: the new grid is built from the
       // server's own copy (see validateMove).
-      const { gameId } = data
+      const { gameId } = data ?? {}
 
       if (!gameId) {
         console.error("Game ID is undefined")
@@ -647,17 +645,15 @@ class WebSocketManager {
   }
 
   private handleSendChatMessage(socket: Socket, data: any): void {
-    const { gameId, message, senderId } = data
+    const { gameId, message } = data ?? {}
+    if (!gameId || typeof message !== "string" || !message.trim()) return
 
-    if (!senderId || !gameId || !message) return
-
-    const game = this.games[gameId]
+    const senderId = actorClaiming(socket, data.senderId, "send-chat-message")
+    if (!senderId) return
+    const game = this.gameOfPlayer(gameId, senderId, "send-chat-message")
     if (!game) return
 
-    // Validate sender is actually a player in this game (security check)
     const isPlayer1 = game.player1.id === senderId
-    const isPlayer2 = game.player2.id === senderId
-    if (!isPlayer1 && !isPlayer2) return
 
     // Get sender display name
     const senderName = isPlayer1 ? game.player1.userName : game.player2.userName
@@ -690,29 +686,37 @@ class WebSocketManager {
     return toPublicGame(game)
   }
 
-  private handleCancelPreGame(data: any): void {
-    console.log(`Pre-game cancelled for game ID: ${data.gameId}`)
-
-    const game = this.games[data.gameId]
-    if (game) {
-      const player1SocketId = onlineUsers.get(game.player1.id)
-      const player2SocketId = onlineUsers.get(game.player2.id)
-
-      // Notify both players that pre-game was cancelled
-      if (player1SocketId) {
-        this.io.to(player1SocketId).emit("pre-game-cancelled")
-      }
-      if (player2SocketId) {
-        this.io.to(player2SocketId).emit("pre-game-cancelled")
-      }
-
-      // Clean up the game
-      delete this.games[data.gameId]
-      console.log(`Game ${data.gameId} removed due to pre-game cancellation`)
-
-      // Update online users list to show players as available again
-      this.broadcastOnlineUsers()
+  private handleCancelPreGame(socket: Socket, data: any): void {
+    const gameId = data?.gameId
+    const actor = actorOf(socket)
+    if (!actor) return
+    const game = this.gameOfPlayer(gameId, actor, "cancel-pre-game")
+    if (!game) return
+    // Once both players are ready the game has started: leaving it is a quit
+    // (which costs rating), not a free cancel.
+    if (game.player1.isReady && game.player2.isReady) {
+      logger.warn("cancel-pre-game: rejected, the game has already started")
+      return
     }
+    console.log(`Pre-game cancelled for game ID: ${gameId}`)
+
+    const player1SocketId = onlineUsers.get(game.player1.id)
+    const player2SocketId = onlineUsers.get(game.player2.id)
+
+    // Notify both players that pre-game was cancelled
+    if (player1SocketId) {
+      this.io.to(player1SocketId).emit("pre-game-cancelled")
+    }
+    if (player2SocketId) {
+      this.io.to(player2SocketId).emit("pre-game-cancelled")
+    }
+
+    // Clean up the game
+    delete this.games[gameId]
+    console.log(`Game ${gameId} removed due to pre-game cancellation`)
+
+    // Update online users list to show players as available again
+    this.broadcastOnlineUsers()
   }
 
   private handleUserLogout(socket: Socket, ack?: Function): void {
@@ -797,20 +801,15 @@ class WebSocketManager {
     }
   }
 
-  private async handleQuitGame(data: any): Promise<void> {
-    console.log("QUIT GAME - Received data:", data)
-    const game = games[data.gameId]
-    if (!game) {
-      console.error("QUIT GAME - Game not found:", {
-        gameId: data.gameId,
-        availableGames: Object.keys(games)
-      })
-      return
-    }
-
-    // The player who sent the quit event forfeits.
-    const quitterId = data.playerId || data.userId
-    await this.endGameByForfeit(data.gameId, quitterId, "You quit the game", "Opponent quit the game")
+  private async handleQuitGame(socket: Socket, data: any): Promise<void> {
+    // The player who sent the quit event forfeits: the one the token proves,
+    // never an id from the payload (that would let anyone make their opponent
+    // forfeit).
+    const quitterId = actorClaiming(socket, data?.playerId ?? data?.userId, "quit-game")
+    if (!quitterId) return
+    const gameId = data?.gameId
+    if (!this.gameOfPlayer(gameId, quitterId, "quit-game")) return
+    await this.endGameByForfeit(gameId, quitterId, "You quit the game", "Opponent quit the game")
   }
 
   /**
@@ -1063,45 +1062,6 @@ class WebSocketManager {
     console.log(`Resetting turn timer for game ${gameId} with duration ${this.timerDuration}ms`)
   }
 
-  private handleDebugFillGrid(data: any): void {
-    const { gameId } = data
-    const game = this.games[gameId]
-
-    if (!game) {
-      console.error("Game not found for debug fill")
-      return
-    }
-
-    console.log(`DEBUG: Filling grid for game ${gameId}`)
-
-    // Hardcoded grid for predictable e2e testing
-    const testGrid = [
-      ["", "A", "T", "S", "E"],
-      ["B", "E", "D", "R", "N"],
-      ["P", "I", "N", "T", "O"],
-      ["L", "O", "T", "I", "C"],
-      ["R", "A", "D", "O", ""]
-    ]
-
-    game.gameGrid = testGrid
-
-    // Give both players some score
-    game.player1.score = 45
-    game.player2.score = 42
-
-    // Broadcast updated game state to both players
-    const player1SocketId = onlineUsers.get(game.player1.id)
-    const player2SocketId = onlineUsers.get(game.player2.id)
-
-    if (player1SocketId) {
-      this.io.to(player1SocketId).emit("game-state-update", this.sanitizeGame(game))
-    }
-    if (player2SocketId) {
-      this.io.to(player2SocketId).emit("game-state-update", this.sanitizeGame(game))
-    }
-
-    console.log(`DEBUG: Grid filled with hardcoded test values. 2 cells empty at [0][0] and [4][4]`)
-  }
 }
 
 export default WebSocketManager

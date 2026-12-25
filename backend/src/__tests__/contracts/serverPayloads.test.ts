@@ -106,7 +106,7 @@ describe('Server → client contract', () => {
 
   /** A socket whose direct emits (failures, reconnect timers) are captured too. */
   const socketOf = (userId: string) =>
-    ({ id: `socket-${userId}`, emit: jest.fn((event: string, data?: unknown) => emits.push({ to: userId, event, data })) }) as any;
+    ({ id: `socket-${userId}`, data: { userId }, emit: jest.fn((event: string, data?: unknown) => emits.push({ to: userId, event, data })) }) as any;
 
   const sent = (event: string) => emits.filter((e) => e.event === event);
 
@@ -230,7 +230,7 @@ describe('Server → client contract', () => {
   it('receive-chat-message', async () => {
     const gameId = await startGame();
 
-    (wsManager as any).handleSendChatMessage({}, { gameId, senderId: BOB._id, message: ' good luck ' });
+    (wsManager as any).handleSendChatMessage(socketOf(BOB._id), { gameId, senderId: BOB._id, message: ' good luck ' });
 
     expect(sent('receive-chat-message')).toHaveLength(2);
   });
@@ -246,7 +246,7 @@ describe('Server → client contract', () => {
   it('game-ended with a reason when a player quits', async () => {
     const gameId = await startGame();
 
-    await (wsManager as any).handleQuitGame({ gameId, playerId: BOB._id });
+    await (wsManager as any).handleQuitGame(socketOf(BOB._id), { gameId, playerId: BOB._id });
 
     const ended = sent('game-ended').map((e) => e.data as any);
     expect(ended.map((e) => e.result).sort()).toEqual(['lose', 'win']);

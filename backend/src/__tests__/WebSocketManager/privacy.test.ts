@@ -170,8 +170,8 @@ describe('WebSocketManager - Privacy (no emails to other players)', () => {
     it('game-start sends the game without emails or server-only state', () => {
       games['game-1'] = gameWithLeakyPlayers();
 
-      (wsManager as any).handlePlayerReady({ id: 'socket-alice' }, { gameId: 'game-1', playerId: ALICE._id });
-      (wsManager as any).handlePlayerReady({ id: 'socket-bob' }, { gameId: 'game-1', playerId: BOB._id });
+      (wsManager as any).handlePlayerReady({ id: 'socket-alice', data: { userId: ALICE._id } }, { gameId: 'game-1', playerId: ALICE._id });
+      (wsManager as any).handlePlayerReady({ id: 'socket-bob', data: { userId: BOB._id } }, { gameId: 'game-1', playerId: BOB._id });
 
       const starts = sent('game-start');
       expect(starts).toHaveLength(2);
@@ -208,7 +208,7 @@ describe('WebSocketManager - Privacy (no emails to other players)', () => {
     it('chat messages name the sender without an email', () => {
       games['game-1'] = gameWithLeakyPlayers();
 
-      (wsManager as any).handleSendChatMessage({}, { gameId: 'game-1', senderId: BOB._id, message: 'hi' });
+      (wsManager as any).handleSendChatMessage({ data: { userId: BOB._id } }, { gameId: 'game-1', senderId: BOB._id, message: 'hi' });
 
       const messages = sent('receive-chat-message');
       expect(messages).toHaveLength(2);
