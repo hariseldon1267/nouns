@@ -1,7 +1,7 @@
 # Handoffs
 
 Work handed to follow-up sessions: e2e improvements (2–4), app bugs the e2e
-suite found (5–8), and app unit tests (11).
+suite found (5–8), and app unit tests (11). All of them are done.
 
 ## Background: the e2e rework
 
@@ -37,9 +37,7 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 ## Remaining work
 
-| # | File | What |
-|---|---|---|
-| 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
+None open.
 
 ## Stack update (12–16): order and why
 
@@ -135,6 +133,19 @@ Done and removed: handoff 6 (other players' emails sent to clients; see
 (draws change ratings; see `backend/src/elo.ts`) and handoff 8 (guest logout;
 replaced by one-time guests in handoff 18) and handoff 7 (old "Guest-…"
 lingering after sign-up; now `dropEndedGuest`).
+Handoff 11 (app unit tests) is done and was removed: Jest 30 + `jest-expo` 58
+in `mobile/` (`npm test`, CI job `app-tests.yml`, coverage gate on the tested
+files only, table on the run page via the backend's `coverage-summary.js`).
+Covered: `src/api/client.ts` (single-flight refresh, checked to fail with the
+sharing removed; apiFetch retry; web cookie and native secure-store paths;
+login/register/registerGuest/startGuest/logout), board rules extracted from
+`GameProvider` into `src/game/selection.ts` (the client check is now
+orthogonal like the server; it accepted diagonals), `src/game/players.ts`.
+The handoff predated 18: `startupSession`, guest storage and
+`applyGuestDelta` no longer exist (the server owns guests), so only
+`forgetLegacyGuest` got a test. Patterns: `mobile/README.md`, "Unit tests".
+Original text: `git log -1 --format=%H -- docs/handoffs/11-app-unit-tests.md`
+gives the commit that removed it; `git show <that>~1:docs/handoffs/11-app-unit-tests.md`.
 Handoff 12 (dependency patch pass) is done and was removed: patch/minor bumps
 in all three packages (express 4.22, socket.io 4.8.4, TS 5.9 in the backend;
 Expo 56.0.24; Playwright 1.66.1, baselines unchanged), Node 24 pinned. Render

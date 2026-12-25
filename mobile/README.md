@@ -1,68 +1,101 @@
-# Wordy — Mobile (Expo / React Native)
+# Wordy — App (Expo / React Native)
 
-The mobile rebuild of Wordy. **Expo + Expo Router + React Native Web**, talking to the
-existing `backend/` (reused as-is). See `../docs/react-native-migration-handoff.md` for the
-full migration plan and rationale.
+The Wordy app for iOS, Android and web: **Expo SDK 58 + Expo Router + React Native Web**,
+talking to `backend/`. The web build (`expo export`) is served by the backend itself in
+production, same origin. The migration from the old Next.js frontend is finished (that
+frontend is deleted); its plan is in `../docs/react-native-migration-handoff*.md`.
 
-## Status
+## Layout
 
-**Steps 1–3 of the migration are done: scaffold + auth/networking foundation + lobby.**
-
-Built so far:
-
-- Expo app (SDK 56, Expo Router, typed routes) under `src/`.
-- **Token auth client** `src/api/client.ts` — RN mirror of the web `apiClient.ts`. Access
-  token in memory; refresh token in secure storage, sent in the request **body** on
-  `/auth/refresh` and `/auth/logout` (no cookies on native).
-- **Cross-platform storage** `src/lib/storage.ts` — `expo-secure-store` on native,
-  `localStorage` on the web build.
-- **Guest storage** `src/lib/guestStorage.ts` — port of the web util (async + `expo-crypto` UUID).
-- **Auth context** `src/auth/auth-context.tsx` — bootstrap-on-launch (refresh → registered,
-  else guest, else login), plus `login` / `register` / `playAsGuest` / `logout`.
-- **Socket factory** `src/net/socket.ts` — `io(baseUrl, { auth })` with the same fresh-token
-  callback the web app uses (access token for users, minted guest token for guests).
-- **Shared socket** `src/net/socket-context.tsx` — a `SocketProvider` owning one app socket
-  (created on auth, torn down on logout) plus the online-users list, so the lobby and later
-  game screens share a single connection.
-- **Lobby** `src/app/index.tsx` + `src/lobby/use-lobby.ts` — player stats, Find Match flow,
-  online-users list with invite / accept / cancel, and a match-found overlay. Invite +
-  matchmaking events are ported from `frontend/pages/index.tsx` with the same payload shapes.
-- **Screens**: `login` (login / register / play-as-guest) and `index` (the lobby).
-
-Not yet built (next steps, see handoff §7): pre-game lobby, gameplay (grid / adjacency /
-word submit / timer / turns / game-end), profile, country/passports, Google sign-in, landing
-page. A matched game currently shows a placeholder overlay.
+- `src/app/`: Expo Router screens: lobby (`index`), `game`, `login`, `register`,
+  `profile`, `admin/`.
+- `src/api/client.ts`: the auth client. Access token in memory; refresh token in an httpOnly
+  cookie on web, in secure-store on native; single-flight refresh (see CLAUDE.md,
+  "Authentication").
+- `src/auth/auth-context.tsx`: session start-up, login, register, guests (one-time, owned by
+  the server).
+- `src/net/`: the shared Socket.io connection (`SocketProvider`) and the online-users list.
+- `src/lobby/`: invites and Find Match. `src/game/`: game state and socket handling
+  (`game-context.tsx`), board rules (`selection.ts`), board, pre-game, chat.
+- Server payload types come from `@contracts/payloads` (type imports only; see CLAUDE.md,
+  "Contract").
 
 ## Run
 
 ```bash
-# 1. Start the backend (separate terminal) — needs backend/.env with MONGODB_URI etc.
+# 1. Start the backend (separate terminal), needs backend/.env with MONGODB_URI etc.
 cd ../backend && npm run dev        # http://localhost:4000
 
 # 2. Start the app
 cd ../mobile
-npm run web        # browser (fastest to iterate)
+npm run web        # browser (fastest to iterate); same as `npm run dev:mobile-web` from the root
 npm run ios        # iOS simulator
 npm run android    # Android emulator
 ```
 
-Test accounts: `john@test.com` / `jane@test.com` / `test@test.com`, all `password123`.
+Test accounts (from `backend/seedUsers.ts`): `john@test.com` / `jane@test.com` with
+`password123`, `test@test.com` with `test123`.
 
 ## Backend base URL
 
 `src/config.ts` resolves it:
 
-- iOS simulator / web → `http://localhost:4000`
+- Web production → the page's own origin (the backend serves the build)
+- Web dev / iOS simulator → `http://localhost:4000`
 - Android emulator → `http://10.0.2.2:4000`
-- Override with `EXPO_PUBLIC_API_URL` (see `.env.example`) — **required** for a physical
-  device (use the dev machine's LAN IP) and for production.
+- Override with `EXPO_PUBLIC_API_URL` (see `.env.example`): **required** for a physical
+  device (use the dev machine's LAN IP) and for a native production build.
 
 ## Backend CORS
 
-The backend now allows the Expo web origin. Both `backend/src/server.ts` (HTTP) and
-`backend/src/WebSocketManager.ts` (Socket.io) use an allowlist of `http://localhost:3000`
-(existing app), `http://localhost:8081` (Expo web), and `FRONTEND_URL` when set. Native apps
-send no `Origin` and are unaffected. (104 backend tests still pass.)
+`backend/src/origins.ts` allows the Expo web dev server (`http://localhost:8081`) and
+`FRONTEND_URL` when set, for both HTTP and Socket.io. Production web is same-origin, and
+native apps send no `Origin`.
+
+## Checks
+
+```bash
+npm run lint     # tsc + ESLint (eslint-config-expo, React Compiler rules), zero warnings; CI
+npm test         # unit tests, see below; CI
+```
+
+The screens are tested end to end by the Playwright suite in `../e2e/` (through the web
+build).
+
+## Unit tests
+
+```bash
+npm test                 # all of them, ~1 s
+npm run test:watch
+npm run test:coverage    # with the coverage gate CI enforces
+```
+
+Jest with the `jest-expo` preset (`jest.config.js`). Tests sit next to the code they test,
+in `src/**/__tests__/*.test.ts`. CI runs them in `.github/workflows/app-tests.yml`, with a
+coverage table on the run page.
+
+**What belongs here**: tricky logic e2e can't pin down well: the auth client's single-flight
+refresh and its failure paths (`src/api/client.ts`), the board's selection and word rules
+(`src/game/selection.ts`, which `GameProvider` calls), player mapping (`src/game/players.ts`).
+**Not here**: screens and socket handlers (e2e covers them, plus visual snapshots), payload
+shapes (type-checked against `@contracts/payloads`; import contract *types* only). When logic
+worth testing is trapped in a component or hook, move it into a plain module first, as
+`selection.ts` was.
+
+Coverage is measured only on the files in `collectCoverageFrom`, with a `coverageThreshold`
+gate: add a file there when it gets tests, and add tests rather than lowering the gate.
+
+Patterns:
+
+- Import `describe`, `it`, `expect`, `jest` from `@jest/globals`. No global Jest types:
+  `tsc` checks the tests with the app's own settings (TS 6, `types` defaults to `[]`).
+- **Module state** (`client.ts` keeps the tokens and the in-flight refresh in module
+  variables): load a fresh copy per test with `jest.resetModules()`, `jest.doMock(...)`, then
+  `require(...)` (dynamic `import()` needs `--experimental-vm-modules` under jest-expo).
+- **Storage**: mock `@/lib/storage` with an in-memory `Map`, never localStorage or
+  secure-store. **Platform**: mock `react-native` as `{ Platform: { OS: "web" | "ios" } }` to
+  run the web (cookie) and native (secure-store) paths. **HTTP**: replace `globalThis.fetch`
+  with a `jest.fn()`; a deferred promise makes calls overlap (see the single-flight tests).
 
 ## Conventions
 

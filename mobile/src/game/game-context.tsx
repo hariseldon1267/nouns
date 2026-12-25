@@ -3,6 +3,8 @@ import { useLatest } from "@/hooks/use-latest"
 
 import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
+import { emptyPlayer, playerFrom, type GamePlayer } from "@/game/players"
+import { dragOverCell, tapCell, validateSelection, wordOf } from "@/game/selection"
 import { useSocket } from "@/net/socket-context"
 import type {
   Cell,
@@ -10,10 +12,8 @@ import type {
   CurrentGameStateResponse,
   GameEndedPayload,
   GameStartPayload,
-  PreGamePlayer,
   PreGamePayload,
   PublicGame,
-  PublicPlayer,
   RatingChanges,
   TimerStartPayload,
   TurnExpiredPayload
@@ -27,33 +27,12 @@ import type {
 
 // Payload shapes come from the backend's contract (backend/src/contracts/), so a
 // field the server stops sending fails lint here instead of reading undefined.
-export type { Cell, ChatMessage }
+export type { Cell, ChatMessage, GamePlayer }
 
 export type GamePhase = "idle" | "preGame" | "inGame"
 export type GameResult = GameEndedPayload["result"]
 
-export interface GamePlayer {
-  id: string | null
-  name: string
-  rating: number
-  country: string | null
-  score: number
-  words: string[]
-}
-
 const emptyGrid = (): string[][] => Array.from({ length: 5 }, () => Array(5).fill(""))
-
-const emptyPlayer = (): GamePlayer => ({ id: null, name: "", rating: 1000, country: null, score: 0, words: [] })
-
-// Pre-game players have no score or words yet.
-const playerFrom = (p: PreGamePlayer | PublicPlayer): GamePlayer => ({
-  id: p.id,
-  name: p.userName,
-  rating: p.rating,
-  country: p.country,
-  score: "score" in p ? p.score : 0,
-  words: "words" in p ? p.words : []
-})
 
 interface GameContextValue {
   phase: GamePhase
@@ -363,68 +342,27 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, [socket, currentUserId, resetTurnInput, phaseRef])
 
-  // ---- Selection / letter placement (ported from index.tsx) ----
-  // `word` is derived from the selected path, so the tap and drag handlers only
-  // mutate selectedCells (a drag fires many updates between renders, which
-  // would otherwise risk a stale `word`).
-  const word = selectedCells.map((c) => grid[c.row][c.column]).join("")
-
-  const canSelectCell = useCallback(
-    (row: number, column: number): boolean => {
-      // A word must include this turn's new letter, so tracing waits until it's placed.
-      if (!isMyTurn || !newLetterCell) return false
-      if (grid[row][column] === "") return false
-      if (selectedCells.length === 0) return true
-      const last = selectedCells[selectedCells.length - 1]
-      // Orthogonal adjacency only — matches canSelectCell in the web app.
-      return (
-        (Math.abs(last.row - row) <= 1 && last.column === column) ||
-        (Math.abs(last.column - column) <= 1 && last.row === row)
-      )
-    },
-    [isMyTurn, newLetterCell, grid, selectedCells]
-  )
+  // ---- Selection / letter placement ----
+  // The rules live in ./selection.ts. `word` is derived from the selected path,
+  // so the tap and drag handlers only change selectedCells (a drag fires many
+  // updates between renders, which would otherwise risk a stale `word`).
+  const word = wordOf(selectedCells, grid)
 
   const selectCell = useCallback(
     (row: number, column: number) => {
-      const already = selectedCells.some((c) => c.row === row && c.column === column)
-      // Tapping the last-selected cell pops it (lets you undo a misstep).
-      if (already) {
-        const last = selectedCells[selectedCells.length - 1]
-        if (last.row === row && last.column === column) {
-          setSelectedCells(selectedCells.slice(0, -1))
-        }
-        return
-      }
-      if (!canSelectCell(row, column)) return
-      setSelectedCells([...selectedCells, { row, column }])
+      setSelectedCells(tapCell({ grid, selectedCells, newLetterCell, isMyTurn }, { row, column }))
     },
-    [selectedCells, canSelectCell]
+    [grid, selectedCells, newLetterCell, isMyTurn]
   )
 
-  // Drag-to-select: called as the finger passes over each cell. Uses a functional
-  // update so a fast drag (many events per render) chains correctly. Appends an
-  // orthogonally-adjacent cell, pops the last when dragging back onto the previous
-  // one, and ignores everything else. Mirrors the touch-drag path of the web grid.
+  // Drag-to-select: called as the finger passes over each cell. A functional
+  // update, so a fast drag (many events per render) chains correctly; an
+  // unchanged selection comes back as the same array, which React skips.
   const dragSelectCell = useCallback(
     (row: number, column: number) => {
-      if (!isMyTurn || !newLetterCell || grid[row][column] === "") return
-      setSelectedCells((prev) => {
-        if (prev.length === 0) return [{ row, column }]
-        const last = prev[prev.length - 1]
-        if (last.row === row && last.column === column) return prev
-        if (prev.length >= 2) {
-          const prevCell = prev[prev.length - 2]
-          if (prevCell.row === row && prevCell.column === column) return prev.slice(0, -1)
-        }
-        if (prev.some((c) => c.row === row && c.column === column)) return prev
-        const adjacent =
-          (Math.abs(last.row - row) <= 1 && last.column === column) ||
-          (Math.abs(last.column - column) <= 1 && last.row === row)
-        return adjacent ? [...prev, { row, column }] : prev
-      })
+      setSelectedCells((prev) => dragOverCell({ grid, selectedCells: prev, newLetterCell, isMyTurn }, { row, column }))
     },
-    [isMyTurn, newLetterCell, grid]
+    [grid, newLetterCell, isMyTurn]
   )
 
   const placeLetter = useCallback(
@@ -459,33 +397,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
     errorTimeoutRef.current = setTimeout(() => setWordError(null), 3000)
   }, [])
 
-  // Client-side validation, ported verbatim from validateWord in index.tsx. The
-  // backend trusts the submitted cells/grid, so this gate matters.
-  const validate = useCallback((): string | null => {
-    if (selectedCells.length < 2) return "Word must be at least 2 letters long"
-    if (!newLetterCell) return "You must place a new letter"
-    const includesNew = selectedCells.some((c) => c.row === newLetterCell.row && c.column === newLetterCell.column)
-    if (!includesNew) return "Must use the new letter you added"
-
-    const visited = new Set<string>()
-    for (const cell of selectedCells) {
-      const key = `${cell.row}-${cell.column}`
-      if (visited.has(key)) return "Cannot use the same letter twice"
-      visited.add(key)
-    }
-
-    for (let i = 1; i < selectedCells.length; i++) {
-      const prev = selectedCells[i - 1]
-      const cur = selectedCells[i]
-      const neighbor = Math.abs(cur.row - prev.row) <= 1 && Math.abs(cur.column - prev.column) <= 1
-      if (!neighbor) return "Letters must be connected"
-    }
-
-    const selectedWord = selectedCells.map((c) => grid[c.row][c.column]).join("")
-    if (selectedWord !== word) return "Word doesn't match selection"
-    return null
-  }, [selectedCells, newLetterCell, grid, word])
-
   // ---- Emitters ----
   const ready = useCallback(() => {
     if (!socket || !gameId || !currentUserId) return
@@ -502,7 +413,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const submit = useCallback(() => {
     if (!socket || !gameId) return
-    const error = validate()
+    const error = validateSelection(selectedCells, newLetterCell)
     if (error) {
       showError(error)
       return
@@ -518,7 +429,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       gameGrid: updatedGrid,
       newLetterCell
     })
-  }, [socket, gameId, validate, showError, grid, selectedCells, word, newLetterCell])
+  }, [socket, gameId, showError, grid, selectedCells, word, newLetterCell])
 
   const quit = useCallback(() => {
     if (!socket || !gameId || !currentUserId) return
