@@ -51,6 +51,18 @@ export function useLobby(socket: Socket | null, currentUserId: string | null) {
 
     const onPreGame = () => setIsSearching(false)
 
+    // On every (re)connect, forget invites and the search: the server re-sends
+    // what it still knows right after `user-connected` (receive-invite,
+    // sent-invites, searching-for-match). After a server restart it knows
+    // nothing (invites and the queue live in its memory only), and the app
+    // must not keep showing an invite or a search that no longer exists.
+    const onConnect = () => {
+      setWaitingForResponse({})
+      setReceivedInvites({})
+      setIsSearching(false)
+    }
+
+    socket.on("connect", onConnect)
     socket.on("receive-invite", onReceiveInvite)
     socket.on("invite-cancelled", onInviteCancelled)
     socket.on("accept-invite-failure", onAcceptInviteFailure)
@@ -61,6 +73,7 @@ export function useLobby(socket: Socket | null, currentUserId: string | null) {
     socket.on("pre-game", onPreGame)
 
     return () => {
+      socket.off("connect", onConnect)
       socket.off("receive-invite", onReceiveInvite)
       socket.off("invite-cancelled", onInviteCancelled)
       socket.off("accept-invite-failure", onAcceptInviteFailure)
