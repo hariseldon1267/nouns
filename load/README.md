@@ -105,6 +105,20 @@ From the reports in `load/reports/` (the second round; the first, unrecorded rou
    - `find-match`, `player-ready` and `quit-game` used the `userId`/`playerId` from the payload instead of the token-verified `socket.data.userId`, so any client could make someone else quit their game.
    - Every handler now acts as `socket.data.userId` and the handshake refuses connections without a valid token. The scenarios still send their ids; they match their tokens, so the server accepts them.
 
+6. **Events sent back to back (logic, not load). Fixed (handoff 18).**
+   - `user-connected` awaited the guest's database record before putting the guest online. Artillery sends `find-match` right behind it, so the server matched a guest who wasn't online yet and the `pre-game` went nowhere: 840 of 880 VUs timed out.
+   - It needs one client, not many: a scripted client is simply faster than a human click. The handshake now loads the record before the connection is accepted, and `security.test.ts` ("events sent back to back") reproduces the bug in milliseconds.
+
+### When a load test finds a logic bug
+
+A load test should confirm capacity; it shouldn't be the only test that catches a logic bug. When a run fails for a reason that doesn't depend on load (an ordering bug, a missing check, a wrong field), the fix isn't done until:
+
+1. **A fast test reproduces it** at the lowest layer that can show it (usually a backend unit test; socket ordering goes in `backend/src/__tests__/WebSocketManager/security.test.ts`, which drives the real handshake and listeners).
+2. **That test fails without the fix**: put the old code back for a moment and run it.
+3. **The finding is written down here**, with an honest guess at whether real users can hit it (a race only a scripted client can trigger is not an outage).
+
+Then rerun the load test to confirm the system still holds up.
+
 ## Tooling notes
 
 - **k6 and Socket.io:**

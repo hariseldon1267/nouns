@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "test": "jest",
-    "test:unit": "jest --testPathIgnorePatterns /node_modules/ /dist/ /src/__tests__/contracts/",
+    "test:unit": "jest --testPathIgnorePatterns /node_modules/ /dist/ /src/__tests__/contracts/ /src/__tests__/helpers/",
     "test:contracts": "jest src/__tests__/contracts",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",

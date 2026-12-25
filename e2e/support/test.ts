@@ -2,6 +2,7 @@ import { test as base, expect, type BrowserContext } from "@playwright/test"
 
 import { API_URL } from "../env"
 import { TestApi } from "./api"
+import { takeCspViolations, watchCsp } from "./csp"
 import { Player } from "./player"
 import { Visitor } from "./visitor"
 
@@ -37,6 +38,7 @@ export const test = base.extend<Fixtures>({
   },
 
   // Every context a test creates is closed afterwards — including when it fails.
+  // A test whose pages saw a CSP violation fails (see csp.ts).
   players: async ({ browser, api }, use) => {
     const contexts: BrowserContext[] = []
 
@@ -46,6 +48,7 @@ export const test = base.extend<Fixtures>({
           opts.country ? { extraHTTPHeaders: { "cf-ipcountry": opts.country } } : {}
         )
         contexts.push(context)
+        await watchCsp(context)
 
         const user = opts.country ? await api.register(context, label) : await api.seedUser(label, opts)
 
@@ -59,11 +62,15 @@ export const test = base.extend<Fixtures>({
       async visitor() {
         const context = await browser.newContext()
         contexts.push(context)
+        await watchCsp(context)
         return new Visitor(context, await context.newPage())
       }
     })
 
+    // Read before closing: closing drops the pages (and late reports).
+    const violations = contexts.flatMap((context) => takeCspViolations(context))
     await Promise.all(contexts.map((context) => context.close()))
+    expect(violations, "Content-Security-Policy violations on the test's pages").toEqual([])
   }
 })
 

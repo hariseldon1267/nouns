@@ -195,6 +195,42 @@ describe('WebSocketManager - Security (actor comes from the token)', () => {
     });
   });
 
+  // Regression (found by the Artillery match test, 2026-12-25): user-connected
+  // awaited the guest's record before putting them online, so a find-match
+  // sent right behind it paired a player who wasn't online yet and their
+  // pre-game went nowhere. A client may send events back to back; each must see
+  // the effects of the ones before it. Hence no await between the sends here,
+  // and no pre-filled onlineUsers: the real handshake and listeners do it all.
+  describe('events sent back to back', () => {
+    it('user-connected then find-match at once: both guests are online when they are paired', async () => {
+      const paired: Array<{ ids: string[]; online: Array<string | undefined> }> = [];
+      (wsManager as any).matchmakingManager.createPreGame = jest.fn(async (p1: string, p2: string) => {
+        paired.push({ ids: [p1, p2], online: [onlineUsers.get(p1), onlineUsers.get(p2)] });
+      });
+      const onConnection = wsManager.getIoInstance().of('/').listeners('connection')[0] as (socket: any) => void;
+
+      const clients = [];
+      for (const guestId of ['guest-one', 'guest-two']) {
+        seedGuest(guestId);
+        const client = connectedSocket(guestId);
+        client.socket.handshake.auth = { token: issueAccessToken({ sub: guestId, role: 'user', guest: true }) };
+        // The real handshake: verifies the token and loads the guest's record.
+        await new Promise<void>((resolve, reject) =>
+          middleware(client.socket, (err) => (err ? reject(err) : resolve()))
+        );
+        onConnection(client.socket);
+        clients.push(client);
+      }
+
+      const sends = clients.flatMap((client) => [client.send('user-connected'), client.send('find-match', {})]);
+      await Promise.all(sends);
+
+      expect(paired).toEqual([
+        { ids: ['guest-one', 'guest-two'], online: ['socket-guest-one', 'socket-guest-two'] }
+      ]);
+    });
+  });
+
   describe('debug-fill-grid', () => {
     it('is not an event the server listens to', () => {
       const alice = connect(ALICE);

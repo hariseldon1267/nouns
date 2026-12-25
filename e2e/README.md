@@ -153,6 +153,7 @@ e2e/
 │   ├── admin.spec.ts          # admin access control
 │   ├── phone.spec.ts          # phone layout only: chat badge, tapping, drag-select
 │   ├── a11y.spec.ts           # axe-core: no serious/critical violations (both layouts)
+│   ├── security-headers.spec.ts # CSP + headers sent; an injected script is blocked (CSP watch's positive control)
 │   ├── visual.spec.ts         # screenshot comparisons (@visual, Docker/CI only)
 │   └── visual.spec.ts-snapshots/  # their baselines, one per screen per project
 ├── support/
@@ -165,6 +166,7 @@ e2e/
 │   ├── traffic.ts             # records what a page receives (Socket.io frames + XHR bodies)
 │   ├── layout.ts              # wide/phone breakpoint (mirrors the app's useLayout)
 │   ├── a11y.ts                # axe run + rules switched off (with reasons)
+│   ├── csp.ts                 # records CSP violations per context; the players fixture fails a test that saw one
 │   ├── visual.ts              # toHaveScreenshot() masks
 │   ├── screenshot.css         # hides names/clock/online list while screenshotting
 │   └── elo.ts                 # expected rating changes: wins, draws, pre-game preview (independent copy of backend/src/elo.ts)
@@ -309,6 +311,18 @@ colours), not hidden. If one has to wait, add its rule id to `KNOWN_ISSUES` in
 `support/a11y.ts` with a comment saying why — never switch a rule off silently.
 The first run found a missing page `<title>`, unlabelled empty board cells and
 low-contrast blue/green buttons; all were fixed, so the list is empty.
+
+## Content-Security-Policy
+
+The backend sends an enforcing CSP (`backend/src/securityHeaders.ts`). A
+blocked resource often leaves the page looking fine, so **every test watches
+for violations**: `support/csp.ts` forwards the browser's
+`securitypolicyviolation` events from every page of every context the
+`players` fixture creates, and the fixture fails the test if any arrived.
+`specs/security-headers.spec.ts` is the positive control: it injects a script,
+checks it didn't run, and takes the violation it caused (`takeCspViolations`),
+so the watch is known to work. A violation is fixed by changing the app or the
+policy on purpose, never by switching the watch off.
 
 ## Test-only backend endpoints (`/api/test/*`)
 

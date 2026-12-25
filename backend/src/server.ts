@@ -12,6 +12,7 @@ import { isAuthenticated } from "./middleware/auth"
 import { createAuthRouter } from "./routes/auth"
 import adminRouter from "./routes/admin"
 import { serveWebEnabled, testRoutesEnabled } from "./runtimeFlags"
+import { inlineScriptHashes, securityHeaders } from "./securityHeaders"
 import { logger } from "./logger"
 import { errorHandler } from "./errorHandler"
 import { guestDisplayName, toPublicGame, toPublicOnlineUser } from "./publicPayloads"
@@ -23,7 +24,12 @@ const cookieParser = require("cookie-parser")
 const app = express()
 const port = process.env.PORT || 4000
 const httpServer = http.createServer(app)
+// Where the Expo web export is served from (see the bottom of this file).
+const webRoot = process.env.WEB_ROOT || path.join(__dirname, "../../../mobile/dist")
 
+// CSP and friends on every response; the CSP allows the export's inline script
+// by its hash, read from the built files now (see securityHeaders.ts).
+app.use(securityHeaders(serveWebEnabled() ? inlineScriptHashes(webRoot) : []))
 app.use(express.json())
 app.use(cookieParser())
 // Cross-origin browsers allowed in (see origins.ts); production web is same-origin.
@@ -571,7 +577,6 @@ app.use("/api/test", testRouter)
 // WEB_ROOT overrides the location (the default assumes the compiled
 // backend/dist/src layout).
 if (serveWebEnabled()) {
-  const webRoot = process.env.WEB_ROOT || path.join(__dirname, "../../../mobile/dist")
   app.use(express.static(webRoot, { extensions: ["html"] }))
 
   // "/{*splat}" (Express 5 syntax) also matches "/" itself; "/*splat" would not.

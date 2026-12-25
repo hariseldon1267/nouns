@@ -317,6 +317,13 @@ Spec: e2e/specs/reconnect.spec.ts:
       4. The guest is back on the board with CAT and the scores
       5. Bob plays DOG and the guest sees the game end
 
+Spec: e2e/specs/security-headers.spec.ts:
+
+  Test: The app is served with a CSP that stops an injected script
+    1. Alice opens the lobby
+    2. The page came with the security headers
+    3. A script injected into the page does not run, and the browser reports it
+
 Spec: e2e/specs/visual.spec.ts:
 
   Describe: Visual regression

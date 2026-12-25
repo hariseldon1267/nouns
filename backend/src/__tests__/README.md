@@ -70,6 +70,7 @@ points under the unit run's coverage when the gate was added (2026-12-22:
 src/__tests__/
 ├── registerGuest.test.ts           # POST /register-guest: guest proven by token, stats from the server record, guest ends
 ├── refreshCookie.test.ts           # web refresh cookie (httpOnly/Strict//auth), native body token, CSRF origin check, guest routes
+├── securityHeaders.test.ts         # CSP built from the export's inline-script hashes; headers on responses
 ├── refreshTokenService.test.ts     # rotation asks who the owner is; an ended guest gets every session revoked
 ├── helpers/
 │   └── fakeGuestModel.ts           # in-memory Guest model for suites that run GuestManager (not a test)
@@ -84,7 +85,7 @@ src/__tests__/
     ├── gameEnd.test.ts             # board-full + quit, winner detection, Elo + stats updates
     ├── guestStats.test.ts          # GuestManager (create/load/save/remove, TTL expiry, sweep) + client rating ignored
     ├── privacy.test.ts             # no other player's email in any payload
-    └── security.test.ts            # handshake refuses bad tokens; spoofed payload ids change nothing
+    └── security.test.ts            # handshake refuses bad tokens; spoofed payload ids change nothing; events sent back to back see each other
 ```
 
 ~220 tests total. Each `WebSocketManager/*` file opens with a doc-comment
@@ -128,6 +129,14 @@ Key points when adding/editing tests:
 - **Mongoose calls are chained mocks** — when the code under test does
   `User.find().lean()` or `User.findById()...`, re-stub the whole chain in the test.
 - `utils.test.ts` needs none of this — it tests pure functions directly.
+- **Don't pre-fill state that the code under test should create.** Most suites
+  put users in `onlineUsers` by hand to stay short, which hides ordering bugs: a
+  handler that puts users online too late still passes. To test ordering, go
+  through the real handshake and listeners and send events *without awaiting
+  between them*, as a fast client does ("events sent back to back" in
+  `security.test.ts`). A bug found by a load test or e2e that a unit test could
+  have shown gets such a test, checked to fail without the fix (see
+  "When a load test finds a logic bug" in `load/README.md`).
 
 ## Conventions
 

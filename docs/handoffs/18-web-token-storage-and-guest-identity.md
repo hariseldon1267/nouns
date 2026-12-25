@@ -167,6 +167,14 @@ synchronous: the first version awaited the load inside it, and `art:match` caugh
 
 ### Part C: Content-Security-Policy and friends
 
+**Done 2026-12-25.** Enforcing from the start, no helmet: a small middleware in
+`backend/src/securityHeaders.ts`. The export has exactly one inline script (the
+same `_R_` in every HTML file); the two `eval`s in the bundle are on paths the
+web export doesn't take (Node, and native/dev split bundles), and no test saw a
+violation. Every e2e test fails on a violation (`e2e/support/csp.ts`), with
+`security-headers.spec.ts` as the positive control. HSTS left to Cloudflare:
+check the production headers once deployed.
+
 1. Set the headers on every response the backend sends (helmet, or a small
    middleware; the backend has no helmet today). Starting point:
    ```
