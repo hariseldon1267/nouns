@@ -39,6 +39,8 @@ no sleeps, arrange via `api`, act via UI, no magic numbers).
 
 | # | File | What |
 |---|---|---|
+| 18 | `18-web-token-storage-and-guest-identity.md` | **Security**: web refresh token out of localStorage into an httpOnly cookie, server-chosen guest ids with refresh tokens (anyone can still become any guest), a CSP, guest stats owned by the server (guests set their own rating today), and one-time guests that end on logout or browser close, stored in MongoDB with TTL cleanup so deploys don't end them. Owner chose cookie + CSP over DPoP (2026-12-25) |
+| 19 | `19-survive-deploys.md` | Running games (everyone's) vanish on every deploy: no result, no message. Clean shutdown first, then games saved to MongoDB and picked up again, with cleanup (deleted on end, TTL for abandoned ones). Do after 18 |
 | 11 | `11-app-unit-tests.md` | First unit tests for the app (jest-expo): auth client single-flight refresh, guest start-up rules, board selection/validation logic (extracted from `GameProvider`); own CI job |
 
 ## Stack update (12–16): order and why
@@ -96,11 +98,9 @@ and rejects a payload id naming anyone else, game events check that the actor
 plays the game, invites check sender/recipient, `cancel-pre-game` is refused
 once both players are ready (it used to delete a running game with no rating
 change), and `debug-fill-grid` is gone. The app retries a refused handshake
-(`SocketProvider`). Tests: `WebSocketManager/security.test.ts`. **Still open,
-owner's decision:** `POST /auth/guest-token` signs a token for any `guest-…`
-id, and guest ids are public, so anyone can still act as an existing guest.
-Fixing that means the server picks the guest id and the client keeps the token
-as its secret (touches guest sign-up and `/register-guest`).
+(`SocketProvider`). Tests: `WebSocketManager/security.test.ts`. The guest
+identity gap it left (any client can get a token for any guest id) is part B
+of handoff 18.
 Everything else is done. Handoff 1 (coverage gaps: failure paths, auth UI,
 reconnect, draw, cancels, chat, keyboard, admin) is done and was removed; 5–8 are
 the app bugs it found.
