@@ -272,8 +272,8 @@ describe('Server → client contract', () => {
 
     const ended = sent('game-ended').map((e) => e.data as any);
     expect(ended).toEqual([
-      { result: 'win', ratingChange: 14 },
-      { result: 'lose', ratingChange: -14 }
+      { gameId, result: 'win', ratingChange: 14 },
+      { gameId, result: 'lose', ratingChange: -14 }
     ]);
   });
 });

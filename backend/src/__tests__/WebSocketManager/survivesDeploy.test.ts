@@ -17,7 +17,7 @@
 
 import { Server as SocketIOServer } from 'socket.io';
 import { EventEmitter } from 'events';
-import WebSocketManager, { MISSED_TURN_PLACEHOLDER } from '../../WebSocketManager';
+import WebSocketManager, { MISSED_TURN_PLACEHOLDER, RESULT_KEPT_MS } from '../../WebSocketManager';
 import Word from '../../../models/Word';
 import { issueAccessToken } from '../../auth/tokens';
 import { installShutdown } from '../../shutdown';
@@ -461,6 +461,87 @@ describe('Running games survive a deploy', () => {
 
       expect(sent('game-start')).toHaveLength(2);
       expect(games[GAME_ID].player1.words).toEqual(['LOW']);
+    });
+  });
+
+  // A player whose socket is reconnecting isn't registered under the new
+  // socket yet, so a game-ended sent meanwhile reached nobody and the app kept
+  // showing a game that was over. The result is kept and sent again on
+  // user-connected.
+  describe('a result missed while reconnecting is sent again', () => {
+    const fullBoardButOne = () => {
+      const grid = gridWithLow().map((row) => row.map((cell) => cell || 'X'));
+      grid[3][4] = '';
+      return grid;
+    };
+
+    it('a move that ends the game before both players re-registered: both get their result', async () => {
+      games[GAME_ID] = runningGame({ gameGrid: fullBoardButOne() });
+      const alice = await connect(ALICE);
+      const bob = await connect(BOB);
+
+      // Alice's buffered move arrives first, ahead of both user-connected.
+      await alice.send('submit-word', { gameId: GAME_ID, ...LOW });
+      await settle();
+      expect(sent('game-ended')).toEqual([]); // nobody registered yet
+      await alice.send('user-connected');
+      await bob.send('user-connected');
+
+      expect(sent('game-ended')).toEqual([
+        { to: ALICE, event: 'game-ended', data: expect.objectContaining({ gameId: GAME_ID, result: 'win' }) },
+        { to: BOB, event: 'game-ended', data: expect.objectContaining({ gameId: GAME_ID, result: 'lose' }) }
+      ]);
+    });
+
+    it('a forfeit applied while the game was loaded in the handshake reaches the player', async () => {
+      jest.useFakeTimers({ now: 1_000_000, doNotFake: ['setImmediate', 'nextTick'] });
+      seedStoredGame(
+        GAME_ID,
+        runningGame({ turnEndsAt: 1_000_000 - 1000, player1: { ...runningGame().player1, words: [MISSED_TURN_PLACEHOLDER] } })
+      );
+
+      const bob = await connect(BOB);
+      await settle();
+      await bob.send('user-connected');
+
+      expect(sent('game-ended')).toEqual([
+        { to: BOB, event: 'game-ended', data: { gameId: GAME_ID, result: 'win', ratingChange: expect.any(Number), reason: 'Opponent missed 2 turns' } }
+      ]);
+    });
+
+    it('is sent again once, and not to a player who is in a new game', async () => {
+      games[GAME_ID] = runningGame();
+      const { alice, bob } = await bothOnline();
+      await alice.send('quit-game', { gameId: GAME_ID });
+      await settle();
+      emits = [];
+
+      await alice.send('user-connected'); // a reconnect: gets it again
+      await alice.send('user-connected'); // and not twice
+      expect(sent('game-ended').map((e) => e.to)).toEqual([ALICE]);
+
+      await (wsManager as any).createPreGame(ALICE, BOB); // a new game
+      emits = [];
+      await bob.send('user-connected');
+      expect(sent('game-ended')).toEqual([]);
+    });
+
+    it('is forgotten after a while', async () => {
+      jest.useFakeTimers({ now: 1_000_000, doNotFake: ['setImmediate', 'nextTick'] });
+      games[GAME_ID] = runningGame();
+      const { alice } = await bothOnline();
+      await alice.send('quit-game', { gameId: GAME_ID });
+      await settle();
+      jest.setSystemTime(1_000_000 + RESULT_KEPT_MS + 1);
+      // Kept results are pruned when the next one is stored.
+      games['game-2'] = runningGame({ player1: { ...runningGame().player1, id: 'guest-c' } });
+      seedGuest('guest-c');
+      await (wsManager as any).endGameByForfeit('game-2', 'guest-c', 'x', 'y');
+      emits = [];
+
+      await alice.send('user-connected');
+
+      expect(sent('game-ended')).toEqual([]);
     });
   });
 

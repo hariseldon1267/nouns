@@ -136,6 +136,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // every phase/chat-open change.
   const phaseRef = useLatest(phase)
   const chatOpenRef = useLatest(chatOpen)
+  const gameIdRef = useLatest(gameId)
 
   // ---- Timer (replaces the Web-Worker countdown) ----
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -249,6 +250,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
 
     const onGameEnded = (data: GameEndedPayload) => {
+      // The server sends a result again after a reconnect, in case it was
+      // missed; only the game on screen takes it (not one already left).
+      if (data.gameId !== gameIdRef.current) return
       stopTimer()
       setResult(data.result)
       setEndReason(data.reason ?? null)
@@ -286,7 +290,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       socket.off("game-ended", onGameEnded)
       socket.off("receive-chat-message", onReceiveChatMessage)
     }
-  }, [socket, startTimer, stopTimer, resetTurnInput, chatOpenRef])
+  }, [socket, startTimer, stopTimer, resetTurnInput, chatOpenRef, gameIdRef])
 
   // Clean up timers on unmount.
   useEffect(() => {

@@ -149,8 +149,11 @@ export const SubmitWordFailurePayloadSchema = z.string()
 
 // `receive-chat-message` carries a ChatMessage as is.
 
-// `game-ended`, from the receiving player's point of view.
+// `game-ended`, from the receiving player's point of view. Sent again on
+// `user-connected` to a player who may have missed it while reconnecting, so
+// the app shows it only for the game on its screen (`gameId`).
 export const GameEndedPayloadSchema = z.strictObject({
+  gameId: z.string(),
   result: z.enum(["win", "lose", "draw"]),
   ratingChange: z.number(),
   // Only on forfeits (quit, too many missed turns), worded for this player.

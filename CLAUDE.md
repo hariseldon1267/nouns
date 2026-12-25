@@ -93,7 +93,8 @@ mobile/
 - **Cleanup**: a game's document is deleted the moment it ends (full board, quit, forfeit, cancelled pre-game); the TTL index on `expiresAt` (a day ahead on every save) catches the ones nobody finished. No game history is kept.
 - **In memory on purpose** (short-lived; players re-invite or re-queue after a restart): online users (rebuilt as sockets reconnect), invites, the matchmaking queue, disconnect grace timers. Don't "fix" this by saving them. The app clears its invite and search state on every (re)connect and takes back what the server re-sends.
 - **Shutdown**: on SIGTERM (Render: sent ~60 s after the new instance takes the traffic, SIGKILL 30 s later) or SIGINT, `WebSocketManager.shutdown` stops new connections, stops the timers, waits for queued writes, saves and releases every game (nothing ends), then closes the sockets without a disconnect packet, so clients reconnect by themselves (to the new instance). Then MongoDB closes; a 10 s limit (`shutdown.ts`) forces the exit.
-- **Known gap**: during Render's overlap minute a player who reloads lands on the new instance and loads the game while the opponent is still on the old one, so both instances act on it until the old one shuts down. Running several instances is not a goal; it would need the game to live in one place only (or a lock). Also: anything sent to a player whose socket hasn't re-registered yet (Socket.io sends the events it buffered while disconnected *before* the app's `user-connected`) is lost: a move made during a restart or network blip now counts (`submit-word` checks the turn by the token's player, not the socket id), but if it ends the game, a player not reconnected yet misses `game-ended` and the app keeps showing the game. The same for a forfeit applied while a game is loaded in a handshake. A fix would be the server keeping a just-ended game's result for its players and sending it on `user-connected`.
+- **Known gap**: during Render's overlap minute a player who reloads lands on the new instance and loads the game while the opponent is still on the old one, so both instances act on it until the old one shuts down. Running several instances is not a goal; it would need the game to live in one place only (or a lock). Also: an event for a player whose socket hasn't re-registered yet (Socket.io sends the events it buffered while disconnected *before* the app's `user-connected`) reaches nobody. Board updates are covered by the resend on `user-connected`.
+- **Reconnects and results**: a move made while the socket was down counts (`submit-word` checks the turn by the token's player, not the socket id). Each player's last `game-ended` is kept in memory for 10 minutes (`sendGameEnded`, `RESULT_KEPT_MS`) and sent once more on `user-connected` to a player not in a game, so a result sent while they were reconnecting isn't lost; it's dropped when they start a new game. `game-ended` carries the `gameId`, and the app takes it only for the game on its screen, so a duplicate is harmless.
 
 ## Socket Events
 **Client → Server**: 
@@ -119,7 +120,7 @@ mobile/
 - `game-state-update` - Updated game grid and scores after moves
 - `timer-start` - Start/restart turn timer
 - `turn-expired` - Turn timeout, switch to other player
-- `game-ended` - Final game result (win/lose/draw)
+- `game-ended` - Final game result (win/lose/draw), with the `gameId`; sent again on `user-connected` if the player may have missed it
 - `game-quit` - Opponent quit, return to lobby
 - `submit-word-failure` - Word validation error with reason
 - `accept-invite-failure` - Error processing invite acceptance

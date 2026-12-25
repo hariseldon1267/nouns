@@ -37,6 +37,10 @@ export const MISSED_TURN_PLACEHOLDER = "---"
 // game. Reaching this loses, like quitting — keeps players from stalling.
 export const MAX_MISSED_TURNS = 2
 
+// How long a player's last result is kept to be sent again on reconnect (see
+// sendGameEnded). In memory only, like invites: a restart forgets it.
+export const RESULT_KEPT_MS = 10 * 60 * 1000
+
 interface Game {
   player1: Player
   player2: Player
@@ -81,6 +85,7 @@ class WebSocketManager {
   private guestManager: GuestManager
   private gameStore: GameStore
   private shuttingDown = false
+  private recentResults = new Map<string, { payload: GameEndedPayload; at: number }>()
   private inviteManager: InviteManager
   private matchmakingManager: MatchmakingManager
 
@@ -443,6 +448,13 @@ class WebSocketManager {
       if (remainingTime > 0) {
         socket.emit("timer-start", { duration: remainingTime } satisfies TimerStartPayload)
       }
+    } else {
+      // Not in a game: a result this player may have missed while reconnecting.
+      const missed = this.recentResults.get(userId)
+      if (missed) {
+        this.recentResults.delete(userId)
+        socket.emit("game-ended", missed.payload)
+      }
     }
 
     // Broadcast updated online users list to all connected users
@@ -532,6 +544,10 @@ class WebSocketManager {
     })
     this.io.to(player1SocketId).emit("pre-game", preGameFor(player2Details.userName))
     this.io.to(player2SocketId).emit("pre-game", preGameFor(player1Details.userName))
+
+    // A new game: their last results are old news.
+    this.recentResults.delete(player1Id)
+    this.recentResults.delete(player2Id)
 
     // Clean up all invites for both players
     this.inviteManager.cleanupInvitesForPlayer(player1Id)
@@ -920,23 +936,18 @@ class WebSocketManager {
     // Passport collection: add loser's country to winner's passports
     await this.collectPassport(game, result)
 
-    const player1SocketId = onlineUsers.get(game.player1.id)
-    const player2SocketId = onlineUsers.get(game.player2.id)
-
-    if (player1SocketId) {
-      this.io.to(player1SocketId).emit("game-ended", {
-        result: isPlayer1Loser ? "lose" : "win",
-        ratingChange: ratingChanges?.player1Change || 0,
-        reason: isPlayer1Loser ? loserReason : winnerReason
-      } satisfies GameEndedPayload)
-    }
-    if (player2SocketId) {
-      this.io.to(player2SocketId).emit("game-ended", {
-        result: isPlayer1Loser ? "win" : "lose",
-        ratingChange: ratingChanges?.player2Change || 0,
-        reason: isPlayer1Loser ? winnerReason : loserReason
-      } satisfies GameEndedPayload)
-    }
+    this.sendGameEnded(game.player1.id, {
+      gameId,
+      result: isPlayer1Loser ? "lose" : "win",
+      ratingChange: ratingChanges?.player1Change || 0,
+      reason: isPlayer1Loser ? loserReason : winnerReason
+    })
+    this.sendGameEnded(game.player2.id, {
+      gameId,
+      result: isPlayer1Loser ? "win" : "lose",
+      ratingChange: ratingChanges?.player2Change || 0,
+      reason: isPlayer1Loser ? winnerReason : loserReason
+    })
 
     // Stop the timer before cleanup
     this.timerManager.clearTimer(gameId)
@@ -946,6 +957,21 @@ class WebSocketManager {
 
     // Update online users list to show players as available again
     this.broadcastOnlineUsers()
+  }
+
+  // Sends a player their result, and keeps it for a while: a player whose
+  // socket is reconnecting (a deploy, a network blip) isn't registered under
+  // the new socket yet and would never get it, and their app would go on
+  // showing a game that is over. user-connected sends it again (once); the
+  // app shows it only for the game on its screen, so a duplicate is harmless.
+  private sendGameEnded(playerId: string, payload: GameEndedPayload): void {
+    const now = Date.now()
+    for (const [id, kept] of this.recentResults) {
+      if (now - kept.at > RESULT_KEPT_MS) this.recentResults.delete(id)
+    }
+    this.recentResults.set(playerId, { payload, at: now })
+    const socketId = onlineUsers.get(playerId)
+    if (socketId) this.io.to(socketId).emit("game-ended", payload)
   }
 
   private async checkGameEnd(gameId: string): Promise<void> {
@@ -968,32 +994,16 @@ class WebSocketManager {
       await this.collectPassport(game, result)
 
       // Notify players separately
-      const player1SocketId = onlineUsers.get(game.player1.id)
-      const player2SocketId = onlineUsers.get(game.player2.id)
-      if (player1SocketId) {
-        const player1Result = result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw"
-        console.log(
-          `RATING DEBUG: Sending to player1 - result: ${player1Result}, ratingChange: ${
-            ratingChanges?.player1Change || 0
-          }`
-        )
-        this.io.to(player1SocketId).emit("game-ended", {
-          result: player1Result,
-          ratingChange: ratingChanges?.player1Change || 0
-        } satisfies GameEndedPayload)
-      }
-      if (player2SocketId) {
-        const player2Result = result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw"
-        console.log(
-          `RATING DEBUG: Sending to player2 - result: ${player2Result}, ratingChange: ${
-            ratingChanges?.player2Change || 0
-          }`
-        )
-        this.io.to(player2SocketId).emit("game-ended", {
-          result: player2Result,
-          ratingChange: ratingChanges?.player2Change || 0
-        } satisfies GameEndedPayload)
-      }
+      this.sendGameEnded(game.player1.id, {
+        gameId,
+        result: result === "player1Wins" ? "win" : result === "player2Wins" ? "lose" : "draw",
+        ratingChange: ratingChanges?.player1Change || 0
+      })
+      this.sendGameEnded(game.player2.id, {
+        gameId,
+        result: result === "player2Wins" ? "win" : result === "player1Wins" ? "lose" : "draw",
+        ratingChange: ratingChanges?.player2Change || 0
+      })
 
       // Stop the timer before cleanup
       this.timerManager.clearTimer(gameId)
