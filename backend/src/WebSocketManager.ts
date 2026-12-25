@@ -639,11 +639,11 @@ class WebSocketManager {
         return
       }
 
-      const turnSocketId = onlineUsers.get(game.turn)
-      console.log(`Received submit-word for game ${gameId}. Current turn: ${turnSocketId}, Socket ID: ${socket.id}`)
-
-      // Validate it's the player's turn
-      if (socket.id !== turnSocketId) {
+      // Validate it's the player's turn: the player the token proves, not the
+      // socket id in onlineUsers. A move the app buffered while disconnected
+      // (a deploy, a network blip) arrives before its user-connected, when
+      // onlineUsers doesn't know the new socket yet; it must still count.
+      if (actorOf(socket) !== game.turn) {
         console.error("Not player's turn.")
         socket.emit("game-state-update", this.sanitizeGame(game))
         return

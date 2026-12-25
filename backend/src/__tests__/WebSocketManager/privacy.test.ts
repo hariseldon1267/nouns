@@ -190,7 +190,7 @@ describe('WebSocketManager - Privacy (no emails to other players)', () => {
       jest.spyOn(wsManager as any, 'checkGameEnd').mockResolvedValue(undefined);
 
       await (wsManager as any).handleSubmitWord(
-        { id: 'socket-alice', emit: jest.fn() },
+        { id: 'socket-alice', data: { userId: ALICE._id }, emit: jest.fn() },
         {
           gameId: 'game-1',
           word: 'LOW',

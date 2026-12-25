@@ -433,6 +433,25 @@ describe('Running games survive a deploy', () => {
       expect(sent('game-state-update').filter((e) => e.data.turn === BOB).map((e) => e.to).sort()).toEqual([ALICE, BOB]);
     });
 
+    // Found by the e2e restart spec (2026-12-26): Socket.io sends the events it
+    // buffered while disconnected *before* its `connect` event, so a move made
+    // during the restart arrives ahead of user-connected. submit-word checked
+    // the turn by the socket id in onlineUsers, not registered yet, and dropped
+    // the move without a word. The same happened after any network blip.
+    it('a move buffered while disconnected arrives before user-connected: it still counts', async () => {
+      games[GAME_ID] = runningGame();
+      const alice = await connect(ALICE);
+
+      await Promise.all([alice.send('submit-word', { gameId: GAME_ID, ...LOW }), alice.send('user-connected')]);
+      await settle();
+
+      expect(games[GAME_ID].player1.words).toEqual(['LOW']);
+      expect(games[GAME_ID].turn).toBe(BOB);
+      // user-connected right behind it sends the board with the move on it.
+      const updates = sent('game-state-update').filter((e) => e.to === ALICE);
+      expect(updates[updates.length - 1].data.player1.words).toEqual(['LOW']);
+    });
+
     it('player-ready then submit-word at once: the move sees the game started', async () => {
       games[GAME_ID] = runningGame({ turnEndsAt: null });
       games[GAME_ID].player1.isReady = false;
