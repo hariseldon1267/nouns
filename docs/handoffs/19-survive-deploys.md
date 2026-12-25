@@ -4,9 +4,32 @@ Read `README.md` in this folder first.
 
 Found 2026-12-25 while planning handoff 18 (owner asked what a deploy does to
 guests). Owner's decision: fix it, with cleanup so nothing piles up in the
-database. **Not started.** Independent of handoff 18, except that guest
-records move to MongoDB there (part D); do 18 first if both are open, so guests
-and games use the same approach.
+database. **Not started.** Handoff 18 is done (2026-12-25): guests already
+live in MongoDB with a write-through cache (`backend/src/GuestManager.ts`,
+`backend/models/Guest.ts`); use the same approach for games, and read the
+lessons from it below.
+
+## Lessons from handoff 18 (read before part B)
+
+- **Load in the socket handshake, not in `user-connected`.** Handoff 18 first
+  awaited the guest's record inside `handleUserConnected`; the app or a script
+  sends its next event right behind `user-connected`, and that event ran before
+  the user was online (Artillery: 840 of 880 VUs timed out; finding 6 in
+  `load/README.md`). The fix: `setupAuthMiddleware` in `WebSocketManager.ts`
+  loads the guest record before it accepts the connection, and
+  `handleUserConnected` stays synchronous. Load a player's game there too
+  (find the game document by player id), so every handler finds it in memory.
+  Handlers that may still miss (an event for a game loaded by nobody yet) must
+  await the load *before* doing anything else with the game.
+- **Test event ordering through the real handshake and listeners**, sending
+  events back to back without awaiting between them ("events sent back to
+  back" in `__tests__/WebSocketManager/security.test.ts`). Suites that put
+  users into `onlineUsers` by hand hide this class of bug.
+- **Test helpers for Mongoose models**: `__tests__/helpers/fakeGuestModel.ts`
+  is an in-memory model (create, findOneAndUpdate().lean(), updateOne,
+  updateMany, deleteOne); a fake Game model in the same style keeps the suites
+  fast and DB-free. `test:unit` lists its ignore patterns on the command line,
+  so keep `/src/__tests__/helpers/` in it.
 
 ## The problem
 
@@ -72,7 +95,8 @@ real fix.
    start-up:** during a deploy the old and new instances run side by side for
    a moment, and a new instance that loads everything at start could act on
    games the old one is still playing. Part A's shutdown saves the final state
-   before the old instance lets go.
+   before the old instance lets go. Where to load: see "Lessons from handoff
+   18" above (the handshake, not `user-connected`).
 4. **Timers from a timestamp.** Store `turnEndsAt` instead of relying on
    `TimerManager`'s in-memory countdown. When a game is loaded, restart its
    timer for the time left; if `turnEndsAt` has passed, apply the missed turn(s)
@@ -116,9 +140,17 @@ real fix.
   backend process on the stack's database, on a free port; the shared
   backend can't be restarted mid-run) and both players open it. They are back
   in the same game with the same board, scores and turn, and can play on.
-  Both players must move to the new backend (the old one still runs and still
-  holds the game in memory). See "A guest survives a deploy" in
-  `e2e/specs/auth.spec.ts`. Chromium only.
+  Both players must move to the new backend. See "A guest survives a deploy"
+  in `e2e/specs/auth.spec.ts`. Chromium only.
+  **Catch:** the stack's own backend keeps running (it serves the other
+  tests), still holds the game in memory and **its turn timer keeps going**:
+  it would expire the turn and save over the new backend's state. So before
+  `deployFreshBackend()`, the old backend must let go of that one game the way
+  a shutdown would (save it, drop it from memory, stop its timer). Expose part
+  A/B's per-game release as a test-only route (`/api/test/...`, see
+  `backend/src/server.ts` `testRouter`), so the spec does exactly what a real
+  shutdown does, for one game. A real deploy stops the old process, so this is
+  only a test-harness concern.
 - **Load:** run `art:match` before and after part B and compare the latency
   numbers in `load/reports/` (one database write per move is added).
 
