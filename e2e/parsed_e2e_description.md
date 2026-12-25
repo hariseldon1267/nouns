@@ -339,6 +339,14 @@ Spec: e2e/specs/reconnect.spec.ts:
       5. Bob plays DOG on the new process and the game ends normally, ratings included
       6. Neither page was reloaded
 
+    Test: A move made while the backend restarts counts, and both players see the result
+      1. A backend of their own starts on the stack's database
+      2. Alice and Bob open it, start a game and Alice plays CAT
+      3. The backend gets SIGTERM; while it is down, Bob plays DOG, the last word
+      4. A new process starts on the same port
+      5. Bob's move counted: both see the game end, ratings included
+      6. Neither page was reloaded
+
 Spec: e2e/specs/security-headers.spec.ts:
 
   Test: The app is served with a CSP that stops an injected script

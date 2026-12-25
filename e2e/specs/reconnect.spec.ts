@@ -1,7 +1,9 @@
 import { CAT, DOG, SCRIPTED_SCORES } from "../support/board"
-import { canDeploy, deployFreshBackend } from "../support/deploy"
+import type { TestApi } from "../support/api"
+import { canDeploy, deployFreshBackend, type DeployedBackend } from "../support/deploy"
 import { elo } from "../support/elo"
 import { loadScriptedBoard, openLobbies, startGameByInvite } from "../support/flows"
+import type { Player } from "../support/player"
 import { expect, test } from "../support/test"
 import { Traffic } from "../support/traffic"
 
@@ -18,6 +20,30 @@ const RESTART_INTO_TURN_S = 5
 const TURN_S = 90
 
 const AFTER_CAT = { player1: SCRIPTED_SCORES.player1 + CAT.word.length, player2: SCRIPTED_SCORES.player2 }
+
+// Alice and Bob open a backend of their own (the stack's serves the other
+// tests and can't be restarted), start a game there and Alice plays CAT.
+async function gameWithCatOn(backend: DeployedBackend, api: TestApi, alice: Player, bob: Player) {
+  for (const player of [alice, bob]) {
+    await player.page.goto(`${backend.url}/`)
+    await expect(player.lobby.connectionStatus).toHaveText("Connected")
+  }
+  await startGameByInvite(alice, bob)
+  await loadScriptedBoard(api.onBackend(backend.url), alice, bob)
+  await alice.game.playWord(CAT)
+  await bob.game.expectTurn("mine")
+}
+
+// Marks the pages; a reload or navigation wipes the mark.
+async function markPages(...players: Player[]) {
+  for (const player of players) await player.page.evaluate(() => Object.assign(window, { notReloaded: true }))
+}
+
+async function expectNotReloaded(...players: Player[]) {
+  for (const player of players) {
+    expect(await player.page.evaluate(() => "notReloaded" in window), `${player.name}'s page kept its state`).toBe(true)
+  }
+}
 
 test.describe("Reloading the page", () => {
   test("Mid-game, the player is back on the same board and can play on", async ({ players, api }) => {
@@ -225,25 +251,11 @@ test.describe("Reloading the page", () => {
     let backend = await test.step("A backend of their own starts on the stack's database", () => deployFreshBackend())
 
     try {
-      await test.step("Alice and Bob open it, start a game and Alice plays CAT", async () => {
-        for (const player of [alice, bob]) {
-          await player.page.goto(`${backend.url}/`)
-          await expect(player.lobby.connectionStatus).toHaveText("Connected")
-        }
-        await startGameByInvite(alice, bob)
-        await loadScriptedBoard(api.onBackend(backend.url), alice, bob)
-        await alice.game.playWord(CAT)
-        await bob.game.expectTurn("mine")
-      })
-
-      // Marks both pages: a reload or navigation would wipe the mark.
-      const markPages = () =>
-        Promise.all([alice, bob].map((p) => p.page.evaluate(() => Object.assign(window, { notReloaded: true }))))
-      const pagesStillMarked = () =>
-        Promise.all([alice, bob].map((p) => p.page.evaluate(() => "notReloaded" in window)))
+      await test.step("Alice and Bob open it, start a game and Alice plays CAT", () =>
+        gameWithCatOn(backend, api, alice, bob))
 
       const clock = await test.step("The backend gets SIGTERM and a new process starts on the same port", async () => {
-        await markPages()
+        await markPages(alice, bob)
         await bob.game.expectSecondsLeftAtMost(TURN_S - RESTART_INTO_TURN_S, {
           timeout: 2 * RESTART_INTO_TURN_S * 1000
         })
@@ -276,8 +288,45 @@ test.describe("Reloading the page", () => {
       })
 
       await test.step("Neither page was reloaded", async () => {
-        expect(await pagesStillMarked()).toEqual([true, true])
+        await expectNotReloaded(alice, bob)
       })
+    } finally {
+      await backend.stop()
+    }
+  })
+
+  // The move is made while no backend is up: the app holds it and sends it as
+  // soon as its socket reconnects, before it says who it is (Socket.io sends
+  // buffered events first). The move must count, and both players must see the
+  // result, though it was sent before their new sockets were known.
+  test("A move made while the backend restarts counts, and both players see the result", async ({ players, api }) => {
+    test.skip(!canDeploy, "needs the stack Playwright boots (not E2E_BASE_URL servers)")
+    const alice = await players.create("alice")
+    const bob = await players.create("bob")
+    const rating = elo(alice.user.rating, bob.user.rating)
+
+    let backend = await test.step("A backend of their own starts on the stack's database", () => deployFreshBackend())
+
+    try {
+      await test.step("Alice and Bob open it, start a game and Alice plays CAT", () =>
+        gameWithCatOn(backend, api, alice, bob))
+
+      await test.step("The backend gets SIGTERM; while it is down, Bob plays DOG, the last word", async () => {
+        await markPages(alice, bob)
+        await backend.stop()
+        await bob.game.playWord(DOG)
+      })
+
+      await test.step("A new process starts on the same port", async () => {
+        backend = await deployFreshBackend({ port: backend.port })
+      })
+
+      await test.step("Bob's move counted: both see the game end, ratings included", async () => {
+        await alice.end.expectOutcome({ result: "win", ratingChange: rating.winner })
+        await bob.end.expectOutcome({ result: "lose", ratingChange: rating.loser })
+      })
+
+      await test.step("Neither page was reloaded", () => expectNotReloaded(alice, bob))
     } finally {
       await backend.stop()
     }
