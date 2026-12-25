@@ -339,6 +339,13 @@ stops). Specs using it skip themselves against `E2E_BASE_URL` servers, and stop
 the second backend in a `finally`. Example: "A guest survives a deploy" in
 `specs/auth.spec.ts`.
 
+A spec that carries a **running game** across must first make the stack's
+backend let go of it (`api.releaseGame(gameId)`), as a real shutdown would:
+that backend keeps running and still holds the game in memory, and its turn
+timer would expire the turn and save over the new backend's state. Every player
+of the game must then move to the new backend. Example: "Mid-game, a deploy
+leaves the game playable" in `specs/reconnect.spec.ts`.
+
 ## Test-only backend endpoints (`/api/test/*`)
 
 The backend exposes a small `testRouter` (in `backend/src/server.ts`). It is
@@ -352,6 +359,10 @@ stack switches it on.
 - `POST /api/test/updateGameState` — overwrite an active game's state (`api.fillGrid`).
 - `POST /api/test/expireTurn` `{ gameId }` — force the current turn to expire
   instead of waiting out the 90s timer (`api.expireTurn`).
+- `POST /api/test/releaseGame` `{ gameId }` — the backend lets go of one game
+  the way a shutdown does: timer stopped, saved to the database, dropped from
+  memory (`api.releaseGame`). Call it before `deployFreshBackend()` in a
+  "survives a deploy" spec, since the stack's backend keeps running.
 
 ## Linting
 

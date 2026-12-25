@@ -322,6 +322,15 @@ Spec: e2e/specs/reconnect.spec.ts:
       4. The guest is back on the board with CAT and the scores
       5. Bob plays DOG and the guest sees the game end
 
+    Test: Mid-game, a deploy leaves the game playable for both players
+      1. Alice and Bob start a game and Alice plays CAT
+      2. The old backend saves the game and lets go of it
+      3. A new backend process starts on the same database
+      4. Both players open it
+      5. Bob is back on the same board, with the scores, his turn and the time left
+      6. Alice is back too, waiting for Bob
+      7. Bob plays DOG and the game ends normally, ratings included
+
 Spec: e2e/specs/security-headers.spec.ts:
 
   Test: The app is served with a CSP that stops an injected script

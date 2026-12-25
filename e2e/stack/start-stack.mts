@@ -42,8 +42,13 @@ async function stop(code: number) {
   if (stopping) return
   stopping = true
   log("stopping…")
+  // The backend saves its running games on SIGTERM (a clean shutdown), so the
+  // database goes only once it has exited (it gives itself 10 s at most).
+  const exited =
+    backend && backend.exitCode === null ? new Promise((resolve) => backend!.once("exit", resolve)) : Promise.resolve()
   backend?.kill("SIGTERM")
   rmSync(STACK_INFO, { force: true })
+  await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 8_000))])
   await mongo?.stop()
   process.exit(code)
 }

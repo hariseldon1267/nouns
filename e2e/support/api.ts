@@ -144,6 +144,14 @@ export class TestApi {
     await ok(await this.request.post(`${API_URL}/api/test/expireTurn`, { data: { gameId } }), "expireTurn")
   }
 
+  // Makes the stack's backend let go of one game the way a shutdown does
+  // (timer stopped, saved, dropped from memory), before a spec moves its
+  // players to deployFreshBackend(). Without it the stack's backend, which keeps
+  // running for the other tests, would expire the turn and save over the game.
+  async releaseGame(gameId: string) {
+    await ok(await this.request.post(`${API_URL}/api/test/releaseGame`, { data: { gameId } }), "releaseGame")
+  }
+
   // User ids waiting in the Find Match queue, oldest first.
   async matchmakingQueue(): Promise<string[]> {
     const body = await ok<{ queue: string[] }>(

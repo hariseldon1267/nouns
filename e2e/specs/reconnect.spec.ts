@@ -1,4 +1,5 @@
 import { CAT, DOG, SCRIPTED_SCORES } from "../support/board"
+import { canDeploy, deployFreshBackend } from "../support/deploy"
 import { elo } from "../support/elo"
 import { loadScriptedBoard, openLobbies, startGameByInvite } from "../support/flows"
 import { expect, test } from "../support/test"
@@ -136,5 +137,67 @@ test.describe("Reloading the page", () => {
       await bob.game.playWord(DOG)
       await guest.end.expectOutcome({ result: "win", ratingChange: elo(guest.user.rating, bob.user.rating).winner })
     })
+  })
+
+  // A deploy: the old backend saves the game and lets go of it, a new backend
+  // with nothing in memory loads it from the database when the players come
+  // back. (Here the stack's backend releases just this game through a
+  // test-only route, the way its shutdown would, since it keeps serving the
+  // other tests.)
+  test("Mid-game, a deploy leaves the game playable for both players", async ({ players, api }) => {
+    test.skip(!canDeploy, "needs the stack Playwright boots (not E2E_BASE_URL servers)")
+    const alice = await players.create("alice")
+    const bob = await players.create("bob")
+    const rating = elo(alice.user.rating, bob.user.rating)
+
+    const gameId = await test.step("Alice and Bob start a game and Alice plays CAT", async () => {
+      await openLobbies(alice, bob)
+      await startGameByInvite(alice, bob)
+      await loadScriptedBoard(api, alice, bob)
+      await alice.game.playWord(CAT)
+      await bob.game.expectTurn("mine")
+      return api.gameIdFor(alice.user)
+    })
+
+    const secondsLeft = await test.step("The old backend saves the game and lets go of it", async () => {
+      const shown = await bob.game.secondsLeft()
+      await api.releaseGame(gameId)
+      return shown
+    })
+
+    const deployed = await test.step("A new backend process starts on the same database", () => deployFreshBackend())
+
+    try {
+      await test.step("Both players open it", async () => {
+        await alice.page.goto(`${deployed.url}/`)
+        await bob.page.goto(`${deployed.url}/`)
+      })
+
+      await test.step("Bob is back on the same board, with the scores, his turn and the time left", async () => {
+        await bob.game.expectVisible()
+        await bob.game.expectCell(CAT.place.cell, CAT.place.letter)
+        await expect(bob.game.player1Words).toContainText(CAT.word)
+        await bob.game.expectScores(AFTER_CAT)
+        await bob.game.expectTurn("mine")
+        await bob.game.expectTimerRunning()
+        // The turn clock went on from where it was, it didn't restart.
+        expect(await bob.game.secondsLeft()).toBeLessThan(secondsLeft)
+      })
+
+      await test.step("Alice is back too, waiting for Bob", async () => {
+        await alice.game.expectVisible()
+        await alice.game.expectCell(CAT.place.cell, CAT.place.letter)
+        await alice.game.expectScores(AFTER_CAT)
+        await alice.game.expectTurn("opponent")
+      })
+
+      await test.step("Bob plays DOG and the game ends normally, ratings included", async () => {
+        await bob.game.playWord(DOG)
+        await alice.end.expectOutcome({ result: "win", ratingChange: rating.winner })
+        await bob.end.expectOutcome({ result: "lose", ratingChange: rating.loser })
+      })
+    } finally {
+      await deployed.stop()
+    }
   })
 })

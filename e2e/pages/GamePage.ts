@@ -206,6 +206,13 @@ export class GamePage {
     await expect(this.turnIndicator).toHaveText(whose === "mine" ? "Your turn" : "Opponent's turn")
   }
 
+  // Seconds left on the turn clock, as shown ("1:25" → 85).
+  async secondsLeft(): Promise<number> {
+    await expect(this.timer).toHaveText(/^\d:\d\d$/)
+    const [minutes, seconds] = ((await this.timer.textContent()) ?? "").split(":").map(Number)
+    return minutes * 60 + seconds
+  }
+
   // The turn clock shows m:ss and is counting down (its text changes within a
   // couple of ticks).
   async expectTimerRunning() {
