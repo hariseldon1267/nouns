@@ -97,6 +97,14 @@ export class GamePage {
     return this.page.getByTestId("chat-message")
   }
 
+  get emojiToggle() {
+    return this.page.getByTestId("chat-emoji-toggle")
+  }
+
+  get emojiPicker() {
+    return this.page.getByTestId("chat-emoji-picker")
+  }
+
   get definitionWord() {
     return this.page.getByTestId("def-word")
   }
@@ -170,6 +178,16 @@ export class GamePage {
   async sendChat(message: string) {
     await this.openChat()
     await this.chatInput.fill(message)
+    await this.page.getByTestId("chat-send").click()
+  }
+
+  // Inserts an emoji from the picker at the cursor, opening the picker if needed.
+  async pickEmoji(emoji: string) {
+    if (!(await this.emojiPicker.isVisible())) await this.emojiToggle.click()
+    await this.emojiPicker.getByRole("button", { name: `Insert ${emoji}`, exact: true }).click()
+  }
+
+  async clickSend() {
     await this.page.getByTestId("chat-send").click()
   }
 

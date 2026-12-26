@@ -51,4 +51,43 @@ test.describe("In-game chat", () => {
       }
     })
   })
+
+  test("Emoji from the picker go in at the cursor and reach the opponent", { tag: "@phone" }, async ({ players }) => {
+    const alice = await players.create("alice")
+    const bob = await players.create("bob")
+
+    await test.step("Alice and Bob start a game and open the chat", async () => {
+      await openLobbies(alice, bob)
+      await startGameByInvite(alice, bob)
+      await alice.game.openChat()
+      await bob.game.openChat()
+    })
+
+    await test.step("Alice types, then adds emoji from the picker", async () => {
+      await alice.game.chatInput.fill("nice move")
+      await alice.game.pickEmoji("🔥")
+      await alice.game.pickEmoji("👏")
+      await expect(alice.game.chatInput).toHaveValue("nice move🔥👏")
+    })
+
+    await test.step("Putting the cursor at the start inserts the emoji there", async () => {
+      await alice.game.chatInput.focus()
+      await alice.page.keyboard.press("Home")
+      await alice.game.pickEmoji("😮")
+      await expect(alice.game.chatInput).toHaveValue("😮nice move🔥👏")
+    })
+
+    await test.step("Sending delivers the emoji and closes the picker", async () => {
+      await alice.game.clickSend()
+      await expect(alice.game.emojiPicker).toBeHidden()
+      await expect(bob.game.chatMessages).toHaveCount(1)
+      await expect(bob.game.chatMessages.first()).toContainText("😮nice move🔥👏")
+    })
+
+    await test.step("Bob replies with an emoji only", async () => {
+      await bob.game.pickEmoji("👍")
+      await bob.game.clickSend()
+      await expect(alice.game.chatMessages.nth(1)).toContainText("👍")
+    })
+  })
 })
