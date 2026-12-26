@@ -1,18 +1,15 @@
 import mongoose from "mongoose"
 import dotenv from "dotenv"
 
-dotenv.config()
+import { definitionOf } from "./wordnetDefinitions"
 
-const wordnet = require("wordnet")
+dotenv.config()
 
 const BATCH_SIZE = 100
 const PROGRESS_LOG_INTERVAL = 500
 
 async function seedWordDefinitions() {
   try {
-    await wordnet.init()
-    console.log("WordNet loaded")
-
     await mongoose.connect(process.env.MONGODB_URI || "mongodb://localhost:27017/mygame")
     console.log("Connected to MongoDB")
 
@@ -37,16 +34,9 @@ async function seedWordDefinitions() {
     let batch: { updateOne: { filter: { _id: any }; update: { $set: { description: string } } } }[] = []
 
     for (const doc of wordsToUpdate) {
-      let definition = ""
-
-      try {
-        const results = await wordnet.lookup(doc.word, true)
-        // Take the first noun definition's gloss
-        const nounDef = results.find((r: any) => r.meta?.synsetType === "noun")
-        definition = (nounDef || results[0])?.glossary || ""
-      } catch {
-        // Word not in WordNet — leave empty
-      }
+      // Not wordnet.lookup: it sees only a word's first sense, often a proper noun
+      // ("gore" → Al Gore). Empty when the word isn't in WordNet.
+      const definition = definitionOf(doc.word)
 
       if (definition) {
         found++
