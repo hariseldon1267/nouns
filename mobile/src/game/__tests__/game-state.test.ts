@@ -427,6 +427,66 @@ describe("turn input", () => {
   })
 })
 
+describe("starting word in the word box", () => {
+  const played = (word: string): GameAction => {
+    const grid = startGrid()
+    grid[1][2] = "S"
+    return { type: "game-state-update", payload: publicGame({ gameGrid: grid, turn: THEM, lastSubmittedWord: word }) }
+  }
+
+  it("game-start shows it to both players", () => {
+    expect(inGame().startingWord).toBe("HOUSE")
+    expect(inGame({ turn: THEM }).startingWord).toBe("HOUSE")
+  })
+
+  it("goes once I start my turn, and a reset or a missed turn doesn't bring it back", () => {
+    const placed = gameReducer(inGame(), { type: "letter-placed", cell: c(1, 2), letter: "s" })
+    expect(placed.startingWord).toBe("")
+
+    // A tap that selects nothing (no letter placed yet) keeps it.
+    expect(gameReducer(inGame(), { type: "cell-tapped", cell: c(2, 0), userId: ME }).startingWord).toBe("HOUSE")
+
+    const reset = gameReducer(midTurn(), { type: "selection-reset" })
+    expect(reset.startingWord).toBe("")
+    const expired = run(
+      reset,
+      { type: "turn-expired", payload: { turn: THEM } },
+      { type: "game-state-update", payload: publicGame({ turn: THEM }) }
+    )
+    expect(expired.startingWord).toBe("")
+  })
+
+  it("stays for the waiting player until a word is played", () => {
+    const waiting = inGame({ turn: THEM })
+    expect(gameReducer(waiting, { type: "cell-tapped", cell: c(2, 0), userId: ME }).startingWord).toBe("HOUSE")
+    // The opponent missed their turn: still no word.
+    expect(gameReducer(waiting, { type: "game-state-update", payload: publicGame() }).startingWord).toBe("HOUSE")
+
+    const afterWord = gameReducer(waiting, played("HOUS"))
+    expect(afterWord.startingWord).toBe("")
+    // A missed turn after it clears the last word; the starting word stays gone.
+    expect(gameReducer(afterWord, { type: "game-state-update", payload: publicGame() }).startingWord).toBe("")
+  })
+
+  it("goes when the board has more letters than the starting word, even with no last word", () => {
+    const grid = startGrid()
+    grid[0][0] = "A"
+    const update: GameAction = { type: "game-state-update", payload: publicGame({ gameGrid: grid, turn: THEM }) }
+    expect(gameReducer(inGame({ turn: THEM }), update).startingWord).toBe("")
+  })
+
+  it("restored: shown only while no word has been played", () => {
+    const ready = { player1: publicPlayer(ME, { isReady: true }), player2: publicPlayer(THEM, { isReady: true }) }
+    const restore = (overrides: Partial<PublicGame>) =>
+      gameReducer(initialGameState, { type: "restored", game: { ...publicGame({ ...ready, ...overrides }), gameId: "g7" }, userId: ME })
+
+    expect(restore({}).startingWord).toBe("HOUSE")
+    const grid = startGrid()
+    grid[1][2] = "S"
+    expect(restore({ gameGrid: grid }).startingWord).toBe("")
+  })
+})
+
 describe("returned-to-lobby", () => {
   it("resets everything to the initial state", () => {
     const ended = run(midTurn(), { type: "game-ended", payload: { gameId: "g1", result: "lose", ratingChange: -16 } })

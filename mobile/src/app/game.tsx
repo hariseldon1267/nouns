@@ -58,6 +58,7 @@ export default function GameScreen() {
     newLetterCell,
     word,
     lastSubmittedWord,
+    startingWord,
     unreadCount,
     chatOpen,
     rematch,
@@ -119,8 +120,9 @@ export default function GameScreen() {
   }, [phase, result, isMyTurn, submitRef, resetRef])
 
   // The word shown in the box: the in-progress selection, or — once cleared —
-  // the last word submitted in the game (visible to both players).
-  const wordToShow = word.length > 0 ? word : lastSubmittedWord
+  // the last word submitted in the game (visible to both players), or at the
+  // start the starting word, so either player can look it up.
+  const wordToShow = word || lastSubmittedWord || startingWord
 
   const lookUpCurrentWord = async () => {
     if (wordToShow.length === 0) return

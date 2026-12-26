@@ -58,6 +58,7 @@ interface GameContextValue {
   newLetterCell: Cell | null
   word: string
   lastSubmittedWord: string
+  startingWord: string
   // chat
   messages: ChatMessage[]
   unreadCount: number
@@ -336,6 +337,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     newLetterCell: state.newLetterCell,
     word,
     lastSubmittedWord: state.lastSubmittedWord,
+    startingWord: state.startingWord,
     messages: state.messages,
     unreadCount: state.unreadCount,
     chatOpen: state.chatOpen,

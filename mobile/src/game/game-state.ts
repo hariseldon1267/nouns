@@ -46,6 +46,10 @@ export interface GameState {
   // Last word submitted in the game (server state), shown in the word box for
   // both players once a turn's selection is cleared.
   lastSubmittedWord: string
+  // The game's starting word, shown in the word box until there's another word
+  // to show: dropped for good once a word is played, or once this player starts
+  // a selection (so clearing it or a missed turn doesn't bring it back).
+  startingWord: string
   messages: ChatMessage[]
   unreadCount: number
   chatOpen: boolean
@@ -73,6 +77,7 @@ export const initialGameState: GameState = {
   selectedCells: [],
   newLetterCell: null,
   lastSubmittedWord: "",
+  startingWord: "",
   messages: [],
   unreadCount: 0,
   chatOpen: false,
@@ -114,6 +119,9 @@ const noTurnInput = { selectedCells: [] as Cell[], newLetterCell: null }
 
 const withCell = (grid: string[][], { row, column }: Cell, value: string): string[][] =>
   grid.map((r, i) => (i === row ? r.map((v, j) => (j === column ? value : v)) : r))
+
+// Only the starting word on the board: no word has been played yet.
+const noWordPlayed = (grid: string[][]) => grid.flat().filter(Boolean).length <= 5
 
 // The server's game, as both game-start and game-state-update show it.
 const boardOf = (game: PublicGame) => ({
@@ -160,6 +168,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         gameId: action.payload.gameId,
         lastNewLetterCell: null,
         lastSubmittedWord: "",
+        startingWord: action.payload.gameData.startingWord,
         highlightCells: [],
         wordDefinitions: {},
         messages: [],
@@ -176,6 +185,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...noTurnInput,
         lastNewLetterCell: game.lastNewLetterCell,
         lastSubmittedWord: game.lastSubmittedWord,
+        startingWord: game.lastSubmittedWord || !noWordPlayed(game.gameGrid) ? "" : state.startingWord,
         wordDefinitions: game.wordDefinitions,
         // The server sends the chat history, which restores it on reconnect.
         messages: game.messages,
@@ -261,6 +271,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         phase: "inGame",
         lastNewLetterCell: game.lastNewLetterCell,
         lastSubmittedWord: game.lastSubmittedWord,
+        startingWord: noWordPlayed(game.gameGrid) ? game.startingWord : "",
         wordDefinitions: game.wordDefinitions,
         messages: game.messages,
         unreadCount: 0,
@@ -279,7 +290,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const move = action.type === "cell-tapped" ? tapCell : dragOverCell
       const selectedCells = move(selectionState, action.cell)
       // An unchanged selection comes back as the same array: skip the render.
-      return selectedCells === state.selectedCells ? state : { ...state, selectedCells }
+      return selectedCells === state.selectedCells ? state : { ...state, selectedCells, startingWord: "" }
     }
 
     case "letter-placed": {
@@ -287,7 +298,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.newLetterCell) return state
       const value = action.letter.toUpperCase().slice(0, 1)
       if (!value) return state
-      return { ...state, grid: withCell(state.grid, action.cell, value), newLetterCell: action.cell }
+      return {
+        ...state,
+        grid: withCell(state.grid, action.cell, value),
+        newLetterCell: action.cell,
+        startingWord: ""
+      }
     }
 
     case "selection-reset": {

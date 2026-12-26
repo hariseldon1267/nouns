@@ -201,6 +201,12 @@ export class GamePage {
     await expect(this.grid).toBeVisible()
   }
 
+  // The starting word: the middle row's letters.
+  async startingWord() {
+    const letters = await Promise.all([0, 1, 2, 3, 4].map((col) => this.cell(2, col).innerText()))
+    return letters.map((l) => l.trim()).join("")
+  }
+
   async expectCell([row, col]: CellRef, letter: string) {
     await expect(this.cell(row, col)).toContainText(letter)
   }

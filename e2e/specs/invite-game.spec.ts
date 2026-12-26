@@ -22,6 +22,13 @@ test.describe("Playing a game by invitation", () => {
       await startGameByInvite(alice, bob)
     })
 
+    await test.step("Both see the starting word in the word box, to look it up", async () => {
+      const startingWord = await alice.game.startingWord()
+      expect(startingWord).toMatch(/^[A-Z]{5}$/)
+      await expect(alice.game.currentWordButton).toHaveText(startingWord)
+      await expect(bob.game.currentWordButton).toHaveText(startingWord)
+    })
+
     await test.step("Load the scripted board where Alice leads 45-42", async () => {
       await loadScriptedBoard(api, alice, bob)
     })
