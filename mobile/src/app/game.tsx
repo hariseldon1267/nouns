@@ -149,33 +149,35 @@ export default function GameScreen() {
 
   const topBar = (
     <View style={[styles.topBar, isWide && { width: boardSize }]}>
-      {result ? (
-        <View style={{ width: 90 }} />
-      ) : (
-        <Pressable testID="quit-game" style={[styles.btn, styles.btnDanger]} onPress={() => setConfirmQuit(true)}>
-          <Text style={styles.btnText}>Quit</Text>
-        </Pressable>
-      )}
+      {/* Equal-width side slots keep the timer centred over the board, whatever
+          the buttons' widths. */}
+      <View style={styles.topBarSide}>
+        {result ? null : (
+          <Pressable testID="quit-game" style={[styles.btn, styles.btnDanger]} onPress={() => setConfirmQuit(true)}>
+            <Text style={styles.btnText}>Quit</Text>
+          </Pressable>
+        )}
+      </View>
       {result ? <View style={{ width: 72 }} /> : <TurnTimer secondsLeft={remainingTime} />}
-      {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
-      {result || isWide ? (
-        <View style={{ width: 90 }} />
-      ) : (
-        <Pressable
-          testID="open-chat"
-          accessibilityRole="button"
-          accessibilityLabel={unreadCount > 0 ? `Chat, ${unreadCount} unread` : "Chat"}
-          style={[styles.btn, styles.btnPrimary, styles.chatBtn]}
-          onPress={openChat}
-        >
-          <Text style={styles.btnText}>Chat</Text>
-          {unreadCount > 0 ? (
-            <View testID="chat-unread" style={styles.unreadBadge}>
-              <Text style={styles.unreadText}>{unreadCount}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      )}
+      <View style={[styles.topBarSide, styles.topBarSideEnd]}>
+        {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
+        {result || isWide ? null : (
+          <Pressable
+            testID="open-chat"
+            accessibilityRole="button"
+            accessibilityLabel={unreadCount > 0 ? `Chat, ${unreadCount} unread` : "Chat"}
+            style={[styles.btn, styles.btnPrimary, styles.chatBtn]}
+            onPress={openChat}
+          >
+            <Text style={styles.btnText}>Chat</Text>
+            {unreadCount > 0 ? (
+              <View testID="chat-unread" style={styles.unreadBadge}>
+                <Text style={styles.unreadText}>{unreadCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        )}
+      </View>
     </View>
   )
 
@@ -343,7 +345,9 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#000" },
   content: { padding: 16, gap: 16 },
-  topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  topBar: { flexDirection: "row", alignItems: "center" },
+  topBarSide: { flex: 1, alignItems: "flex-start" },
+  topBarSideEnd: { alignItems: "flex-end" },
   turnText: { color: "#9ca3af", textAlign: "center", fontSize: 14 },
   wordBar: {
     flexDirection: "row",
