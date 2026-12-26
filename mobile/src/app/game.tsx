@@ -219,7 +219,7 @@ export default function GameScreen() {
           <Text style={styles.btnText}>✕</Text>
         </Pressable>
       ) : (
-        <View style={styles.wordBtnSpacer} />
+        <WordBtnPlaceholder glyph="✕" />
       )}
       <Pressable
         testID="current-word"
@@ -234,7 +234,7 @@ export default function GameScreen() {
           <Text style={styles.btnText}>✓</Text>
         </Pressable>
       ) : (
-        <View style={styles.wordBtnSpacer} />
+        <WordBtnPlaceholder glyph="✓" />
       )}
     </View>
   )
@@ -378,6 +378,15 @@ export default function GameScreen() {
   )
 }
 
+// Same box as a word button, invisible: keeps the word bar the same size on the opponent's turn.
+function WordBtnPlaceholder({ glyph }: { glyph: string }) {
+  return (
+    <View style={[styles.wordBtn, styles.wordBtnHidden]} aria-hidden importantForAccessibility="no-hide-descendants">
+      <Text style={styles.btnText}>{glyph}</Text>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#000" },
   content: { padding: 16, gap: 16 },
@@ -398,7 +407,7 @@ const styles = StyleSheet.create({
     alignSelf: "center"
   },
   wordBtn: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 6 },
-  wordBtnSpacer: { width: 48 },
+  wordBtnHidden: { opacity: 0 },
   currentWordWrap: { flex: 1 },
   currentWord: { color: "#fff", fontSize: 20, fontWeight: "700", textAlign: "center" },
   currentWordTappable: { textDecorationLine: "underline" },
