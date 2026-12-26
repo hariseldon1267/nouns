@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context"
 
 import { apiFetch } from "@/api/client"
+import BoardGlow from "@/game/BoardGlow"
 import ChatPanel from "@/game/ChatPanel"
 import GameBoard from "@/game/GameBoard"
 import PreGameView from "@/game/PreGameView"
@@ -158,7 +159,7 @@ export default function GameScreen() {
           </Pressable>
         )}
       </View>
-      {result ? <View style={{ width: 72 }} /> : <TurnTimer secondsLeft={remainingTime} />}
+      {result ? <View style={{ width: 72 }} /> : <TurnTimer secondsLeft={remainingTime} pulse={isMyTurn} />}
       <View style={[styles.topBarSide, styles.topBarSideEnd]}>
         {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
         {result || isWide ? null : (
@@ -184,18 +185,20 @@ export default function GameScreen() {
   const turnText = <Text testID="turn-indicator" style={styles.turnText}>{isMyTurn ? "Your turn" : "Opponent's turn"}</Text>
 
   const board = (
-    <GameBoard
-      grid={grid}
-      selectedCells={selectedCells}
-      newLetterCell={newLetterCell}
-      lastNewLetterCell={lastNewLetterCell}
-      highlightCells={highlightCells}
-      isMyTurn={isMyTurn}
-      onSelectCell={selectCell}
-      onDragCell={dragSelectCell}
-      onPlaceLetter={placeLetter}
-      size={boardSize}
-    />
+    <BoardGlow active={isMyTurn && !result} secondsLeft={remainingTime}>
+      <GameBoard
+        grid={grid}
+        selectedCells={selectedCells}
+        newLetterCell={newLetterCell}
+        lastNewLetterCell={lastNewLetterCell}
+        highlightCells={highlightCells}
+        isMyTurn={isMyTurn}
+        onSelectCell={selectCell}
+        onDragCell={dragSelectCell}
+        onPlaceLetter={placeLetter}
+        size={boardSize}
+      />
+    </BoardGlow>
   )
 
   const wordBar = (

@@ -13,10 +13,11 @@ import { URGENCY_COLOR, timeLeftFraction, timerUrgency } from "@/game/turn-timer
 const TICK_MS = 1000
 
 // The turn clock: whole seconds (90 … 0), white, then yellow from 30 s, then red
-// from 10 s, when the number also pulses on every tick. A bar under it drains
+// from 10 s, when the number also pulses on every tick on your own turn (on the
+// opponent's turn it only changes colour). A bar under it drains
 // over the turn in the same colour. testID "turn-timer" is on the wrapper, so
 // e2e reads the number and the visual tests mask the bar along with it.
-export default function TurnTimer({ secondsLeft }: { secondsLeft: number }) {
+export default function TurnTimer({ secondsLeft, pulse }: { secondsLeft: number; pulse: boolean }) {
   const urgency = timerUrgency(secondsLeft)
   const color = URGENCY_COLOR[urgency]
 
@@ -26,10 +27,10 @@ export default function TurnTimer({ secondsLeft }: { secondsLeft: number }) {
   useEffect(() => {
     // Linear over one tick, so the bar moves smoothly between the numbers.
     fraction.value = withTiming(timeLeftFraction(secondsLeft), { duration: TICK_MS, easing: Easing.linear })
-    if (secondsLeft > 0 && timerUrgency(secondsLeft) === "critical") {
+    if (pulse && secondsLeft > 0 && timerUrgency(secondsLeft) === "critical") {
       scale.value = withSequence(withTiming(1.3, { duration: 120 }), withTiming(1, { duration: 280 }))
     }
-  }, [secondsLeft, fraction, scale])
+  }, [secondsLeft, pulse, fraction, scale])
 
   const numberStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
   const barStyle = useAnimatedStyle(() => ({ width: `${fraction.value * 100}%` }))

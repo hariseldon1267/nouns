@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals"
 
-import { CRITICAL_AT, TURN_SECONDS, WARNING_AT, timeLeftFraction, timerUrgency } from "@/game/turn-timer"
+import { CRITICAL_AT, TURN_SECONDS, WARNING_AT, boardGlowStrength, timeLeftFraction, timerUrgency } from "@/game/turn-timer"
 
 describe("timerUrgency", () => {
   it.each([
@@ -26,5 +26,19 @@ describe("timeLeftFraction", () => {
   it("stays between 0 and 1", () => {
     expect(timeLeftFraction(TURN_SECONDS + 5)).toBe(1)
     expect(timeLeftFraction(-1)).toBe(0)
+  })
+})
+
+describe("boardGlowStrength", () => {
+  it("is off until the clock turns red", () => {
+    expect(boardGlowStrength(TURN_SECONDS)).toBe(0)
+    expect(boardGlowStrength(CRITICAL_AT + 1)).toBe(0)
+  })
+
+  it("starts at half strength and grows to full at the last second", () => {
+    expect(boardGlowStrength(CRITICAL_AT)).toBe(0.5)
+    expect(boardGlowStrength(5)).toBeGreaterThan(boardGlowStrength(6))
+    expect(boardGlowStrength(1)).toBe(1)
+    expect(boardGlowStrength(0)).toBe(1)
   })
 })
