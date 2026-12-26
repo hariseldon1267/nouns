@@ -234,6 +234,11 @@ Rules of thumb:
   scores from `support/board.ts`.
 - **Step titles are literal strings** (no template literals): the description
   generator reads them.
+- **Regenerate the description with every spec change.** Adding, renaming or
+  removing a test or a `test.step` changes `parsed_e2e_description.md`: run
+  `npm run test:e2e:desc` and commit the file in the same commit. CI's e2e job
+  runs `npm run test:e2e:desc:check` first and fails on a stale file before a
+  single test runs.
 - Selectors are `testID`s on the React Native components (rendered as
   `data-testid`); keep them in `pages/*.ts`, not in specs.
 
@@ -389,7 +394,8 @@ assertions. CI runs it before the tests.
 
 `npm run test:e2e:desc` regenerates `parsed_e2e_description.md` from the specs —
 a human-readable summary of what each test covers. Re-run it after changing the
-specs; treat the `.md` as a build artifact, not a hand-edited doc.
+specs and commit it with them (`npm run test:e2e:desc:check` is the CI check, and it fails on a
+stale file); treat the `.md` as a build artifact, not a hand-edited doc.
 
 ## Conventions
 
