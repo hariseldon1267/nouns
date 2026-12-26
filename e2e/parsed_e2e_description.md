@@ -130,6 +130,13 @@ Spec: e2e/specs/chat.spec.ts:
       5. Sending clears the message box
       6. Bob quits; both still see the conversation, but can't write any more
 
+    Test: Emoji from the picker go in at the cursor and reach the opponent
+      1. Alice and Bob start a game and open the chat
+      2. Alice types, then adds emoji from the picker
+      3. Putting the cursor at the start inserts the emoji there
+      4. Sending delivers the emoji and closes the picker
+      5. Bob replies with an emoji only
+
 Spec: e2e/specs/country.spec.ts:
 
   Describe: Countries and passports
@@ -192,14 +199,15 @@ Spec: e2e/specs/invite-game.spec.ts:
     Test: Invite, accept and play a full game
       1. Both players open the lobby and see each other
       2. Alice invites Bob, Bob accepts, both ready up
-      3. Load the scripted board where Alice leads 45-42
-      4. Alice plays CAT and both players see it
-      5. Bob builds DOG and checks its definition before submitting
-      6. Bob submits DOG, which fills the board
-      7. Alice opens the definition of Bob's submitted word
-      8. Game ends: Alice wins, Bob loses, ratings move by Elo
-      9. Back in the lobby, both players' stats reflect the result
-      10. Both players can invite each other again
+      3. Both see the starting word in the word box, to look it up
+      4. Load the scripted board where Alice leads 45-42
+      5. Alice plays CAT and both players see it
+      6. Bob builds DOG and checks its definition before submitting
+      7. Bob submits DOG, which fills the board
+      8. Alice opens the definition of Bob's submitted word
+      9. Game ends: Alice wins, Bob loses, ratings move by Elo
+      10. Back in the lobby, both players' stats reflect the result
+      11. Both players can invite each other again
 
 Spec: e2e/specs/keyboard.spec.ts:
 
