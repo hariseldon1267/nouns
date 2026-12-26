@@ -206,11 +206,10 @@ export class GamePage {
     await expect(this.turnIndicator).toHaveText(whose === "mine" ? "Your turn" : "Opponent's turn")
   }
 
-  // Seconds left on the turn clock, as shown ("1:25" → 85).
+  // Seconds left on the turn clock, as shown ("85").
   async secondsLeft(): Promise<number> {
-    await expect(this.timer).toHaveText(/^\d:\d\d$/)
-    const [minutes, seconds] = ((await this.timer.textContent()) ?? "").split(":").map(Number)
-    return minutes * 60 + seconds
+    await expect(this.timer).toHaveText(/^\d{1,2}$/)
+    return Number(await this.timer.textContent())
   }
 
   // Waits until the turn clock is down to `seconds` or less (`timeout`: how
@@ -221,10 +220,10 @@ export class GamePage {
       .toBeLessThanOrEqual(seconds)
   }
 
-  // The turn clock shows m:ss and is counting down (its text changes within a
-  // couple of ticks).
+  // The turn clock shows whole seconds and is counting down (its text changes
+  // within a couple of ticks).
   async expectTimerRunning() {
-    await expect(this.timer).toHaveText(/^\d:\d\d$/)
+    await expect(this.timer).toHaveText(/^\d{1,2}$/)
     const shown = await this.timer.textContent()
     await expect(this.timer).not.toHaveText(shown ?? "")
   }

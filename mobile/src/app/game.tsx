@@ -18,16 +18,11 @@ import ChatPanel from "@/game/ChatPanel"
 import GameBoard from "@/game/GameBoard"
 import PreGameView from "@/game/PreGameView"
 import SubmittedWords from "@/game/SubmittedWords"
+import TurnTimer from "@/game/TurnTimer"
 import { useGame } from "@/game/game-context"
 import { useLayout, WIDE_MAX_WIDTH } from "@/hooks/use-layout"
 
 const SIDEBAR_WIDTH = 380
-
-const formatTime = (seconds: number) => {
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${m}:${s < 10 ? "0" : ""}${s}`
-}
 
 // The gameplay route. Renders the pre-game ready screen or the live board based on
 // the shared game phase; navigates back to the lobby when the game is left or the
@@ -161,9 +156,7 @@ export default function GameScreen() {
           <Text style={styles.btnText}>Quit</Text>
         </Pressable>
       )}
-      <Text testID="turn-timer" style={styles.timer}>
-        {result ? "" : formatTime(remainingTime)}
-      </Text>
+      {result ? <View style={{ width: 72 }} /> : <TurnTimer secondsLeft={remainingTime} />}
       {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
       {result || isWide ? (
         <View style={{ width: 90 }} />
@@ -351,7 +344,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#000" },
   content: { padding: 16, gap: 16 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  timer: { color: "#fff", fontSize: 24, fontWeight: "700" },
   turnText: { color: "#9ca3af", textAlign: "center", fontSize: 14 },
   wordBar: {
     flexDirection: "row",
