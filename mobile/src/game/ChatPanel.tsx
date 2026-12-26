@@ -6,10 +6,13 @@ import { useGame } from "@/game/game-context"
 
 // In-game chat: message list + composer. Rendered inside a bottom-sheet modal on
 // phones and inline in the sidebar on wide screens (game.tsx decides). `onClose`
-// shows the ✕ header button — omitted when the panel is always visible.
+// shows the ✕ header button — omitted when the panel is always visible. Once the
+// game is over the messages stay readable but the composer is gone: the server
+// has no game left to send them to.
 export default function ChatPanel({ onClose }: { onClose?: () => void }) {
   const { currentUserId } = useAuth()
-  const { messages, sendChat } = useGame()
+  const { messages, sendChat, result } = useGame()
+  const closed = result !== null
   const [input, setInput] = useState("")
   const scrollRef = useRef<ScrollViewInstance>(null)
 
@@ -24,7 +27,7 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
   }
 
   return (
-    <View style={styles.panel}>
+    <View testID="chat-panel" style={styles.panel}>
       <View style={styles.header}>
         <Text style={styles.title}>Chat</Text>
         {onClose ? (
@@ -54,21 +57,27 @@ export default function ChatPanel({ onClose }: { onClose?: () => void }) {
           })
         )}
       </ScrollView>
-      <View style={styles.inputRow}>
-        <TextInput
-          testID="chat-input"
-          style={styles.input}
-          value={input}
-          onChangeText={setInput}
-          placeholder="Type a message…"
-          placeholderTextColor="#9ca3af"
-          returnKeyType="send"
-          onSubmitEditing={onSend}
-        />
-        <Pressable testID="chat-send" style={styles.sendBtn} onPress={onSend}>
-          <Text style={styles.sendText}>Send</Text>
-        </Pressable>
-      </View>
+      {closed ? (
+        <Text testID="chat-closed" style={styles.closedNote}>
+          Game over: chat is closed
+        </Text>
+      ) : (
+        <View style={styles.inputRow}>
+          <TextInput
+            testID="chat-input"
+            style={styles.input}
+            value={input}
+            onChangeText={setInput}
+            placeholder="Type a message…"
+            placeholderTextColor="#9ca3af"
+            returnKeyType="send"
+            onSubmitEditing={onSend}
+          />
+          <Pressable testID="chat-send" style={styles.sendBtn} onPress={onSend}>
+            <Text style={styles.sendText}>Send</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   )
 }
@@ -108,5 +117,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10
   },
   sendBtn: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 8, backgroundColor: "#2563eb" },
-  sendText: { color: "#fff", fontWeight: "700" }
+  sendText: { color: "#fff", fontWeight: "700" },
+  closedNote: { color: "#9ca3af", textAlign: "center", paddingTop: 12, fontSize: 13 }
 })

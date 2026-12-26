@@ -3,6 +3,7 @@ import { expect, test } from "../support/test"
 
 // In-game chat. On wide screens it sits beside the board; on phones it's a modal
 // opened from the "Chat" button (the unread badge is covered in phone.spec.ts).
+// After the game the conversation stays readable until the lobby, but closed.
 test.describe("In-game chat", () => {
   test("Messages reach the opponent, in order, under the sender's name", { tag: "@phone" }, async ({ players }) => {
     const alice = await players.create("alice")
@@ -36,6 +37,18 @@ test.describe("In-game chat", () => {
 
     await test.step("Sending clears the message box", async () => {
       await expect(bob.game.chatInput).toHaveValue("")
+    })
+
+    await test.step("Bob quits; both still see the conversation, but can't write any more", async () => {
+      await bob.game.hideChat()
+      await bob.game.quit()
+      await alice.end.expectResult("win")
+      for (const player of [alice, bob]) {
+        await player.game.openChat()
+        await expect(player.game.chatMessages).toHaveCount(2)
+        await expect(player.game.chatMessages.nth(1)).toContainText("you too")
+        await player.game.expectChatClosed()
+      }
     })
   })
 })

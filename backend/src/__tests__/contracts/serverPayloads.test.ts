@@ -5,7 +5,7 @@
  * The app types its socket handlers and REST reads with the schemas in
  * src/contracts/payloads.ts. These tests drive the real WebSocketManager
  * handlers through a whole game (lobby, pre-game, reconnect, moves, chat, a
- * missed turn, both ways a game can end) and check every payload the server
+ * missed turn, both ways a game can end, a rematch offer) and check every payload the server
  * emits against its schema.
  *
  * WHY THESE TESTS MATTER:
@@ -34,6 +34,7 @@ import {
   PublicGameSchema,
   PublicOnlineUserSchema,
   PublicPlayerSchema,
+  RematchPayloadSchema,
   SubmitWordFailurePayloadSchema,
   TimerStartPayloadSchema,
   TurnExpiredPayloadSchema
@@ -69,7 +70,9 @@ const SCHEMAS: Record<string, ZodType | null> = {
   'turn-expired': TurnExpiredPayloadSchema,
   'submit-word-failure': SubmitWordFailurePayloadSchema,
   'receive-chat-message': ChatMessageSchema,
-  'game-ended': GameEndedPayloadSchema
+  'game-ended': GameEndedPayloadSchema,
+  'rematch-offered': RematchPayloadSchema,
+  'rematch-unavailable': RematchPayloadSchema
 };
 
 // Users as the database returns them: with an email, which must never be sent.
@@ -253,6 +256,19 @@ describe('Server → client contract', () => {
     const ended = sent('game-ended').map((e) => e.data as any);
     expect(ended.map((e) => e.result).sort()).toEqual(['lose', 'win']);
     expect(ended.every((e) => typeof e.reason === 'string')).toBe(true);
+  });
+
+  it('rematch-offered, then rematch-unavailable when the opponent leaves', async () => {
+    const gameId = await startGame();
+    await (wsManager as any).handleQuitGame(socketOf(BOB._id), { gameId, playerId: BOB._id });
+
+    await (wsManager as any).rematchManager.handleOffer(socketOf(ALICE._id), { gameId });
+    (wsManager as any).rematchManager.handleLeave(socketOf(BOB._id), { gameId });
+
+    expect(sent('rematch-offered')).toEqual([{ to: `socket-${BOB._id}`, event: 'rematch-offered', data: { gameId } }]);
+    expect(sent('rematch-unavailable')).toEqual([
+      { to: `socket-${ALICE._id}`, event: 'rematch-unavailable', data: { gameId } }
+    ]);
   });
 
   it('game-ended without a reason when the board fills up', async () => {

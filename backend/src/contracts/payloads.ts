@@ -161,6 +161,14 @@ export const GameEndedPayloadSchema = z.strictObject({
 })
 export type GameEndedPayload = z.infer<typeof GameEndedPayloadSchema>
 
+// `rematch-offered` (the opponent asked for a rematch of this finished game)
+// and `rematch-unavailable` (no rematch: the opponent left for the lobby, went
+// offline or started another game). Matched by `gameId` to the result on screen.
+export const RematchPayloadSchema = z.strictObject({
+  gameId: z.string()
+})
+export type RematchPayload = z.infer<typeof RematchPayloadSchema>
+
 // ---- REST ----
 
 // `GET /api/getCurrentGameState` (200)

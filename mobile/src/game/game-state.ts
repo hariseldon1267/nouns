@@ -19,6 +19,9 @@ import type {
 
 export type GamePhase = "idle" | "preGame" | "inGame"
 export type GameResult = GameEndedPayload["result"]
+// After the game: none yet, I offered, the opponent offered, or it's off (the
+// opponent left, or the server refused).
+export type RematchState = "none" | "sent" | "received" | "unavailable"
 
 export interface GameState {
   phase: GamePhase
@@ -46,6 +49,7 @@ export interface GameState {
   messages: ChatMessage[]
   unreadCount: number
   chatOpen: boolean
+  rematch: RematchState
 }
 
 export const emptyGrid = (): string[][] => Array.from({ length: 5 }, () => Array(5).fill(""))
@@ -71,7 +75,8 @@ export const initialGameState: GameState = {
   lastSubmittedWord: "",
   messages: [],
   unreadCount: 0,
-  chatOpen: false
+  chatOpen: false,
+  rematch: "none"
 }
 
 export type GameAction =
@@ -85,6 +90,8 @@ export type GameAction =
   | { type: "submit-word-failure"; message: string }
   | { type: "game-ended"; payload: GameEndedPayload }
   | { type: "chat-received"; message: ChatMessage }
+  | { type: "rematch-offered"; gameId: string }
+  | { type: "rematch-unavailable"; gameId: string }
   // The game the server has for this user, fetched on (re)connect. The user id
   // tells which player is the opponent.
   | { type: "restored"; game: CurrentGameStateResponse["game"]; userId: string }
@@ -99,6 +106,7 @@ export type GameAction =
   | { type: "returned-to-lobby" }
   | { type: "chat-opened" }
   | { type: "chat-closed" }
+  | { type: "rematch-sent" }
   | { type: "highlight-expired" }
   | { type: "word-error-expired" }
 
@@ -131,7 +139,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         result: null,
         endReason: null,
         ratingChange: 0,
-        grid: emptyGrid()
+        grid: emptyGrid(),
+        rematch: "none"
       }
     }
 
@@ -155,7 +164,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         wordDefinitions: {},
         messages: [],
         unreadCount: 0,
-        chatOpen: false
+        chatOpen: false,
+        rematch: "none"
       }
 
     case "game-state-update": {
@@ -183,18 +193,34 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case "game-ended": {
       // The server sends a result again after a reconnect, in case it was
       // missed; only the game on screen takes it (not one already left).
+      // The chat stays readable (closed to new messages) until the lobby; the
+      // phone's chat sheet closes so the result shows.
       const p = action.payload
       if (p.gameId !== state.gameId) return state
+      if (state.result !== null) return state
       return {
         ...state,
         result: p.result,
         endReason: p.reason ?? null,
         ratingChange: p.ratingChange,
-        messages: [],
         unreadCount: 0,
         chatOpen: false
       }
     }
+
+    // Rematch events only count for the finished game on screen.
+    case "rematch-offered":
+      if (action.gameId !== state.gameId || state.result === null) return state
+      if (state.rematch === "received" || state.rematch === "unavailable") return state
+      return { ...state, rematch: "received" }
+
+    case "rematch-unavailable":
+      if (action.gameId !== state.gameId || state.result === null) return state
+      return state.rematch === "unavailable" ? state : { ...state, rematch: "unavailable" }
+
+    case "rematch-sent":
+      if (state.result === null || state.rematch === "sent" || state.rematch === "unavailable") return state
+      return { ...state, rematch: "sent" }
 
     case "chat-received":
       return {

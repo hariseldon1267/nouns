@@ -3,7 +3,7 @@ import { useLatest } from "@/hooks/use-latest"
 
 import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
-import { gameReducer, initialGameState, type GamePhase, type GameResult } from "@/game/game-state"
+import { gameReducer, initialGameState, type GamePhase, type GameResult, type RematchState } from "@/game/game-state"
 import type { GamePlayer } from "@/game/players"
 import { validateSelection, wordOf } from "@/game/selection"
 import { useSocket } from "@/net/socket-context"
@@ -16,6 +16,7 @@ import type {
   PreGamePayload,
   PublicGame,
   RatingChanges,
+  RematchPayload,
   TimerStartPayload,
   TurnExpiredPayload
 } from "@contracts/payloads"
@@ -29,7 +30,7 @@ import type {
 
 // Payload shapes come from the backend's contract (backend/src/contracts/), so a
 // field the server stops sending fails lint here instead of reading undefined.
-export type { Cell, ChatMessage, GamePhase, GamePlayer, GameResult }
+export type { Cell, ChatMessage, GamePhase, GamePlayer, GameResult, RematchState }
 
 const HIGHLIGHT_MS = 2000
 const WORD_ERROR_MS = 3000
@@ -61,6 +62,7 @@ interface GameContextValue {
   messages: ChatMessage[]
   unreadCount: number
   chatOpen: boolean
+  rematch: RematchState
   // actions
   ready: () => void
   backToLobby: () => void
@@ -74,6 +76,7 @@ interface GameContextValue {
   sendChat: (message: string) => void
   openChat: () => void
   closeChat: () => void
+  offerRematch: () => void
 }
 
 const GameContext = createContext<GameContextValue | null>(null)
@@ -155,6 +158,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const onSubmitWordFailure = (message: string) => showWordError(message, "submit-word-failure")
     const onGameEnded = (payload: GameEndedPayload) => dispatch({ type: "game-ended", payload })
     const onReceiveChatMessage = (message: ChatMessage) => dispatch({ type: "chat-received", message })
+    const onRematchOffered = ({ gameId }: RematchPayload) => dispatch({ type: "rematch-offered", gameId })
+    const onRematchUnavailable = ({ gameId }: RematchPayload) => dispatch({ type: "rematch-unavailable", gameId })
 
     socket.on("pre-game", onPreGame)
     socket.on("opponent-ready", onOpponentReady)
@@ -166,6 +171,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     socket.on("submit-word-failure", onSubmitWordFailure)
     socket.on("game-ended", onGameEnded)
     socket.on("receive-chat-message", onReceiveChatMessage)
+    socket.on("rematch-offered", onRematchOffered)
+    socket.on("rematch-unavailable", onRematchUnavailable)
 
     return () => {
       socket.off("pre-game", onPreGame)
@@ -178,6 +185,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       socket.off("submit-word-failure", onSubmitWordFailure)
       socket.off("game-ended", onGameEnded)
       socket.off("receive-chat-message", onReceiveChatMessage)
+      socket.off("rematch-offered", onRematchOffered)
+      socket.off("rematch-unavailable", onRematchUnavailable)
     }
   }, [socket, startTimer, showWordError])
 
@@ -290,10 +299,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const openChat = useCallback(() => dispatch({ type: "chat-opened" }), [])
   const closeChat = useCallback(() => dispatch({ type: "chat-closed" }), [])
 
+  // Asks for a rematch, or accepts the opponent's: the same event either way.
+  // Once both have, the server sends `pre-game`.
+  const offerRematch = useCallback(() => {
+    if (!socket || !gameId || result === null) return
+    socket.emit("offer-rematch", { gameId })
+    dispatch({ type: "rematch-sent" })
+  }, [socket, gameId, result])
+
   const returnToLobby = useCallback(() => {
+    // Leaving the result screen takes back any rematch (the opponent is told).
+    if (socket && gameId && result !== null) socket.emit("leave-finished-game", { gameId })
     dispatch({ type: "returned-to-lobby" })
     refreshUserData()
-  }, [refreshUserData])
+  }, [socket, gameId, result, refreshUserData])
 
   const value: GameContextValue = {
     phase: state.phase,
@@ -320,6 +339,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     messages: state.messages,
     unreadCount: state.unreadCount,
     chatOpen: state.chatOpen,
+    rematch: state.rematch,
     ready,
     backToLobby,
     selectCell,
@@ -331,7 +351,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     returnToLobby,
     sendChat,
     openChat,
-    closeChat
+    closeChat,
+    offerRematch
   }
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

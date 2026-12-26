@@ -75,6 +75,16 @@ export class GamePage {
     return this.page.getByTestId("chat-unread")
   }
 
+  // The chat itself (messages + composer), wherever it is shown.
+  get chatPanel() {
+    return this.page.getByTestId("chat-panel")
+  }
+
+  // Shown in place of the composer once the game is over.
+  get chatClosedNote() {
+    return this.page.getByTestId("chat-closed")
+  }
+
   get closeChatButton() {
     return this.page.getByTestId("close-chat")
   }
@@ -140,14 +150,20 @@ export class GamePage {
   // Shows the chat: opens the modal on phones; a no-op on wide screens, where
   // it's always shown.
   async openChat() {
-    if (isPhoneLayout(this.page) && !(await this.chatInput.isVisible())) await this.openChatButton.click()
-    await expect(this.chatInput).toBeVisible()
+    if (isPhoneLayout(this.page) && !(await this.chatPanel.isVisible())) await this.openChatButton.click()
+    await expect(this.chatPanel).toBeVisible()
   }
 
   // Phones only: back from the chat modal to the board.
   async closeChat() {
     await this.closeChatButton.click()
-    await expect(this.chatInput).toBeHidden()
+    await expect(this.chatPanel).toBeHidden()
+  }
+
+  // Back to the board if the chat covers it (an open modal on phones); a no-op
+  // on wide screens.
+  async hideChat() {
+    if (isPhoneLayout(this.page) && (await this.chatPanel.isVisible())) await this.closeChat()
   }
 
   // Sends a message, opening the chat first if needed.
@@ -196,6 +212,12 @@ export class GamePage {
 
   async expectEmptyCell([row, col]: CellRef) {
     await expect(this.cell(row, col)).toHaveValue("")
+  }
+
+  // After the game: the conversation is still there, but nothing can be sent.
+  async expectChatClosed() {
+    await expect(this.chatClosedNote).toHaveText("Game over: chat is closed")
+    await expect(this.chatInput).toBeHidden()
   }
 
   async expectError(message: string) {

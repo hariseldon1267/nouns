@@ -149,7 +149,8 @@ e2e/
 │   ├── reconnect.spec.ts      # reloading mid-game / in pre-game / with a sent invite
 │   ├── country.spec.ts        # country detection, flags, passports
 │   ├── lobby.spec.ts          # presence / logout, cancelling invites and pre-game
-│   ├── chat.spec.ts           # in-game chat (both layouts)
+│   ├── chat.spec.ts           # in-game chat (both layouts), read-only after the game
+│   ├── rematch.spec.ts        # rematch from the result screen; leaving withdraws it
 │   ├── privacy.spec.ts        # no other player's email in any socket frame / API response
 │   ├── keyboard.spec.ts       # Enter submits, Escape clears
 │   ├── admin.spec.ts          # admin access control

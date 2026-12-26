@@ -93,7 +93,7 @@ mobile/
 - **Saved to MongoDB**: running games (`Game`, `backend/src/GameStore.ts`) and guests (`Guest`, `GuestManager`). Both are write-through caches: handlers read memory and every change is saved (game: created, ready, each move, turn expiry, chat; one write per event, queued per game so writes can't overtake each other).
 - **Loaded lazily, never at start-up**: a game missing from memory is loaded in the socket handshake (by player id, before the connection is accepted, so `user-connected` stays synchronous), in `GET /api/getCurrentGameState`, and in each game handler before "game not found". A game held in memory is used without any `await` (`gameOfPlayer` returns it synchronously), so events are handled in the order they arrive. Turns that ran out while no instance held the game are applied on load (`resumeGame`), so a deploy can't freeze a game or skip a forfeit. `user-connected` sends a player in a running game the current board and the time left.
 - **Cleanup**: a game's document is deleted the moment it ends (full board, quit, forfeit, cancelled pre-game); the TTL index on `expiresAt` (a day ahead on every save) catches the ones nobody finished. No game history is kept.
-- **In memory on purpose** (short-lived; players re-invite or re-queue after a restart): online users (rebuilt as sockets reconnect), invites, the matchmaking queue, disconnect grace timers. Don't "fix" this by saving them. The app clears its invite and search state on every (re)connect and takes back what the server re-sends.
+- **In memory on purpose** (short-lived; players re-invite or re-queue after a restart): online users (rebuilt as sockets reconnect), invites, rematch offers, the matchmaking queue, disconnect grace timers. Don't "fix" this by saving them. The app clears its invite and search state on every (re)connect and takes back what the server re-sends.
 - **Shutdown**: on SIGTERM (Render: sent ~60 s after the new instance takes the traffic, SIGKILL 30 s later) or SIGINT, `WebSocketManager.shutdown` stops new connections, stops the timers, waits for queued writes, saves and releases every game (nothing ends), then closes the sockets without a disconnect packet, so clients reconnect by themselves (to the new instance). Then MongoDB closes; a 10 s limit (`shutdown.ts`) forces the exit.
 - **Known gap**: during Render's overlap minute a player who reloads lands on the new instance and loads the game while the opponent is still on the old one, so both instances act on it until the old one shuts down. Running several instances is not a goal; it would need the game to live in one place only (or a lock). Also: an event for a player whose socket hasn't re-registered yet (Socket.io sends the events it buffered while disconnected *before* the app's `user-connected`) reaches nobody. Board updates are covered by the resend on `user-connected`.
 - **Reconnects and results**: a move made while the socket was down counts (`submit-word` checks the turn by the token's player, not the socket id). Each player's last `game-ended` is kept in memory for 10 minutes (`sendGameEnded`, `RESULT_KEPT_MS`) and sent once more on `user-connected` to a player not in a game, so a result sent while they were reconnecting isn't lost; it's dropped when they start a new game. `game-ended` carries the `gameId`, and the app takes it only for the game on its screen, so a duplicate is harmless.
@@ -107,6 +107,9 @@ mobile/
 - `submit-word` - Submit word during gameplay
 - `cancel-pre-game` - Cancel game before it starts
 - `quit-game` - Quit active game
+- `send-chat-message` - Chat during the game (after it ends the chat is read-only: the app shows the messages until the lobby, the server has no game to send them to)
+- `offer-rematch` - From the result screen: ask for, or accept, a rematch of `gameId` (`backend/src/RematchManager.ts`, in memory). Once both players have, `createPreGame` runs with the last game's player 2 moving first
+- `leave-finished-game` - Left the result screen for the lobby: withdraws the rematch (also on logout, the disconnect timeout, or a new game)
 - `user-logout` - Clean disconnect on logout
 - Each event acts as the token-verified user (`socket.data.userId`); ids in the payload are never trusted (see Authentication)
 
@@ -124,6 +127,8 @@ mobile/
 - `turn-expired` - Turn timeout, switch to other player
 - `game-ended` - Final game result (win/lose/draw), with the `gameId`; sent again on `user-connected` if the player may have missed it
 - `game-quit` - Opponent quit, return to lobby
+- `rematch-offered` - The opponent asked for a rematch of `gameId` (sent again on `user-connected`)
+- `rematch-unavailable` - No rematch of `gameId`: the opponent left, went offline or started another game
 - `submit-word-failure` - Word validation error with reason
 - `accept-invite-failure` - Error processing invite acceptance
 

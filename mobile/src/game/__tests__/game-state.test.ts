@@ -199,11 +199,14 @@ describe("word errors", () => {
 describe("game-ended", () => {
   it("is ignored for a game that isn't on screen", () => {
     const state = midTurn()
-    const next = gameReducer(state, { type: "game-ended", payload: { gameId: "old", result: "lose", ratingChange: -16 } })
+    const next = gameReducer(state, {
+      type: "game-ended",
+      payload: { gameId: "old", result: "lose", ratingChange: -16 }
+    })
     expect(next).toBe(state)
   })
 
-  it("shows the result and closes and empties the chat", () => {
+  it("shows the result and keeps the chat's messages, closing the phone's chat sheet", () => {
     const state = run(
       midTurn(),
       { type: "chat-received", message: chat("gg") },
@@ -213,13 +216,29 @@ describe("game-ended", () => {
     expect(state.result).toBe("win")
     expect(state.endReason).toBe("Opponent quit")
     expect(state.ratingChange).toBe(16)
-    expect(state.messages).toEqual([])
+    expect(state.messages.map((m) => m.message)).toEqual(["gg"])
     expect(state.unreadCount).toBe(0)
     expect(state.chatOpen).toBe(false)
   })
 
+  it("a second copy of the result (resent after a reconnect) changes nothing", () => {
+    const ended = gameReducer(inGame(), {
+      type: "game-ended",
+      payload: { gameId: "g1", result: "win", ratingChange: 16 }
+    })
+    const offered = gameReducer(ended, { type: "rematch-offered", gameId: "g1" })
+    const again = gameReducer(offered, {
+      type: "game-ended",
+      payload: { gameId: "g1", result: "win", ratingChange: 16 }
+    })
+    expect(again).toBe(offered)
+  })
+
   it("has no reason unless it was a forfeit", () => {
-    const state = gameReducer(inGame(), { type: "game-ended", payload: { gameId: "g1", result: "draw", ratingChange: 0 } })
+    const state = gameReducer(inGame(), {
+      type: "game-ended",
+      payload: { gameId: "g1", result: "draw", ratingChange: 0 }
+    })
     expect(state.result).toBe("draw")
     expect(state.endReason).toBeNull()
   })
@@ -227,7 +246,11 @@ describe("game-ended", () => {
 
 describe("chat", () => {
   it("counts unread messages only while the chat is closed", () => {
-    const closed = run(inGame(), { type: "chat-received", message: chat("a") }, { type: "chat-received", message: chat("b") })
+    const closed = run(
+      inGame(),
+      { type: "chat-received", message: chat("a") },
+      { type: "chat-received", message: chat("b") }
+    )
     expect(closed.messages.map((m) => m.message)).toEqual(["a", "b"])
     expect(closed.unreadCount).toBe(2)
 
@@ -246,6 +269,55 @@ describe("chat", () => {
     const closed = gameReducer(open, { type: "chat-closed" })
     expect(closed.chatOpen).toBe(false)
     expect(gameReducer(closed, { type: "chat-closed" })).toBe(closed)
+  })
+})
+
+describe("rematch", () => {
+  const ended = () =>
+    gameReducer(inGame(), { type: "game-ended", payload: { gameId: "g1", result: "lose", ratingChange: -16 } })
+
+  it("starts with none, and pressing Rematch marks it sent", () => {
+    expect(ended().rematch).toBe("none")
+    const sent = gameReducer(ended(), { type: "rematch-sent" })
+    expect(sent.rematch).toBe("sent")
+    expect(gameReducer(sent, { type: "rematch-sent" })).toBe(sent)
+  })
+
+  it("the opponent's offer shows as received", () => {
+    expect(gameReducer(ended(), { type: "rematch-offered", gameId: "g1" }).rematch).toBe("received")
+  })
+
+  it("once the opponent leaves it's unavailable, and stays so", () => {
+    const off = run(ended(), { type: "rematch-sent" }, { type: "rematch-unavailable", gameId: "g1" })
+    expect(off.rematch).toBe("unavailable")
+    expect(gameReducer(off, { type: "rematch-sent" })).toBe(off)
+    expect(gameReducer(off, { type: "rematch-offered", gameId: "g1" })).toBe(off)
+  })
+
+  it("ignores events for another game, and everything before the game ends", () => {
+    const state = ended()
+    expect(gameReducer(state, { type: "rematch-offered", gameId: "old" })).toBe(state)
+    expect(gameReducer(state, { type: "rematch-unavailable", gameId: "old" })).toBe(state)
+    const playing = inGame()
+    expect(gameReducer(playing, { type: "rematch-offered", gameId: "g1" })).toBe(playing)
+    expect(gameReducer(playing, { type: "rematch-sent" })).toBe(playing)
+  })
+
+  it("the rematch's pre-game and game-start reset it, and the new game's chat starts empty", () => {
+    const withChat = run(
+      inGame(),
+      { type: "chat-received", message: chat("gg") },
+      { type: "game-ended", payload: { gameId: "g1", result: "lose", ratingChange: -16 } },
+      { type: "rematch-sent" }
+    )
+    const preGame = gameReducer(withChat, { type: "pre-game", payload: { ...preGamePayload(), gameId: "g2" } })
+    expect(preGame.rematch).toBe("none")
+    const started = gameReducer(preGame, {
+      type: "game-start",
+      payload: { gameId: "g2", gameData: publicGame() }
+    })
+    expect(started.messages).toEqual([])
+    expect(started.rematch).toBe("none")
   })
 })
 

@@ -20,10 +20,18 @@ import GameBoard from "@/game/GameBoard"
 import PreGameView from "@/game/PreGameView"
 import SubmittedWords from "@/game/SubmittedWords"
 import TurnTimer from "@/game/TurnTimer"
-import { useGame } from "@/game/game-context"
+import { useGame, type RematchState } from "@/game/game-context"
 import { useLayout, WIDE_MAX_WIDTH } from "@/hooks/use-layout"
 
 const SIDEBAR_WIDTH = 380
+
+// What the result banner says about a rematch.
+const REMATCH_STATUS: Record<RematchState, string | null> = {
+  none: null,
+  sent: "Rematch offered, waiting for your opponent",
+  received: "Your opponent wants a rematch",
+  unavailable: "Your opponent left: no rematch"
+}
 
 // The gameplay route. Renders the pre-game ready screen or the live board based on
 // the shared game phase; navigates back to the lobby when the game is left or the
@@ -52,6 +60,7 @@ export default function GameScreen() {
     lastSubmittedWord,
     unreadCount,
     chatOpen,
+    rematch,
     selectCell,
     dragSelectCell,
     placeLetter,
@@ -60,7 +69,8 @@ export default function GameScreen() {
     quit,
     returnToLobby,
     openChat,
-    closeChat
+    closeChat,
+    offerRematch
   } = useGame()
 
   const [confirmQuit, setConfirmQuit] = useState(false)
@@ -161,8 +171,9 @@ export default function GameScreen() {
       </View>
       {result ? <View style={{ width: 72 }} /> : <TurnTimer secondsLeft={remainingTime} pulse={isMyTurn} />}
       <View style={[styles.topBarSide, styles.topBarSideEnd]}>
-        {/* Wide screens show chat inline in the sidebar, so no Chat button. */}
-        {result || isWide ? null : (
+        {/* Wide screens show chat inline in the sidebar, so no Chat button. It
+            stays after the game: the conversation can still be read. */}
+        {isWide ? null : (
           <Pressable
             testID="open-chat"
             accessibilityRole="button"
@@ -273,25 +284,47 @@ export default function GameScreen() {
         </View>
       ) : null}
 
-      {/* Game-end banner */}
+      {/* Game-end banner: the result, then Rematch and Lobby */}
       {result ? (
-        <View style={styles.endBanner}>
-          <Text
-            style={[styles.endResult, result === "win" ? styles.win : result === "lose" ? styles.lose : styles.draw]}
-          >
-            {result === "win" ? "You Win!" : result === "lose" ? "You Lose!" : "Draw!"}
-          </Text>
-          {endReason ? <Text style={styles.endReason}>{endReason}</Text> : null}
-          <Text
-            testID="rating-change"
-            style={[styles.endRating, ratingChange > 0 ? styles.win : ratingChange < 0 ? styles.lose : styles.draw]}
-          >
-            {ratingChange > 0 ? "+" : ""}
-            {ratingChange}
-          </Text>
-          <Pressable testID="end-lobby" style={[styles.btn, styles.btnPrimary]} onPress={returnToLobby}>
-            <Text style={styles.btnText}>Lobby</Text>
-          </Pressable>
+        <View testID="game-end" style={styles.endBanner}>
+          <View style={styles.endRow}>
+            <Text
+              style={[styles.endResult, result === "win" ? styles.win : result === "lose" ? styles.lose : styles.draw]}
+            >
+              {result === "win" ? "You Win!" : result === "lose" ? "You Lose!" : "Draw!"}
+            </Text>
+            {endReason ? <Text style={styles.endReason}>{endReason}</Text> : null}
+            <Text
+              testID="rating-change"
+              style={[styles.endRating, ratingChange > 0 ? styles.win : ratingChange < 0 ? styles.lose : styles.draw]}
+            >
+              {ratingChange > 0 ? "+" : ""}
+              {ratingChange}
+            </Text>
+          </View>
+          {REMATCH_STATUS[rematch] ? (
+            <Text testID="rematch-status" style={styles.rematchStatus}>
+              {REMATCH_STATUS[rematch]}
+            </Text>
+          ) : null}
+          <View style={styles.endRow}>
+            {rematch === "unavailable" ? null : (
+              <Pressable
+                testID="end-rematch"
+                accessibilityRole="button"
+                disabled={rematch === "sent"}
+                style={[styles.btn, styles.btnSuccess, rematch === "sent" && styles.btnDisabled]}
+                onPress={offerRematch}
+              >
+                <Text style={styles.btnText}>
+                  {rematch === "received" ? "Accept rematch" : rematch === "sent" ? "Waiting…" : "Rematch"}
+                </Text>
+              </Pressable>
+            )}
+            <Pressable testID="end-lobby" style={[styles.btn, styles.btnPrimary]} onPress={returnToLobby}>
+              <Text style={styles.btnText}>Lobby</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
@@ -374,6 +407,7 @@ const styles = StyleSheet.create({
   btnDanger: { backgroundColor: "#dc2626" },
   btnSuccess: { backgroundColor: "#15803d" },
   btnPrimary: { backgroundColor: "#2563eb" },
+  btnDisabled: { opacity: 0.6 },
   errorToast: {
     position: "absolute",
     top: "30%",
@@ -388,9 +422,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 60,
     alignSelf: "center",
-    flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    gap: 10,
     backgroundColor: "#1f2937",
     borderColor: "#4b5563",
     borderWidth: 1,
@@ -398,7 +431,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 20
   },
+  endRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
   endResult: { fontSize: 18, fontWeight: "700" },
+  rematchStatus: { color: "#d1d5db", fontSize: 13, textAlign: "center" },
   endReason: { color: "#9ca3af", fontSize: 12, maxWidth: 120 },
   endRating: { fontSize: 18, fontWeight: "700" },
   win: { color: "#4ade80" },

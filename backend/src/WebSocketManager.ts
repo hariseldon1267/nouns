@@ -11,6 +11,7 @@ import { ratingChangesForResult, ratingOutcomes, type GameResult, type RatingOut
 import TimerManager from "./TimerManager"
 import GuestManager from "./GuestManager"
 import GameStore from "./GameStore"
+import RematchManager from "./RematchManager"
 import InviteManager from "./InviteManager"
 import MatchmakingManager from "./MatchmakingManager"
 import { verifyAccessToken } from "./auth/tokens"
@@ -88,6 +89,7 @@ class WebSocketManager {
   private recentResults = new Map<string, { payload: GameEndedPayload; at: number }>()
   private inviteManager: InviteManager
   private matchmakingManager: MatchmakingManager
+  private rematchManager: RematchManager
 
   constructor(private httpServer: HTTPServer) {
     // Cross-origin browsers allowed in (see origins.ts). Native apps send no
@@ -105,6 +107,11 @@ class WebSocketManager {
     this.gameStore = new GameStore(games, (gameId) => this.resumeGame(gameId))
     this.inviteManager = new InviteManager(this.io, this.getUserDetails.bind(this), this.createPreGame.bind(this))
     this.matchmakingManager = new MatchmakingManager(this.createPreGame.bind(this))
+    this.rematchManager = new RematchManager(
+      this.io,
+      this.createPreGame.bind(this),
+      (playerId) => this.gameStore.findInMemory(playerId) !== null
+    )
     this.setupAuthMiddleware()
     this.setupEvents()
   }
@@ -287,6 +294,8 @@ class WebSocketManager {
       socket.on("cancel-find-match", (data: any) => this.matchmakingManager.handleCancelFindMatch(socket, data))
       socket.on("disconnect", () => this.handleDisconnect(socket))
       socket.on("quit-game", (data: any) => this.handleQuitGame(socket, data))
+      socket.on("offer-rematch", (data: any) => this.rematchManager.handleOffer(socket, data))
+      socket.on("leave-finished-game", (data: any) => this.rematchManager.handleLeave(socket, data))
     })
   }
 
@@ -455,6 +464,9 @@ class WebSocketManager {
         this.recentResults.delete(userId)
         socket.emit("game-ended", missed.payload)
       }
+      // A rematch the opponent offered while this player was reconnecting.
+      const offer = this.rematchManager.offerPendingFor(userId)
+      if (offer) socket.emit("rematch-offered", offer)
     }
 
     // Broadcast updated online users list to all connected users
@@ -545,9 +557,12 @@ class WebSocketManager {
     this.io.to(player1SocketId).emit("pre-game", preGameFor(player2Details.userName))
     this.io.to(player2SocketId).emit("pre-game", preGameFor(player1Details.userName))
 
-    // A new game: their last results are old news.
+    // A new game: their last results are old news, and so is a rematch of
+    // their last games (the other player of one is told).
     this.recentResults.delete(player1Id)
     this.recentResults.delete(player2Id)
+    this.rematchManager.leave(player1Id)
+    this.rematchManager.leave(player2Id)
 
     // Clean up all invites for both players
     this.inviteManager.cleanupInvitesForPlayer(player1Id)
@@ -841,6 +856,7 @@ class WebSocketManager {
 
       // Remove from matchmaking queue if present
       this.matchmakingManager.removeFromQueue(userIdToLogout)
+      this.rematchManager.leave(userIdToLogout)
 
       // A guest's record is deleted by POST /auth/logout, which ends the guest
       // (one-time players, handoff 18); this only takes the socket offline.
@@ -886,6 +902,7 @@ class WebSocketManager {
 
         // Remove from matchmaking queue if present
         this.matchmakingManager.removeFromQueue(userIdToDisconnect!)
+        this.rematchManager.leave(userIdToDisconnect!)
 
         console.log(`User with ID ${userIdToDisconnect} removed from online users after timeout.`)
         console.log(`Current online users after removal:`, Array.from(onlineUsers.keys()))
@@ -951,6 +968,7 @@ class WebSocketManager {
 
     // Stop the timer before cleanup
     this.timerManager.clearTimer(gameId)
+    this.rematchManager.open(gameId, game.player1.id, game.player2.id)
 
     // Perform cleanup: the game ends here, so does its document
     void this.gameStore.remove(gameId)
@@ -1007,6 +1025,7 @@ class WebSocketManager {
 
       // Stop the timer before cleanup
       this.timerManager.clearTimer(gameId)
+      this.rematchManager.open(gameId, game.player1.id, game.player2.id)
 
       // Perform cleanup: the game ends here, so does its document
       void this.gameStore.remove(gameId)

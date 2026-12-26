@@ -128,6 +128,7 @@ Spec: e2e/specs/chat.spec.ts:
       3. Alice says good luck and Bob sees it
       4. Bob replies and both see the conversation in order
       5. Sending clears the message box
+      6. Bob quits; both still see the conversation, but can't write any more
 
 Spec: e2e/specs/country.spec.ts:
 
@@ -346,6 +347,22 @@ Spec: e2e/specs/reconnect.spec.ts:
       4. A new process starts on the same port
       5. Bob's move counted: both see the game end, ratings included
       6. Neither page was reloaded
+
+Spec: e2e/specs/rematch.spec.ts:
+
+  Describe: Rematch
+
+    Test: Both agree to a rematch and play again, Bob moving first this time
+      1. Alice and Bob play a game that Alice quits
+      2. Bob offers a rematch and waits for Alice
+      3. Alice sees the offer and accepts it
+      4. Both get a new pre-game and start the game
+      5. Bob moves first, and the new game's chat starts empty
+
+    Test: Going back to the lobby takes the rematch off the table
+      1. Alice and Bob play a game that Bob quits
+      2. Alice offers a rematch, but Bob goes back to the lobby
+      3. Alice is told Bob left, and can only go back to the lobby
 
 Spec: e2e/specs/security-headers.spec.ts:
 
