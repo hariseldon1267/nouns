@@ -3,6 +3,7 @@ import { useLatest } from "@/hooks/use-latest"
 
 import { apiFetch } from "@/api/client"
 import { useAuth } from "@/auth/auth-context"
+import { letterRejection } from "@/game/alphabet"
 import { gameReducer, initialGameState, type GamePhase, type GameResult, type RematchState } from "@/game/game-state"
 import type { GamePlayer } from "@/game/players"
 import { validateSelection, wordOf } from "@/game/selection"
@@ -246,8 +247,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
   )
 
   const placeLetter = useCallback(
-    (row: number, column: number, letter: string) => dispatch({ type: "letter-placed", cell: { row, column }, letter }),
-    []
+    (row: number, column: number, letter: string) => {
+      const rejection = letterRejection(letter)
+      if (rejection) showWordError(rejection, "word-error")
+      else dispatch({ type: "letter-placed", cell: { row, column }, letter })
+    },
+    [showWordError]
   )
 
   const resetSelection = useCallback(() => dispatch({ type: "selection-reset" }), [])

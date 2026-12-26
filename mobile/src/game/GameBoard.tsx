@@ -1,9 +1,10 @@
-import { useCallback } from "react"
+import { useCallback, useRef, type ComponentRef } from "react"
 import { useLatest } from "@/hooks/use-latest"
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler"
 import { scheduleOnRN } from "react-native-worklets"
 
+import { toBoardLetter } from "@/game/alphabet"
 import type { Cell } from "@/game/game-context"
 
 interface GameBoardProps {
@@ -52,6 +53,11 @@ export default function GameBoard({
   const onDragCellRef = useLatest(onDragCell)
   const dispatchDrag = useCallback((r: number, c: number) => onDragCellRef.current(r, c), [onDragCellRef])
 
+  // Empty-cell inputs by cell index, to wipe a character the board refuses (a
+  // Cyrillic letter, a digit). The input is controlled (value ""), but on native
+  // a rejected keystroke changes no state, so nothing re-renders to remove it.
+  const inputs = useRef(new Map<number, ComponentRef<typeof TextInput>>())
+
   const pan = usePanGesture({
     onUpdate: (e) => {
       "worklet"
@@ -85,7 +91,15 @@ export default function GameBoard({
                     autoCorrect={false}
                     editable={editable}
                     value=""
-                    onChangeText={(text) => onPlaceLetter(r, c, text)}
+                    ref={(input) => {
+                      if (input) inputs.current.set(r * 5 + c, input)
+                      else inputs.current.delete(r * 5 + c)
+                    }}
+                    onChangeText={(text) => {
+                      // Always passed on: a refused character gets a hint from onPlaceLetter.
+                      if (!toBoardLetter(text)) inputs.current.get(r * 5 + c)?.clear()
+                      onPlaceLetter(r, c, text)
+                    }}
                   />
                 )
               }

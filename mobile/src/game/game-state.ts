@@ -1,3 +1,4 @@
+import { toBoardLetter } from "@/game/alphabet"
 import { emptyPlayer, playerFrom, type GamePlayer } from "@/game/players"
 import { dragOverCell, tapCell } from "@/game/selection"
 import type {
@@ -296,7 +297,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case "letter-placed": {
       // One letter per turn.
       if (state.newLetterCell) return state
-      const value = action.letter.toUpperCase().slice(0, 1)
+      const value = toBoardLetter(action.letter)
       if (!value) return state
       return {
         ...state,

@@ -66,6 +66,35 @@ test.describe("Rejected moves", () => {
     })
   })
 
+  test("Only Latin letters can be placed on the board", async ({ players, api }) => {
+    const { alice, bob } = await test.step("Alice and Bob start a game on the scripted board", () =>
+      startScriptedGame(players, api)
+    )
+
+    await test.step("Alice types a Cyrillic С: the cell stays empty and she is asked to switch layout", async () => {
+      await alice.game.cell(...CAT.place.cell).pressSequentially("С")
+      await alice.game.expectEmptyCell(CAT.place.cell)
+      await alice.game.expectError("Switch your keyboard to English (Latin letters)")
+    })
+
+    await test.step("Alice types a digit: the cell stays empty and she is told only letters count", async () => {
+      await alice.game.cell(...CAT.place.cell).pressSequentially("7")
+      await alice.game.expectEmptyCell(CAT.place.cell)
+      await alice.game.expectError("Only letters A–Z can be placed")
+      await bob.game.expectEmptyCell(CAT.place.cell)
+    })
+
+    await test.step("The board still waits for a letter: tapping AT selects nothing", async () => {
+      await alice.game.selectPath(AT_PATH)
+      await alice.game.expectSelected(AT_PATH, false)
+    })
+
+    await test.step("A Latin C in the same cell is accepted and CAT can be played", async () => {
+      await alice.game.playWord(CAT)
+      await expect(bob.game.player1Words).toContainText(CAT.word)
+    })
+  })
+
   test("A word that leaves out the new letter is rejected", async ({ players, api }) => {
     const { alice, bob } = await test.step("Alice and Bob start a game on the scripted board", () =>
       startScriptedGame(players, api)

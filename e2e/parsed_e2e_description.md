@@ -417,6 +417,13 @@ Spec: e2e/specs/word-validation.spec.ts:
       2. Alice taps AT on the board but nothing is selected
       3. Once Alice places C, the same taps select AT
 
+    Test: Only Latin letters can be placed on the board
+      1. Alice and Bob start a game on the scripted board
+      2. Alice types a Cyrillic С: the cell stays empty and she is asked to switch layout
+      3. Alice types a digit: the cell stays empty and she is told only letters count
+      4. The board still waits for a letter: tapping AT selects nothing
+      5. A Latin C in the same cell is accepted and CAT can be played
+
     Test: A word that leaves out the new letter is rejected
       1. Alice and Bob start a game on the scripted board
       2. Alice places C but traces AT next to it and submits

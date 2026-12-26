@@ -400,6 +400,13 @@ describe("turn input", () => {
     expect(gameReducer(state, { type: "letter-placed", cell: c(1, 2), letter: "" })).toBe(state)
   })
 
+  it("letter-placed: ignores a letter outside the alphabet (Cyrillic look-alike, digit)", () => {
+    const state = inGame()
+    for (const letter of ["С", "с", "7"]) {
+      expect(gameReducer(state, { type: "letter-placed", cell: c(1, 2), letter })).toBe(state)
+    }
+  })
+
   it("selection-reset removes the placed letter and the traced path", () => {
     const state = gameReducer(midTurn(), { type: "selection-reset" })
     expect(state.grid).toEqual(startGrid())
